@@ -585,6 +585,12 @@
       sw.appendChild(h('span', 'slider'));
       li.appendChild(sw);
       var nm = h('div', 'rname', p.name);
+      nm.setAttribute('role', 'button');
+      nm.tabIndex = 0;
+      nm.setAttribute('data-pid', String(p.id));
+      nm.setAttribute('aria-label', 'View stats for ' + p.name);
+      nm.addEventListener('click', function () { openRosterCard(p.id); });
+      nm.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRosterCard(p.id); } });
       var rec = all[p.id];
       nm.appendChild(h('small', null, rec ? rec.w + ' W \u00b7 ' + rec.l + ' L' : 'No games yet'));
       li.appendChild(nm);
@@ -603,6 +609,7 @@
       }
       ul.appendChild(li);
     });
+    renderPCard();
   }
 
   /* ---------- Stats ---------- */
@@ -627,22 +634,72 @@
 
   function pctText(w, l) { return w + l ? Math.round(w / (w + l) * 100) + '%' : '-'; }
 
+  /* The Edit button on a player page: the name is the one field that can be changed. */
+  function editName(head, title, ed, d) {
+    var form = h('form', 'dform');
+    form.autocomplete = 'off';
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 20;
+    inp.value = d.name;
+    inp.setAttribute('aria-label', 'Name for ' + d.name);
+    inp.setAttribute('autocapitalize', 'words');
+    inp.setAttribute('enterkeyhint', 'done');
+    var save = h('button', 'dpill primary', 'Save');
+    save.type = 'submit';
+    var cancel = h('button', 'dpill', 'Cancel');
+    cancel.type = 'button';
+    var err = h('div', 'derr');
+    err.setAttribute('role', 'alert');
+    form.appendChild(inp);
+    form.appendChild(save);
+    form.appendChild(cancel);
+    form.appendChild(err);
+    function stop() { form.remove(); title.hidden = false; ed.hidden = false; }
+    cancel.addEventListener('click', stop);
+    form.addEventListener('keydown', function (e) { if (e.key === 'Escape') stop(); });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var v = inp.value.split(' ').filter(Boolean).join(' ');
+      if (!v) { err.textContent = 'Type a name first.'; return; }
+      if (v === d.name) { stop(); return; }
+      save.disabled = true;
+      err.textContent = '';
+      P.renamePlayer(d.id, v).then(function (res) {
+        if (!res.ok) { err.textContent = res.msg; save.disabled = false; return; }
+        toast('Renamed to ' + v);
+        stop();
+        renderAll(); renderResults(false);
+      });
+    });
+    title.hidden = true;
+    ed.hidden = true;
+    head.insertBefore(form, ed);
+    inp.focus();
+    inp.select();
+  }
+
   /* One player's page, shown in place of the table. Returns false when there is nothing to show. */
-  function renderDetail() {
-    var d = P.playerStats(statPlayer);
-    if (!d.has) return false;
-    var box = $('board');
+  function renderDetail(box, id, onBack, force) {
+    var d = P.playerStats(id);
+    if (!d.has && !force) return false;
+    if (box.querySelector('.dform')) return true;
     box.innerHTML = '';
     box.className = 'scroll detail';
     var head = h('div', 'dhead');
     var back = h('button', 'btn small', '\u2039 All players');
     back.type = 'button';
-    back.addEventListener('click', closePlayer);
+    back.addEventListener('click', onBack);
     var title = h('h2', null, d.name);
     title.tabIndex = -1;
     title.id = 'playerTitle';
     head.appendChild(back);
     head.appendChild(title);
+    var ed = h('button', 'dpill', 'Edit');
+    ed.type = 'button';
+    ed.setAttribute('aria-label', 'Edit name for ' + d.name);
+    ed.addEventListener('click', function () { editName(head, title, ed, d); });
+    head.appendChild(ed);
     box.appendChild(head);
 
     var tiles = h('div', 'tiles');
@@ -699,8 +756,7 @@
 
   /* The player page grows out of the table from the top and folds back up when closed. */
   var detailBusy = false;
-  function reveal(open, done) {
-    var box = $('board');
+  function reveal(box, open, done) {
     if (!box.animate || (calm && calm.matches)) { done(); return; }
     var from = { clipPath: 'inset(0 0 100% 0 round 16px)', opacity: 0, transform: 'translateY(-8px)' };
     var to = { clipPath: 'inset(0 0 0 0 round 16px)', opacity: 1, transform: 'none' };
@@ -721,13 +777,13 @@
     var t = $('playerTitle');
     if (t) t.focus({ preventScroll: true });
     window.scrollTo({ top: 0, behavior: calm && calm.matches ? 'auto' : 'smooth' });
-    reveal(true, function () {});
+    reveal($('board'), true, function () {});
   }
 
   function closePlayer() {
     if (detailBusy || statPlayer == null) return;
     var id = statPlayer;
-    reveal(false, function () {
+    reveal($('board'), false, function () {
       statPlayer = null;
       renderStats();
       var b = $('board');
@@ -737,9 +793,50 @@
     });
   }
 
+  /* The same player page on the Players tab, shown in place of the list. */
+  var rosterPlayer = null;
+  function setRosterChrome(show) {
+    var pc = $('pcard');
+    if (!pc) return;
+    Array.prototype.forEach.call(pc.parentNode.children, function (el) { if (el !== pc) el.style.display = show ? '' : 'none'; });
+    pc.hidden = show;
+  }
+
+  function renderPCard() {
+    if (rosterPlayer == null) return;
+    var here = P.state().players.some(function (p) { return p.id === rosterPlayer; });
+    if (!here) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); return; }
+    renderDetail($('pcard'), rosterPlayer, closeRosterCard, true);
+  }
+
+  function openRosterCard(id) {
+    if (detailBusy) return;
+    rosterPlayer = id;
+    setRosterChrome(false);
+    renderPCard();
+    var t = $('pcard').querySelector('h2');
+    if (t) t.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: calm && calm.matches ? 'auto' : 'smooth' });
+    reveal($('pcard'), true, function () {});
+  }
+
+  function closeRosterCard() {
+    if (detailBusy || rosterPlayer == null) return;
+    var id = rosterPlayer;
+    reveal($('pcard'), false, function () {
+      rosterPlayer = null;
+      $('pcard').innerHTML = '';
+      setRosterChrome(true);
+      var r = $('roster');
+      if (r.animate && !(calm && calm.matches)) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      var again = document.querySelector('#roster [data-pid="' + id + '"]');
+      if (again) again.focus({ preventScroll: true });
+    });
+  }
+
   function renderStats() {
     if (statPlayer != null) {
-      if (renderDetail()) { setStatsChrome(false); return; }
+      if (renderDetail($('board'), statPlayer, closePlayer, false)) { setStatsChrome(false); return; }
       statPlayer = null;
     }
     setStatsChrome(true);
@@ -944,6 +1041,7 @@
     if (TABS.indexOf(tab) < 0) tab = 'play';
     current = tab;
     if (tab !== 'stats') statPlayer = null;
+    if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
     TABS.forEach(function (t) { $('view-' + t).hidden = t !== tab; });
     Array.prototype.forEach.call(dock.querySelectorAll('a'), function (a) {
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -1111,6 +1209,10 @@
   buildCourts();
   buildTwoOne();
   buildSkip();
+  var pcard = h('div', 'scroll detail');
+  pcard.id = 'pcard';
+  pcard.hidden = true;
+  $('roster').parentNode.insertBefore(pcard, $('pForm'));
   renderAll();
   renderResults(false);
   var start = location.hash.slice(1);
