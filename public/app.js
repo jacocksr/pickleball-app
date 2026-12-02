@@ -634,8 +634,22 @@
 
   function pctText(w, l) { return w + l ? Math.round(w / (w + l) * 100) + '%' : '-'; }
 
+  /* Opens or closes a block by animating its height, so everything below slides instead of jumping. */
+  function slide(el, open, done) {
+    if (!el.animate || (calm && calm.matches)) { done(); return; }
+    var hgt = el.scrollHeight;
+    el.style.overflow = 'hidden';
+    var a = el.animate(open ? [{ height: '0px', opacity: 0 }, { height: hgt + 'px', opacity: 1 }] : [{ height: hgt + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], {
+      duration: open ? 260 : 200,
+      easing: 'cubic-bezier(.22,.61,.36,1)',
+      fill: open ? 'none' : 'forwards'
+    });
+    a.onfinish = function () { el.style.overflow = ''; done(); a.cancel(); };
+  }
+
   /* The Edit button on a player page: the name is the one field that can be changed. */
-  function editName(head, title, ed, d) {
+  function editName(head, ed, d) {
+    var wrap = h('div', 'dwrap');
     var form = h('form', 'dform');
     form.autocomplete = 'off';
     var inp = document.createElement('input');
@@ -655,11 +669,24 @@
     form.appendChild(save);
     form.appendChild(cancel);
     form.appendChild(err);
-    function stop() { form.remove(); title.hidden = false; ed.hidden = false; }
-    cancel.addEventListener('click', stop);
+    wrap.appendChild(form);
+    var box = head.parentNode;
+    var closing = false;
+    function stop(after) {
+      if (closing) return;
+      closing = true;
+      slide(wrap, false, function () {
+        wrap.remove();
+        head.classList.remove('editing');
+        ed.focus({ preventScroll: true });
+        if (after) after();
+      });
+    }
+    cancel.addEventListener('click', function () { stop(); });
     form.addEventListener('keydown', function (e) { if (e.key === 'Escape') stop(); });
     form.addEventListener('submit', function (e) {
       e.preventDefault();
+      if (closing) return;
       var v = inp.value.split(' ').filter(Boolean).join(' ');
       if (!v) { err.textContent = 'Type a name first.'; return; }
       if (v === d.name) { stop(); return; }
@@ -668,14 +695,17 @@
       P.renamePlayer(d.id, v).then(function (res) {
         if (!res.ok) { err.textContent = res.msg; save.disabled = false; return; }
         toast('Renamed to ' + v);
-        stop();
-        renderAll(); renderResults(false);
+        stop(function () {
+          renderAll(); renderResults(false);
+          var e2 = box.querySelector('.dedit');
+          if (e2) e2.focus({ preventScroll: true });
+        });
       });
     });
-    title.hidden = true;
-    ed.hidden = true;
-    head.insertBefore(form, ed);
-    inp.focus();
+    head.classList.add('editing');
+    head.parentNode.insertBefore(wrap, head.nextSibling);
+    slide(wrap, true, function () {});
+    inp.focus({ preventScroll: true });
     inp.select();
   }
 
@@ -695,10 +725,10 @@
     title.id = 'playerTitle';
     head.appendChild(back);
     head.appendChild(title);
-    var ed = h('button', 'dpill', 'Edit');
+    var ed = h('button', 'dpill dedit', 'Edit');
     ed.type = 'button';
     ed.setAttribute('aria-label', 'Edit name for ' + d.name);
-    ed.addEventListener('click', function () { editName(head, title, ed, d); });
+    ed.addEventListener('click', function () { editName(head, ed, d); });
     head.appendChild(ed);
     box.appendChild(head);
 
