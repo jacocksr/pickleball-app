@@ -18,6 +18,7 @@
   var errAnim = false;
   var errBusy = false;
   var lastErr = null;
+  var statPlayer = null;
   var picked = null;
   var calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -284,7 +285,7 @@
       renderResults(false);
     });
     $('shuffle').parentNode.appendChild(e);
-    var x = h('button', 'btn small ghost', 'Errors');
+    var x = h('button', 'btn small errpill', 'Errors');
     x.type = 'button';
     x.id = 'errBtn';
     x.style.display = 'none';
@@ -605,7 +606,108 @@
   }
 
   /* ---------- Stats ---------- */
+  function setStatsChrome(show) {
+    var tiles = document.querySelector('#view-stats .tiles');
+    [$('statSeg'), tiles, $('sortBy').parentNode].forEach(function (el) { if (el) el.style.display = show ? '' : 'none'; });
+  }
+
+  function detailTile(val, lbl) {
+    var t = h('div', 'tile');
+    t.appendChild(h('b', null, val));
+    t.appendChild(h('span', null, lbl));
+    return t;
+  }
+
+  function dline(label, value) {
+    var r = h('div', 'dline');
+    r.appendChild(h('span', 'muted', label));
+    r.appendChild(h('b', null, value));
+    return r;
+  }
+
+  function pctText(w, l) { return w + l ? Math.round(w / (w + l) * 100) + '%' : '-'; }
+
+  /* One player's page, shown in place of the table. Returns false when there is nothing to show. */
+  function renderDetail() {
+    var d = P.playerStats(statPlayer);
+    if (!d.has) return false;
+    var box = $('board');
+    box.innerHTML = '';
+    var head = h('div', 'dhead');
+    var back = h('button', 'btn small', '\u2039 All players');
+    back.type = 'button';
+    back.addEventListener('click', function () {
+      var id = statPlayer;
+      statPlayer = null;
+      renderStats();
+      var again = document.querySelector('#board [data-pid="' + id + '"]');
+      if (again) again.focus();
+    });
+    var title = h('h2', null, d.name);
+    title.tabIndex = -1;
+    title.id = 'playerTitle';
+    head.appendChild(back);
+    head.appendChild(title);
+    box.appendChild(head);
+
+    var tiles = h('div', 'tiles');
+    tiles.appendChild(detailTile(d.w + ' - ' + d.l, 'Record'));
+    tiles.appendChild(detailTile(d.g ? Math.round(d.pct * 100) + '%' : '-', 'Win %'));
+    tiles.appendChild(detailTile(String(d.g), 'Games'));
+    box.appendChild(tiles);
+    var tiles2 = h('div', 'tiles');
+    tiles2.appendChild(detailTile(d.streak > 0 ? 'W' + d.streak : (d.streak < 0 ? 'L' + (-d.streak) : '-'), 'Streak'));
+    tiles2.appendChild(detailTile(d.bestWin ? 'W' + d.bestWin : '-', 'Best streak'));
+    tiles2.appendChild(detailTile(String(d.e), 'Errors'));
+    box.appendChild(tiles2);
+
+    box.appendChild(h('div', 'dsec', 'By game type'));
+    ['doubles', 'singles'].forEach(function (k) {
+      var t = d.byType[k];
+      box.appendChild(dline(k === 'doubles' ? 'Doubles' : 'Singles', t.w + ' W \u00b7 ' + t.l + ' L \u00b7 ' + pctText(t.w, t.l)));
+    });
+
+    box.appendChild(h('div', 'dsec', 'Errors'));
+    if (!d.e) {
+      box.appendChild(h('p', 'muted', 'No errors logged.'));
+    } else {
+      P.errorTypes.forEach(function (t) {
+        var n = d.et[t.id] || 0;
+        var row = h('div', 'ebar');
+        row.appendChild(h('span', null, t.label));
+        var tr = h('span', 'tr'), fill = document.createElement('i');
+        fill.style.width = Math.round(n / d.e * 100) + '%';
+        tr.appendChild(fill);
+        row.appendChild(tr);
+        row.appendChild(h('b', null, String(n)));
+        box.appendChild(row);
+      });
+      box.appendChild(dline('Errors per game', d.g ? d.epg.toFixed(2) : '-'));
+    }
+
+    box.appendChild(h('div', 'dsec', 'Recent games'));
+    if (!d.recent.length) {
+      box.appendChild(h('p', 'muted', 'No games yet.'));
+    } else {
+      d.recent.forEach(function (g) {
+        var row = h('div', 'game');
+        var txt = h('div', 'txt');
+        txt.appendChild(h('span', g.won ? 'w' : 'cold', g.won ? 'Won' : 'Lost'));
+        txt.appendChild(document.createTextNode((g.partner.length ? ' with ' + g.partner.join(' & ') : '') + ' vs ' + g.vs.join(' & ')));
+        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
+        row.appendChild(txt);
+        box.appendChild(row);
+      });
+    }
+    return true;
+  }
+
   function renderStats() {
+    if (statPlayer != null) {
+      if (renderDetail()) { setStatsChrome(false); return; }
+      statPlayer = null;
+    }
+    setStatsChrome(true);
     var rows = P.stats(statFilter);
     var by = $('sortBy').value;
     rows.sort(function (a, b) {
@@ -635,7 +737,19 @@
       var tr = document.createElement('tr');
       tr.style.animationDelay = Math.min(i, 12) * 30 + 'ms';
       tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' && by !== 'errmost' ? MEDALS[i] : String(i + 1)));
-      var nm = h('td', 'name', r.name);
+      var nm = h('td', 'name');
+      var pl = h('button', 'plink', r.name);
+      pl.type = 'button';
+      pl.setAttribute('data-pid', String(r.id));
+      pl.setAttribute('aria-label', 'View stats for ' + r.name);
+      pl.addEventListener('click', function () {
+        statPlayer = r.id;
+        renderStats();
+        var t = $('playerTitle');
+        if (t) t.focus();
+        window.scrollTo(0, 0);
+      });
+      nm.appendChild(pl);
       var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); nm.appendChild(bar);
       if (r.e) {
         var parts = [];
@@ -798,6 +912,7 @@
   function show(tab, animate) {
     if (TABS.indexOf(tab) < 0) tab = 'play';
     current = tab;
+    if (tab !== 'stats') statPlayer = null;
     TABS.forEach(function (t) { $('view-' + t).hidden = t !== tab; });
     Array.prototype.forEach.call(dock.querySelectorAll('a'), function (a) {
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
