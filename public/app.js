@@ -13,6 +13,11 @@
   var busy = false;
   var lastSig = '';
   var editing = false;
+  var errMode = false;
+  var errPick = null;
+  var errAnim = false;
+  var errBusy = false;
+  var lastErr = null;
   var picked = null;
   var calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -273,10 +278,27 @@
     e.style.display = 'none';
     e.addEventListener('click', function () {
       editing = !editing;
+      errMode = false;
+      errPick = null;
       picked = null;
       renderResults(false);
     });
     $('shuffle').parentNode.appendChild(e);
+    var x = h('button', 'btn small ghost', 'Errors');
+    x.type = 'button';
+    x.id = 'errBtn';
+    x.style.display = 'none';
+    x.setAttribute('aria-pressed', 'false');
+    x.addEventListener('click', function () {
+      errMode = !errMode;
+      errPick = null;
+      errAnim = false;
+      lastErr = null;
+      editing = false;
+      picked = null;
+      renderResults(false);
+    });
+    $('shuffle').parentNode.appendChild(x);
     var s = h('p', 'muted hint', 'Lineup changed. Tap Re-deal teams to update.');
     s.id = 'staleHint';
     s.hidden = true;
@@ -295,6 +317,10 @@
     eb.style.display = can ? '' : 'none';
     eb.textContent = editing ? 'Done editing' : 'Edit teams';
     $('staleHint').hidden = !P.stale();
+    var xb = $('errBtn');
+    xb.style.display = r ? '' : 'none';
+    xb.textContent = errMode ? 'Done with errors' : 'Errors';
+    xb.setAttribute('aria-pressed', errMode ? 'true' : 'false');
   }
 
   function runRound(kind) {
@@ -303,6 +329,8 @@
     var round = kind === 'redeal' ? P.redeal() : P.nextRound();
     if (!round) return;
     editing = false;
+    errMode = false;
+    errPick = null;
     picked = null;
     launch($('shuffle'), 'pill');
     renderResults(true);
@@ -366,10 +394,117 @@
     }
   }
 
+  /* ---------- Error tracker ---------- */
+  function logError(p, type) {
+    if (errBusy) return;
+    errBusy = true;
+    P.addError(p.id, type).then(function (res) {
+      errBusy = false;
+      if (!res.ok) { toast(res.msg, true); return; }
+      lastErr = { id: res.id, name: p.name, type: type };
+      errPick = null;
+      errAnim = false;
+      toast(P.errorType(type).label + ' logged for ' + p.name);
+      renderResults(false); renderStats(); renderHistory();
+    });
+  }
+
+  function errChooser(p) {
+    var box = h('div', 'errpick' + (errAnim ? ' enter' : ''));
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Error type for ' + p.name);
+    box.appendChild(h('p', 'muted hint', 'What was the error for ' + p.name + '?'));
+    var grid = h('div', 'errtypes');
+    P.errorTypes.forEach(function (t) {
+      var b = h('button', 'btn small errtype', t.label);
+      b.type = 'button';
+      b.addEventListener('click', function () { logError(p, t.id); });
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+    var c = h('button', 'btn small ghost', 'Cancel');
+    c.type = 'button';
+    c.addEventListener('click', function () { errPick = null; errAnim = false; renderResults(false); });
+    box.appendChild(c);
+    return box;
+  }
+
+  function errPlayerBtn(p, today) {
+    var n = today[p.id] || 0, open = errPick === p.id;
+    var b = h('button', 'btn small errp' + (open ? ' on' : ''), p.name);
+    b.type = 'button';
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    b.setAttribute('aria-label', 'Log an error for ' + p.name + (n ? '. ' + count(n, 'error', 'errors') + ' today.' : '.'));
+    if (n) b.appendChild(h('span', 'errn', String(n)));
+    b.addEventListener('click', function () {
+      errPick = open ? null : p.id;
+      errAnim = !open;
+      renderResults(false);
+    });
+    return b;
+  }
+
+  function renderErrMode() {
+    var box = $('results');
+    box.innerHTML = '';
+    var r = P.state().round;
+    if (!r) return;
+    var today = P.errorsToday();
+    box.appendChild(h('p', 'muted hint', 'Tap a player, then pick the type of error. Tap Done with errors when finished.'));
+    if (lastErr) {
+      var undo = h('p', 'errlast');
+      undo.appendChild(document.createTextNode('Logged ' + P.errorType(lastErr.type).label + ' for ' + lastErr.name + '. '));
+      var ub = h('button', 'btn small ghost', 'Undo');
+      ub.type = 'button';
+      ub.addEventListener('click', function () {
+        var id = lastErr.id;
+        lastErr = null;
+        P.deleteError(id).then(function (res) {
+          if (!res.ok) toast(res.msg, true); else toast('Error removed');
+          renderResults(false); renderStats(); renderHistory();
+        });
+      });
+      undo.appendChild(ub);
+      box.appendChild(undo);
+    }
+    var dn = 0;
+    r.matches.forEach(function (m, i) {
+      if (m.type === 'doubles') dn++;
+      var card = h('article', 'match');
+      card.appendChild(h('h3', null, matchTitle(r, m, i, dn)));
+      var sides = h('div', 'sides');
+      ['a', 'b'].forEach(function (side, k) {
+        var col = h('div', 'side ' + side);
+        m[side].forEach(function (p) { col.appendChild(errPlayerBtn(p, today)); });
+        sides.appendChild(col);
+        if (k === 0) sides.appendChild(h('div', 'vs', 'vs'));
+      });
+      card.appendChild(sides);
+      m.a.concat(m.b).forEach(function (p) { if (errPick === p.id) card.appendChild(errChooser(p)); });
+      box.appendChild(card);
+    });
+    if (r.waiting.length) {
+      var c = h('article', 'match sitcard');
+      c.appendChild(h('h3', null, 'Waiting'));
+      var row = h('div', 'row');
+      r.waiting.forEach(function (p) { row.appendChild(errPlayerBtn(p, today)); });
+      c.appendChild(row);
+      r.waiting.forEach(function (p) { if (errPick === p.id) c.appendChild(errChooser(p)); });
+      box.appendChild(c);
+    }
+    if (errPick && errAnim) {
+      var f = box.querySelector('.errtype');
+      if (f) f.focus();
+    }
+    errAnim = false;
+  }
+
   function renderResults(animate) {
     if (editing && (!P.state().round || P.hasResults())) { editing = false; picked = null; }
+    if (errMode && !P.state().round) { errMode = false; errPick = null; lastErr = null; }
     updateShuffleUi();
     if (editing) { renderEdit(); return; }
+    if (errMode) { renderErrMode(); return; }
     var box = $('results');
     box.innerHTML = '';
     var r = P.state().round;
@@ -476,6 +611,8 @@
     rows.sort(function (a, b) {
       if (by === 'pct') return b.pct - a.pct || b.w - a.w || b.g - a.g;
       if (by === 'games') return b.g - a.g || b.w - a.w;
+      if (by === 'errmost') return b.e - a.e || b.g - a.g;
+      if (by === 'errfew') return a.e - b.e || b.g - a.g;
       return b.w - a.w || b.pct - a.pct || a.g - b.g;
     });
     var games = P.state().games.filter(function (g) { return statFilter === 'all' || g.type === statFilter; });
@@ -491,21 +628,27 @@
     }
     var t = document.createElement('table');
     var hr = document.createElement('tr');
-    ['#', 'Player', 'W', 'L', 'Win %', 'Streak'].forEach(function (x) { hr.appendChild(h('th', null, x)); });
+    ['#', 'Player', 'W', 'L', 'Win %', 'Streak', 'Err'].forEach(function (x) { hr.appendChild(h('th', null, x)); });
     var thead = document.createElement('thead'); thead.appendChild(hr); t.appendChild(thead);
     var tb = document.createElement('tbody');
     rows.forEach(function (r, i) {
       var tr = document.createElement('tr');
       tr.style.animationDelay = Math.min(i, 12) * 30 + 'ms';
-      tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' ? MEDALS[i] : String(i + 1)));
+      tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' && by !== 'errmost' ? MEDALS[i] : String(i + 1)));
       var nm = h('td', 'name', r.name);
       var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); nm.appendChild(bar);
+      if (r.e) {
+        var parts = [];
+        P.errorTypes.forEach(function (t) { if (r.et[t.id]) parts.push(t.short + ' ' + r.et[t.id]); });
+        nm.appendChild(h('small', 'errsum', parts.join(' \u00b7 ')));
+      }
       tr.appendChild(nm);
       tr.appendChild(h('td', null, String(r.w)));
       tr.appendChild(h('td', null, String(r.l)));
       tr.appendChild(h('td', null, Math.round(r.pct * 100) + '%'));
       var s = r.streak;
-      tr.appendChild(h('td', s >= 3 ? 'hot' : (s <= -3 ? 'cold' : ''), s > 0 ? 'W' + s : 'L' + (-s)));
+      tr.appendChild(h('td', s >= 3 ? 'hot' : (s <= -3 ? 'cold' : ''), s > 0 ? 'W' + s : (s < 0 ? 'L' + (-s) : '-')));
+      tr.appendChild(h('td', null, String(r.e)));
       tb.appendChild(tr);
     });
     t.appendChild(tb);
@@ -563,6 +706,68 @@
           });
         });
         row.appendChild(del);
+      }
+      box.appendChild(row);
+    });
+    renderErrList();
+  }
+
+  function renderErrList() {
+    var box = $('errList');
+    if (!box) return;
+    var all = P.errors().slice().sort(function (x, y) { return y.ts - x.ts; });
+    var list = all.slice(0, 50);
+    box.innerHTML = '';
+    $('errEmpty').hidden = all.length > 0;
+    var open = P.errorsOpen() || P.isAdmin();
+    $('errHint').textContent = (open ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.') + (all.length > list.length ? ' Showing the latest ' + list.length + '.' : '');
+    var lastDay = '';
+    list.forEach(function (e) {
+      var d = new Date(e.ts);
+      var day = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      if (day !== lastDay) { box.appendChild(h('div', 'day', day)); lastDay = day; }
+      var row = h('div', 'game');
+      var txt = h('div', 'txt');
+      txt.appendChild(document.createTextNode(e.name));
+      txt.appendChild(h('small', null, d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
+      row.appendChild(txt);
+      if (open) {
+        var sel = document.createElement('select');
+        sel.className = 'errsel';
+        sel.setAttribute('aria-label', 'Error type for ' + e.name + ' at ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
+        P.errorTypes.forEach(function (t) {
+          var o = document.createElement('option');
+          o.value = t.id; o.textContent = t.label; o.selected = t.id === e.type;
+          sel.appendChild(o);
+        });
+        sel.addEventListener('change', function () {
+          if (busy) return;
+          busy = true;
+          P.setErrorType(e.id, sel.value).then(function (res) {
+            busy = false;
+            if (!res.ok) { toast(res.msg, true); renderErrList(); return; }
+            toast('Error type changed');
+            renderStats(); renderErrList();
+          });
+        });
+        row.appendChild(sel);
+        var del = h('button', null, TIMES);
+        del.type = 'button';
+        del.setAttribute('aria-label', 'Delete this error for ' + e.name);
+        del.addEventListener('click', function () {
+          if (busy) return;
+          if (!window.confirm('Delete this error?')) return;
+          busy = true;
+          P.deleteError(e.id).then(function (res) {
+            busy = false;
+            if (!res.ok) { toast(res.msg, true); return; }
+            toast('Error deleted');
+            renderStats(); renderErrList(); renderResults(false);
+          });
+        });
+        row.appendChild(del);
+      } else {
+        row.appendChild(h('span', 'muted', P.errorType(e.type).label));
       }
       box.appendChild(row);
     });
@@ -660,6 +865,8 @@
   $('clearToday').addEventListener('click', function () {
     P.clearToday();
     editing = false;
+    errMode = false;
+    errPick = null;
     picked = null;
     status($('msg'), '', true);
     renderPlay(); renderRoster(); renderResults(false);
@@ -733,6 +940,8 @@
     P.resetLocal();
     seen = {};
     editing = false;
+    errMode = false;
+    errPick = null;
     picked = null;
     renderAll(); renderResults(false);
     toast('Lineup reset');
