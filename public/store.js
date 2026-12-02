@@ -160,6 +160,10 @@
     return api('/api/admin/player/delete', { id: id }).then(function () { return refresh(); }).then(function () { return { ok: true }; }).catch(fail);
   }
 
+  function renamePlayer(id, name) {
+    return api('/api/players/rename', { id: id, name: name }).then(function () { return refresh(); }).then(function () { return { ok: true }; }).catch(fail);
+  }
+
   /* ---------- Courts and shuffle ---------- */
   function shuffle(arr) {
     var a = arr.slice();
@@ -499,7 +503,7 @@
 
   window.PB = { store: {
     MIN: MIN, MAX_COURTS: MAX_COURTS, state: function () { return S; }, sig: sig, refresh: refresh,
-    here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, resetLocal: resetLocal,
+    here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, renamePlayer: renamePlayer, resetLocal: resetLocal,
     courts: courts, setCourts: setCourts, twoOne: twoOne, setTwoOne: setTwoOne, canTwoOne: canTwoOne,
     plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
