@@ -25,7 +25,7 @@
 .plink{display:block;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;text-decoration:none;cursor:pointer}
 .plink:hover{color:var(--brand)}
 .plink:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:4px}
-.dhead{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin:0 0 12px}
+.dhead{display:flex;align-items:center;gap:10px;margin:0 0 12px}
 .dhead h2{flex:1;min-width:0;font-size:1.35rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .dhead h2:focus{outline:none}
 .dsec{margin:18px 0 6px;font-size:.78rem;font-weight:700;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
@@ -44,9 +44,14 @@
 [data-theme=dark] .dpill.primary{color:#04210f}
 .dpill:disabled{opacity:.5;cursor:default}
 .dpill:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
-.dform{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:center;gap:8px}
-.dform input{flex:1;min-width:0;width:auto;padding:.5rem .7rem;border-radius:12px}
-.derr{flex-basis:100%;color:var(--danger);font-weight:600;font-size:.85rem}
+.dedit{transition:opacity .2s,visibility .2s}
+.dhead.editing .dedit{opacity:0;visibility:hidden}
+.dwrap{margin:-4px -4px 0;padding:4px 4px 12px}
+.dform{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
+.dform input{width:100%;min-width:0;padding:.5rem .7rem;border-radius:12px}
+.dform .dpill{min-height:40px;padding:0 1rem}
+.derr{grid-column:1/-1;color:var(--danger);font-weight:600;font-size:.85rem}
+.derr:empty{display:none}
 .rname[role=button]{cursor:pointer}
 .rname[role=button]:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:6px}
 @media (hover:hover){.rname[role=button]:hover{color:var(--brand)}}
