@@ -184,6 +184,7 @@
     away.forEach(function (p) { var o = document.createElement('option'); o.value = p.name; dl.appendChild(o); });
 
     $('shuffle').disabled = n < P.MIN;
+    if ($('staleHint')) updateShuffleUi();
     var pv = $('preview');
     if (n < P.MIN) {
       pv.textContent = 'Add ' + count(P.MIN - n, 'more player', 'more players') + ' to start.';
@@ -276,6 +277,11 @@
       renderResults(false);
     });
     $('shuffle').parentNode.appendChild(e);
+    var s = h('p', 'muted hint', 'Lineup changed. Tap Re-deal teams to update.');
+    s.id = 'staleHint';
+    s.hidden = true;
+    s.setAttribute('role', 'status');
+    $('results').parentNode.insertBefore(s, $('results'));
   }
 
   function updateShuffleUi() {
@@ -288,6 +294,7 @@
     var eb = $('editTeams');
     eb.style.display = can ? '' : 'none';
     eb.textContent = editing ? 'Done editing' : 'Edit teams';
+    $('staleHint').hidden = !P.stale();
   }
 
   function runRound(kind) {

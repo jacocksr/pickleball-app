@@ -246,6 +246,9 @@
     return n === h.length && h.every(function (p) { return inRound[p.id]; });
   }
 
+  /* True when the round on screen has no results and no longer matches who is here. */
+  function stale() { var r = S.round; return !!(r && !hasResults() && !sameLineup(r)); }
+
   /* Plan this round again from the counts as they stood before it. Anyone who has to play still plays,
      and the rest of the waiting spots are drawn fresh, so nobody is passed over unfairly. */
   function redeal() {
@@ -409,7 +412,7 @@
     MIN: MIN, MAX_COURTS: MAX_COURTS, state: function () { return S; }, sig: sig, refresh: refresh,
     here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, resetLocal: resetLocal,
     courts: courts, setCourts: setCourts, twoOne: twoOne, setTwoOne: setTwoOne, canTwoOne: canTwoOne,
-    plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, buildRound: nextRound,
+    plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats,
     isAdmin: function () { return S.adminOn; }, editMinutes: function () { return S.windowMin; },
     adminLogin: adminLogin, adminLogout: adminLogout, importBackup: importBackup, importLocalOld: importLocalOld, exportJSON: exportJSON
