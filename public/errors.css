@@ -46,7 +46,9 @@
 .dpill:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 .dedit{transition:opacity .2s,visibility .2s}
 .dhead.editing .dedit{opacity:0;visibility:hidden}
-.dwrap{margin:-4px -4px 0;padding:4px 4px 12px}
+.dwin{padding:0 0 12px}
+.dform input:focus{outline-offset:-2px}
+.dform .dpill:focus-visible{outline-offset:-3px}
 .dform{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:8px}
 .dform input{width:100%;min-width:0;padding:.5rem .7rem;border-radius:12px}
 .dform .dpill{min-height:40px;padding:0 1rem}
