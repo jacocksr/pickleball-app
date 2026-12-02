@@ -394,6 +394,36 @@
   }
 
   /* ---------- Stats ---------- */
+  /* Everything the player page shows, worked out from the shared games and errors on this device. */
+  function playerStats(id) {
+    var out = { id: id, name: '', w: 0, l: 0, g: 0, pct: 0, streak: 0, bestWin: 0, last: 0, e: 0, et: {}, epg: 0, recent: [], byType: { doubles: { w: 0, l: 0 }, singles: { w: 0, l: 0 } } };
+    var games = S.games.slice().sort(function (x, y) { return x.ts - y.ts; });
+    games.forEach(function (g) {
+      var side = null;
+      ['a', 'b'].forEach(function (k) { g[k].forEach(function (p) { if (p.id === id) { side = k; out.name = p.name; } }); });
+      if (!side) return;
+      var other = side === 'a' ? 'b' : 'a', won = g.winner === side;
+      function nm(p) { return p.name; }
+      out.g++;
+      if (won) { out.w++; out.streak = out.streak > 0 ? out.streak + 1 : 1; if (out.streak > out.bestWin) out.bestWin = out.streak; }
+      else { out.l++; out.streak = out.streak < 0 ? out.streak - 1 : -1; }
+      if (out.byType[g.type]) out.byType[g.type][won ? 'w' : 'l']++;
+      out.last = g.ts;
+      out.recent.unshift({ ts: g.ts, type: g.type, won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm) });
+    });
+    out.recent = out.recent.slice(0, 5);
+    out.pct = out.g ? out.w / out.g : 0;
+    S.errors.forEach(function (e) {
+      if (e.player_id !== id) return;
+      out.e++; out.et[e.type] = (out.et[e.type] || 0) + 1;
+      if (!out.name) out.name = e.name;
+    });
+    out.epg = out.g ? out.e / out.g : 0;
+    S.players.forEach(function (p) { if (p.id === id) out.name = p.name; });
+    out.has = out.g > 0 || out.e > 0;
+    return out;
+  }
+
   function stats(filter) {
     var map = {};
     var games = S.games.slice().sort(function (x, y) { return x.ts - y.ts; });
@@ -472,7 +502,7 @@
     here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, resetLocal: resetLocal,
     courts: courts, setCourts: setCourts, twoOne: twoOne, setTwoOne: setTwoOne, canTwoOne: canTwoOne,
     plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
-    errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
+    playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats,
     isAdmin: function () { return S.adminOn; }, editMinutes: function () { return S.windowMin; },
