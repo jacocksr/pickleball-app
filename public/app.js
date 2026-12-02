@@ -637,8 +637,8 @@
   /* Opens or closes a block by animating its height, so everything below slides instead of jumping. */
   function slide(el, open, done) {
     if (!el.animate || (calm && calm.matches)) { done(); return; }
-    var hgt = el.scrollHeight;
     el.style.overflow = 'hidden';
+    var hgt = el.scrollHeight;
     var a = el.animate(open ? [{ height: '0px', opacity: 0 }, { height: hgt + 'px', opacity: 1 }] : [{ height: hgt + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], {
       duration: open ? 260 : 200,
       easing: open ? 'cubic-bezier(.22,.61,.36,1)' : 'cubic-bezier(.4,0,.2,1)',
@@ -678,10 +678,18 @@
       if (closing) return;
       closing = true;
       head.classList.remove('editing');
+      var lg = box.querySelector('.dlog');
+      if (lg && !lg.hidden) slide(lg, false, function () { lg.hidden = true; });
       slide(wrap, false, function () {
         wrap.remove();
         ed.focus({ preventScroll: true });
         if (after) after();
+        else if (errDirty) {
+          errDirty = false;
+          renderStats(); renderPCard();
+          var e3 = box.querySelector('.dedit');
+          if (e3) e3.focus({ preventScroll: true });
+        }
       });
     }
     cancel.addEventListener('click', function () { stop(); });
@@ -698,24 +706,63 @@
         if (!res.ok) { err.textContent = res.msg; save.disabled = false; return; }
         toast('Renamed to ' + v);
         stop(function () {
+          errDirty = false;
           renderAll(); renderResults(false);
           var e2 = box.querySelector('.dedit');
           if (e2) e2.focus({ preventScroll: true });
         });
       });
     });
+    errDirty = false;
     head.classList.add('editing');
     head.parentNode.insertBefore(wrap, head.nextSibling);
     slide(wrap, true, function () {});
+    var lg0 = box.querySelector('.dlog');
+    if (lg0) { lg0.hidden = false; slide(lg0, true, function () {}); }
     inp.focus({ preventScroll: true });
     inp.select();
+  }
+
+  /* The error bars for one player. The list of individual errors only shows while the name is being edited. */
+  function fillErrs(c, d, id, showLog) {
+    c.innerHTML = '';
+    c.appendChild(h('div', 'dsec', 'Errors'));
+    if (!d.e) {
+      c.appendChild(h('p', 'muted', 'No errors logged.'));
+      return;
+    }
+    P.errorTypes.forEach(function (t) {
+      var n = d.et[t.id] || 0;
+      var row = h('div', 'ebar');
+      row.appendChild(h('span', null, t.label));
+      var tr = h('span', 'tr'), fill = document.createElement('i');
+      fill.style.width = Math.round(n / d.e * 100) + '%';
+      tr.appendChild(fill);
+      row.appendChild(tr);
+      row.appendChild(h('b', null, String(n)));
+      c.appendChild(row);
+    });
+    c.appendChild(dline('Errors per game', d.g ? d.epg.toFixed(2) : '-'));
+    var log = h('div', 'dlog');
+    log.hidden = !showLog;
+    var mine = P.errors().filter(function (e) { return e.player_id === id; }).sort(function (x, y) { return y.ts - x.ts; });
+    var shown = mine.slice(0, 10);
+    log.appendChild(h('div', 'dsec', 'Logged errors'));
+    shown.forEach(function (e) { log.appendChild(errRow(e, true)); });
+    if (mine.length > shown.length) log.appendChild(h('p', 'muted hint', 'Showing the latest ' + shown.length + '. History has the full list.'));
+    log.appendChild(h('p', 'muted hint', (P.errorsOpen() || P.isAdmin()) ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.'));
+    c.appendChild(log);
   }
 
   /* One player's page, shown in place of the table. Returns false when there is nothing to show. */
   function renderDetail(box, id, onBack, force) {
     var d = P.playerStats(id);
     if (!d.has && !force) return false;
-    if (box.querySelector('.dform')) return true;
+    if (box.querySelector('.dform')) {
+      var live = box.querySelector('.derrs');
+      if (live) fillErrs(live, d, id, true);
+      return true;
+    }
     box.innerHTML = '';
     box.className = 'scroll detail';
     var head = h('div', 'dhead');
@@ -751,29 +798,9 @@
       box.appendChild(dline(k === 'doubles' ? 'Doubles' : 'Singles', t.w + ' W \u00b7 ' + t.l + ' L \u00b7 ' + pctText(t.w, t.l)));
     });
 
-    box.appendChild(h('div', 'dsec', 'Errors'));
-    if (!d.e) {
-      box.appendChild(h('p', 'muted', 'No errors logged.'));
-    } else {
-      P.errorTypes.forEach(function (t) {
-        var n = d.et[t.id] || 0;
-        var row = h('div', 'ebar');
-        row.appendChild(h('span', null, t.label));
-        var tr = h('span', 'tr'), fill = document.createElement('i');
-        fill.style.width = Math.round(n / d.e * 100) + '%';
-        tr.appendChild(fill);
-        row.appendChild(tr);
-        row.appendChild(h('b', null, String(n)));
-        box.appendChild(row);
-      });
-      box.appendChild(dline('Errors per game', d.g ? d.epg.toFixed(2) : '-'));
-      var mine = P.errors().filter(function (e) { return e.player_id === id; }).sort(function (x, y) { return y.ts - x.ts; });
-      var shown = mine.slice(0, 10);
-      box.appendChild(h('div', 'dsec', 'Logged errors'));
-      shown.forEach(function (e) { box.appendChild(errRow(e, true)); });
-      if (mine.length > shown.length) box.appendChild(h('p', 'muted hint', 'Showing the latest ' + shown.length + '. History has the full list.'));
-      box.appendChild(h('p', 'muted hint', (P.errorsOpen() || P.isAdmin()) ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.'));
-    }
+    var errBox = h('div', 'derrs');
+    fillErrs(errBox, d, id, false);
+    box.appendChild(errBox);
 
     box.appendChild(h('div', 'dsec', 'Recent games'));
     if (!d.recent.length) {
@@ -1044,7 +1071,8 @@
   }
 
   /* After an error is changed or removed, refresh every place that shows it. */
-  function errChanged() { renderStats(); renderErrList(); renderPCard(); renderResults(false); }
+  var errDirty = false;
+  function errChanged() { errDirty = true; renderStats(); renderErrList(); renderPCard(); renderResults(false); }
 
   function renderErrList() {
     var box = $('errList');
