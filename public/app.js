@@ -641,7 +641,7 @@
     el.style.overflow = 'hidden';
     var a = el.animate(open ? [{ height: '0px', opacity: 0 }, { height: hgt + 'px', opacity: 1 }] : [{ height: hgt + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], {
       duration: open ? 260 : 200,
-      easing: 'cubic-bezier(.22,.61,.36,1)',
+      easing: open ? 'cubic-bezier(.22,.61,.36,1)' : 'cubic-bezier(.4,0,.2,1)',
       fill: open ? 'none' : 'forwards'
     });
     a.onfinish = function () { el.style.overflow = ''; done(); a.cancel(); };
@@ -650,6 +650,7 @@
   /* The Edit button on a player page: the name is the one field that can be changed. */
   function editName(head, ed, d) {
     var wrap = h('div', 'dwrap');
+    var inner = h('div', 'dwin');
     var form = h('form', 'dform');
     form.autocomplete = 'off';
     var inp = document.createElement('input');
@@ -669,15 +670,16 @@
     form.appendChild(save);
     form.appendChild(cancel);
     form.appendChild(err);
-    wrap.appendChild(form);
+    inner.appendChild(form);
+    wrap.appendChild(inner);
     var box = head.parentNode;
     var closing = false;
     function stop(after) {
       if (closing) return;
       closing = true;
+      head.classList.remove('editing');
       slide(wrap, false, function () {
         wrap.remove();
-        head.classList.remove('editing');
         ed.focus({ preventScroll: true });
         if (after) after();
       });
@@ -765,6 +767,12 @@
         box.appendChild(row);
       });
       box.appendChild(dline('Errors per game', d.g ? d.epg.toFixed(2) : '-'));
+      var mine = P.errors().filter(function (e) { return e.player_id === id; }).sort(function (x, y) { return y.ts - x.ts; });
+      var shown = mine.slice(0, 10);
+      box.appendChild(h('div', 'dsec', 'Logged errors'));
+      shown.forEach(function (e) { box.appendChild(errRow(e, true)); });
+      if (mine.length > shown.length) box.appendChild(h('p', 'muted hint', 'Showing the latest ' + shown.length + '. History has the full list.'));
+      box.appendChild(h('p', 'muted hint', (P.errorsOpen() || P.isAdmin()) ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.'));
     }
 
     box.appendChild(h('div', 'dsec', 'Recent games'));
@@ -984,6 +992,60 @@
     renderErrList();
   }
 
+  /* One logged error, with a type picker and a delete button when edits are open. Used in History and on the player page. */
+  function errRow(e, compact) {
+    var d = new Date(e.ts);
+    var time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    var open = P.errorsOpen() || P.isAdmin();
+    var row = h('div', 'game');
+    var txt = h('div', 'txt');
+    txt.appendChild(document.createTextNode(compact ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : e.name));
+    txt.appendChild(h('small', null, time));
+    row.appendChild(txt);
+    if (open) {
+      var sel = document.createElement('select');
+      sel.className = 'errsel';
+      sel.setAttribute('aria-label', 'Error type for ' + e.name + ' at ' + time);
+      P.errorTypes.forEach(function (t) {
+        var o = document.createElement('option');
+        o.value = t.id; o.textContent = t.label; o.selected = t.id === e.type;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () {
+        if (busy) return;
+        busy = true;
+        P.setErrorType(e.id, sel.value).then(function (res) {
+          busy = false;
+          if (!res.ok) { toast(res.msg, true); errChanged(); return; }
+          toast('Error type changed');
+          errChanged();
+        });
+      });
+      row.appendChild(sel);
+      var del = h('button', null, TIMES);
+      del.type = 'button';
+      del.setAttribute('aria-label', 'Delete this error for ' + e.name);
+      del.addEventListener('click', function () {
+        if (busy) return;
+        if (!window.confirm('Delete this error?')) return;
+        busy = true;
+        P.deleteError(e.id).then(function (res) {
+          busy = false;
+          if (!res.ok) { toast(res.msg, true); return; }
+          toast('Error deleted');
+          errChanged();
+        });
+      });
+      row.appendChild(del);
+    } else {
+      row.appendChild(h('span', 'muted', P.errorType(e.type).label));
+    }
+    return row;
+  }
+
+  /* After an error is changed or removed, refresh every place that shows it. */
+  function errChanged() { renderStats(); renderErrList(); renderPCard(); renderResults(false); }
+
   function renderErrList() {
     var box = $('errList');
     if (!box) return;
@@ -995,53 +1057,9 @@
     $('errHint').textContent = (open ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.') + (all.length > list.length ? ' Showing the latest ' + list.length + '.' : '');
     var lastDay = '';
     list.forEach(function (e) {
-      var d = new Date(e.ts);
-      var day = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      var day = new Date(e.ts).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
       if (day !== lastDay) { box.appendChild(h('div', 'day', day)); lastDay = day; }
-      var row = h('div', 'game');
-      var txt = h('div', 'txt');
-      txt.appendChild(document.createTextNode(e.name));
-      txt.appendChild(h('small', null, d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })));
-      row.appendChild(txt);
-      if (open) {
-        var sel = document.createElement('select');
-        sel.className = 'errsel';
-        sel.setAttribute('aria-label', 'Error type for ' + e.name + ' at ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }));
-        P.errorTypes.forEach(function (t) {
-          var o = document.createElement('option');
-          o.value = t.id; o.textContent = t.label; o.selected = t.id === e.type;
-          sel.appendChild(o);
-        });
-        sel.addEventListener('change', function () {
-          if (busy) return;
-          busy = true;
-          P.setErrorType(e.id, sel.value).then(function (res) {
-            busy = false;
-            if (!res.ok) { toast(res.msg, true); renderErrList(); return; }
-            toast('Error type changed');
-            renderStats(); renderErrList();
-          });
-        });
-        row.appendChild(sel);
-        var del = h('button', null, TIMES);
-        del.type = 'button';
-        del.setAttribute('aria-label', 'Delete this error for ' + e.name);
-        del.addEventListener('click', function () {
-          if (busy) return;
-          if (!window.confirm('Delete this error?')) return;
-          busy = true;
-          P.deleteError(e.id).then(function (res) {
-            busy = false;
-            if (!res.ok) { toast(res.msg, true); return; }
-            toast('Error deleted');
-            renderStats(); renderErrList(); renderResults(false);
-          });
-        });
-        row.appendChild(del);
-      } else {
-        row.appendChild(h('span', 'muted', P.errorType(e.type).label));
-      }
-      box.appendChild(row);
+      box.appendChild(errRow(e, false));
     });
   }
 
