@@ -54,6 +54,7 @@
 .dform .dpill{min-height:40px;padding:0 1rem}
 .derr{grid-column:1/-1;color:var(--danger);font-weight:600;font-size:.85rem}
 .derr:empty{display:none}
+.dlog:not([hidden]){display:flow-root}
 .rname[role=button]{cursor:pointer}
 .rname[role=button]:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:6px}
 @media (hover:hover){.rname[role=button]:hover{color:var(--brand)}}
