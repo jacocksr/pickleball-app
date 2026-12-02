@@ -12,7 +12,7 @@ It runs on a Cloudflare Worker with a D1 (SQLite) database. The website is plain
 |---|---|
 | Players | The shared player list. Flip the switch for who is here today. Tap **Edit** to fix a name. Swipe a row left to delete it (administrators) or to ask the administrator to delete it (everyone else). |
 | Stats | Win / Loss Stats from every logged game. Filter by doubles or singles. |
-| Play (center, default) | Add today's players, shuffle teams, tap the winning side. |
+| Play (center, default) | Add today's players, set how many courts are free, shuffle teams, swap players by hand, tap the winning side. |
 | History | Every logged game, grouped by day. |
 | More | Send feedback, download a copy, administrator sign-in, reset this device. |
 
@@ -20,8 +20,22 @@ It runs on a Cloudflare Worker with a D1 (SQLite) database. The website is plain
 
 - Groups of 4 play doubles (2 vs 2).
 - 2 left over play singles.
-- 1 left over sits out. The player who has sat out the least goes first.
-- 3 players: 1 singles match, 1 sitting out.
+- 1 left over waits.
+- 3 players: 1 singles match, 1 waiting.
+
+### 2 vs 1 option
+
+With 3, 7, 11... players (any count that leaves 3 over after the doubles matches), a switch on the Play tab, **Play 2 vs 1 so no one waits**, turns the singles match and the waiting player into one match of 2 vs 1, so everyone plays. It is off by default and only appears when it would change the plan. When courts are limited it needs one more court than the doubles matches use. Who plays alone is random.
+
+2 vs 1 matches are for fun. They have no winner buttons and are not saved to stats, because the server only accepts 1 v 1 and 2 v 2 games. If you flip the switch while a shuffle is on screen, it takes effect on the next **Re-deal teams**.
+
+### Courts and waiting
+
+- The **Courts available** stepper is No limit, or 1 to 12. A shuffle makes at most one match per court. Everyone else goes on a waiting list in queue order, and match cards show court numbers.
+- Who plays first: the longest wait in a row, then the most waits today, then place in line, then luck.
+- Before a result is logged, the main button is **Re-deal teams**, which plans the round again from the counts before it. After a result is logged it becomes **Next round**. A small **Next round** button skips ahead while players are waiting.
+- **Edit teams**: tap one player, then another, to swap them. A waiting player can swap onto a court. Swaps are blocked once that match has a result.
+- **Clear today** empties today's lineup, the waiting counts and the shuffle on screen. **Reset today's lineup** (More tab) does the same on this device.
 
 ## Who can do what
 
@@ -47,7 +61,7 @@ Anyone can send a bug report, idea or other note from the More tab. The administ
 ## What is shared and what stays on your device
 
 - Shared: players, logged games, stats and feedback reports.
-- On your device only: who is here today, the current shuffle, sit-out counts, the theme and your edit token.
+- On your device only: who is here today, the current shuffle, waiting counts, the court count, the 2 vs 1 setting, the theme and your edit token.
 - If the server cannot be reached, the app shows the last copy it saved and tells you when saving is not possible.
 
 ## Project layout
@@ -55,8 +69,8 @@ Anyone can send a bug report, idea or other note from the More tab. The administ
 - `public/`: the website
   - `index.html`, `styles.css`, `sync.css`, `site.webmanifest`, `images/`
   - `theme.js`: light, dark and auto theme
-  - `store.js`: all data and every call to the server
-  - `app.js`: screens, tabs and the ball bounce
+  - `store.js`: all data, the shuffle and waiting rules, and every call to the server
+  - `app.js`: screens, tabs, the settings menu and the ball bounce
   - `roster.js`: swipe-to-delete, the Edit pill and name changes on the Players tab
   - `feedback.js`: the feedback form and the administrator inbox
   - `easter.js`: a hidden surprise. Part of the fun is finding it.
