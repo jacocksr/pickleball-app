@@ -633,16 +633,11 @@
     if (!d.has) return false;
     var box = $('board');
     box.innerHTML = '';
+    box.className = 'scroll detail';
     var head = h('div', 'dhead');
     var back = h('button', 'btn small', '\u2039 All players');
     back.type = 'button';
-    back.addEventListener('click', function () {
-      var id = statPlayer;
-      statPlayer = null;
-      renderStats();
-      var again = document.querySelector('#board [data-pid="' + id + '"]');
-      if (again) again.focus();
-    });
+    back.addEventListener('click', closePlayer);
     var title = h('h2', null, d.name);
     title.tabIndex = -1;
     title.id = 'playerTitle';
@@ -702,12 +697,53 @@
     return true;
   }
 
+  /* The player page grows out of the table from the top and folds back up when closed. */
+  var detailBusy = false;
+  function reveal(open, done) {
+    var box = $('board');
+    if (!box.animate || (calm && calm.matches)) { done(); return; }
+    var from = { clipPath: 'inset(0 0 100% 0 round 16px)', opacity: 0, transform: 'translateY(-8px)' };
+    var to = { clipPath: 'inset(0 0 0 0 round 16px)', opacity: 1, transform: 'none' };
+    detailBusy = true;
+    var a = box.animate(open ? [from, to] : [to, from], {
+      duration: open ? 320 : 240,
+      easing: open ? 'cubic-bezier(.22,.61,.36,1)' : 'cubic-bezier(.55,.06,.68,.19)',
+      fill: open ? 'none' : 'forwards'
+    });
+    a.onfinish = function () { detailBusy = false; done(); a.cancel(); };
+  }
+
+  function openPlayer(id) {
+    if (detailBusy) return;
+    statPlayer = id;
+    renderStats();
+    if (statPlayer == null) return;
+    var t = $('playerTitle');
+    if (t) t.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: calm && calm.matches ? 'auto' : 'smooth' });
+    reveal(true, function () {});
+  }
+
+  function closePlayer() {
+    if (detailBusy || statPlayer == null) return;
+    var id = statPlayer;
+    reveal(false, function () {
+      statPlayer = null;
+      renderStats();
+      var b = $('board');
+      if (b.animate && !(calm && calm.matches)) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      var again = document.querySelector('#board [data-pid="' + id + '"]');
+      if (again) again.focus({ preventScroll: true });
+    });
+  }
+
   function renderStats() {
     if (statPlayer != null) {
       if (renderDetail()) { setStatsChrome(false); return; }
       statPlayer = null;
     }
     setStatsChrome(true);
+    $('board').className = 'scroll';
     var rows = P.stats(statFilter);
     var by = $('sortBy').value;
     rows.sort(function (a, b) {
@@ -735,20 +771,15 @@
     var tb = document.createElement('tbody');
     rows.forEach(function (r, i) {
       var tr = document.createElement('tr');
+      tr.className = 'prow';
       tr.style.animationDelay = Math.min(i, 12) * 30 + 'ms';
+      tr.addEventListener('click', function () { openPlayer(r.id); });
       tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' && by !== 'errmost' ? MEDALS[i] : String(i + 1)));
       var nm = h('td', 'name');
       var pl = h('button', 'plink', r.name);
       pl.type = 'button';
       pl.setAttribute('data-pid', String(r.id));
       pl.setAttribute('aria-label', 'View stats for ' + r.name);
-      pl.addEventListener('click', function () {
-        statPlayer = r.id;
-        renderStats();
-        var t = $('playerTitle');
-        if (t) t.focus();
-        window.scrollTo(0, 0);
-      });
       nm.appendChild(pl);
       var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); nm.appendChild(bar);
       if (r.e) {
