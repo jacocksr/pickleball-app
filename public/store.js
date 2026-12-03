@@ -120,7 +120,7 @@
   }
 
   function sig() {
-    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' + S.games.map(function (g) { return g.id + g.winner; }).join(',') + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') + '|' + S.adminOn + '|' + S.editId;
+    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' + S.games.map(function (g) { return g.id + g.winner + (g.score_a == null || g.score_b == null ? '' : ':' + g.score_a + '-' + g.score_b); }).join(',') + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') + '|' + S.adminOn + '|' + S.editId;
   }
 
   /* ---------- Today's lineup (stays on this device) ---------- */
@@ -361,6 +361,27 @@
   }
   function canEdit(id) { return S.adminOn || S.editId === id; }
 
+  /* ---------- Scores (optional) ---------- */
+  /* A game goes to 11. From 10-10 it goes on until one side leads by 2. So when the losing side has 0 to 9 the
+     winner has 11, and when the losing side has 10 or more the winner has exactly 2 more. */
+  function winnerPoints(low) { return low >= 10 ? low + 2 : 11; }
+  function sendScore(id, a, b) {
+    return api('/api/games/update', { id: id, score_a: a, score_b: b }).then(function (r) {
+      replaceGame(r.game);
+      save();
+      return refresh();
+    }).then(function () { return { ok: true, a: a, b: b }; }).catch(fail);
+  }
+  function setScore(id, low) {
+    var g = S.games.filter(function (x) { return x.id === id; })[0];
+    if (!g) return Promise.resolve({ ok: false, msg: 'Log a winner first.' });
+    low = Math.floor(Number(low));
+    if (!(low >= 0 && low <= 40)) return Promise.resolve({ ok: false, msg: 'Pick a score from 0 to 40.' });
+    var hi = winnerPoints(low);
+    return sendScore(id, g.winner === 'a' ? hi : low, g.winner === 'a' ? low : hi);
+  }
+  function clearScore(id) { return sendScore(id, null, null); }
+
   /* ---------- Errors (shared, just for fun) ---------- */
   function errorType(id) { return ERROR_TYPES.filter(function (t) { return t.id === id; })[0] || ERROR_TYPES[3]; }
   function replaceError(e) {
@@ -400,7 +421,7 @@
   /* ---------- Stats ---------- */
   /* Everything the player page shows, worked out from the shared games and errors on this device. */
   function playerStats(id) {
-    var out = { id: id, name: '', w: 0, l: 0, g: 0, pct: 0, streak: 0, bestWin: 0, last: 0, e: 0, et: {}, epg: 0, recent: [], byType: { doubles: { w: 0, l: 0 }, singles: { w: 0, l: 0 } } };
+    var out = { id: id, name: '', w: 0, l: 0, g: 0, pct: 0, streak: 0, bestWin: 0, last: 0, e: 0, et: {}, epg: 0, sc: 0, pf: 0, pa: 0, recent: [], byType: { doubles: { w: 0, l: 0 }, singles: { w: 0, l: 0 } } };
     var games = S.games.slice().sort(function (x, y) { return x.ts - y.ts; });
     games.forEach(function (g) {
       var side = null;
@@ -412,6 +433,7 @@
       if (won) { out.w++; out.streak = out.streak > 0 ? out.streak + 1 : 1; if (out.streak > out.bestWin) out.bestWin = out.streak; }
       else { out.l++; out.streak = out.streak < 0 ? out.streak - 1 : -1; }
       if (out.byType[g.type]) out.byType[g.type][won ? 'w' : 'l']++;
+      if (g.score_a != null && g.score_b != null) { out.sc++; out.pf += g['score_' + side]; out.pa += g['score_' + other]; }
       out.last = g.ts;
       out.recent.unshift({ ts: g.ts, type: g.type, won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm) });
     });
@@ -509,6 +531,7 @@
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats,
+    winnerPoints: winnerPoints, setScore: setScore, clearScore: clearScore,
     isAdmin: function () { return S.adminOn; }, editMinutes: function () { return S.windowMin; },
     adminLogin: adminLogin, adminLogout: adminLogout, importBackup: importBackup, importLocalOld: importLocalOld, exportJSON: exportJSON
   } };
