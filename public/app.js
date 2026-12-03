@@ -899,6 +899,35 @@
     });
   }
 
+  /* The Leader tile has little room, so it shows a first name. When another player shares that first name,
+     it adds the start of the last name, such as Chris J. */
+  function shortName(p) {
+    var parts = p.name.split(' ').filter(Boolean);
+    var first = parts[0] || p.name;
+    var last = parts.slice(1).join(' ');
+    var key = first.toLowerCase();
+    var twins = P.state().players.filter(function (q) { return q.id !== p.id && q.name.split(' ')[0].toLowerCase() === key; });
+    if (!twins.length || !last) return first;
+    var n, mine;
+    for (n = 1; n < last.length; n++) {
+      mine = last.slice(0, n).toLowerCase();
+      if (!twins.some(function (q) { return q.name.split(' ').slice(1).join(' ').slice(0, n).toLowerCase() === mine; })) break;
+    }
+    return first + ' ' + last.slice(0, n) + (n < last.length ? '.' : '');
+  }
+
+  /* Shrinks the Leader text a step at a time until it fits inside its tile. */
+  function fitLeader() {
+    var el = $('tLeader');
+    el.style.fontSize = '';
+    if (!el.clientWidth) return;
+    var size = parseFloat(getComputedStyle(el).fontSize);
+    while (el.scrollWidth > el.clientWidth && size > 10) {
+      size -= 0.5;
+      el.style.fontSize = size + 'px';
+    }
+  }
+
   function renderStats() {
     if (statPlayer != null) {
       if (renderDetail($('board'), statPlayer, closePlayer, false)) { setStatsChrome(false); return; }
@@ -918,7 +947,9 @@
     var games = P.state().games.filter(function (g) { return statFilter === 'all' || g.type === statFilter; });
     $('tGames').textContent = games.length;
     $('tPlayers').textContent = rows.length;
-    $('tLeader').textContent = rows.length ? rows[0].name : '-';
+    $('tLeader').textContent = rows.length ? shortName(rows[0]) : '-';
+    $('tLeader').title = rows.length ? rows[0].name : '';
+    fitLeader();
 
     var box = $('board');
     box.innerHTML = '';
@@ -1122,7 +1153,7 @@
     Array.prototype.forEach.call(dock.querySelectorAll('a'), function (a) {
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
-    if (tab === 'stats') renderStats();
+    if (tab === 'stats') { renderStats(); fitLeader(); }
     if (tab === 'history') renderHistory();
     if (tab === 'players') renderRoster();
     moveInd(animate);
@@ -1130,8 +1161,8 @@
   }
 
   window.addEventListener('hashchange', function () { show(location.hash.slice(1), true); });
-  window.addEventListener('resize', function () { moveInd(false); });
-  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveInd(false); });
+  window.addEventListener('resize', function () { moveInd(false); fitLeader(); });
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveInd(false); fitLeader(); });
   dock.querySelector('.play').addEventListener('click', function () { launch(dock.querySelector('.bubble'), 'dock'); });
 
   /* ---------- Settings ---------- */
