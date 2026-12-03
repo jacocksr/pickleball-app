@@ -58,3 +58,26 @@
 .rname[role=button]{cursor:pointer}
 .rname[role=button]:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:6px}
 @media (hover:hover){.rname[role=button]:hover{color:var(--brand)}}
+.score{margin-top:12px;padding:12px;border-radius:16px;background:var(--card);border:1px solid var(--line);transform-origin:top}
+.sctop{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px}
+.sctiles{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:8px}
+.sctile{display:flex;flex-direction:column;align-items:center;gap:2px;min-width:0;padding:10px 6px;border-radius:14px;background:var(--head);border:2px solid transparent}
+.sctile.win{border-color:var(--brand);background:var(--brand-soft)}
+.sctile small{max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--muted);font-size:.78rem}
+.scn{display:block;font-size:2rem;font-weight:800;line-height:1.1;font-variant-numeric:tabular-nums}
+.scdash{color:var(--muted);font-weight:700}
+.score .hint{margin:10px 0 8px}
+.scchips{display:grid;grid-template-columns:repeat(6,1fr);gap:6px}
+.scchips button{min-height:44px;border:1.5px solid var(--line);border-radius:12px;background:var(--card);color:inherit;font:inherit;font-weight:700;cursor:pointer}
+.scchips button[aria-pressed=true]{border-color:var(--brand);background:var(--brand);color:#fff}
+[data-theme=dark] .scchips button[aria-pressed=true]{color:#04210f}
+.scchips button:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.scmore{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:10px;margin-top:10px}
+.scmore[hidden]{display:none}
+.scval{min-width:2ch;text-align:center;font-size:1.4rem;font-weight:800;font-variant-numeric:tabular-nums}
+.scmore .muted{flex-basis:100%;text-align:center;font-size:.85rem}
+.scline{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:10px}
+.scfinal{font-weight:700}
+.game button.scbtn{width:auto;height:auto;min-height:34px;padding:0 .8rem;border:1.5px solid var(--brand);border-radius:999px;background:transparent;color:var(--brand);font:inherit;font-size:.8rem;font-weight:700;white-space:nowrap}
+.game button.scbtn:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
+.game button.scbtn:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
