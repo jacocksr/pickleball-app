@@ -1,6 +1,8 @@
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
 const MAX_GAMES_PER_HOUR = 60;
+const MAX_ERRORS_PER_HOUR = 120;
+const ERROR_TYPES = ['net', 'out', 'two', 'other'];
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
 const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
 const HIDDEN = ['/src', '/wrangler', '/package', '/readme', '/.'];
@@ -9,6 +11,9 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS game_players(game_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), player_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(game_id, side, player_id))`,
   `CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, game_id TEXT, detail TEXT)`,
+  `CREATE TABLE IF NOT EXISTS errors(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, player_id INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN ('net','out','two','other')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER)`,
+  `CREATE INDEX IF NOT EXISTS idx_errors_ts ON errors(ts)`,
+  `CREATE INDEX IF NOT EXISTS idx_errors_creator ON errors(creator_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_games_ts ON games(ts)`,
   `CREATE INDEX IF NOT EXISTS idx_games_creator ON games(creator_hash, created_at)`
 ];
@@ -59,6 +64,8 @@ async function isAdmin(req, env) {
   if (!Number.isFinite(exp) || exp < Date.now()) return false;
   return same(t.slice(i + 1), await hmac(env.ADMIN_PASSWORD, 'dink-admin|' + exp));
 }
+/* Anyone may fix or remove a logged error unless ERROR_EDIT is set to "creator". Administrators always may. */
+function errorsOpen(env) { return String(env.ERROR_EDIT || 'everyone').toLowerCase() !== 'creator'; }
 function editWindow(env) { return (Number(env.EDIT_WINDOW_MINUTES) || 120) * 60000; }
 
 /* ---------- Validation helpers ---------- */
@@ -84,6 +91,10 @@ function parseGame(b) {
   need(new Set(a.concat(c)).size === a.length + c.length, 'A player cannot be on both sides.');
   need(b.winner === 'a' || b.winner === 'b', 'Pick a winner.');
   return { a: a, b: c, type: a.length === 1 ? 'singles' : 'doubles', winner: b.winner };
+}
+function errorType(v) {
+  need(ERROR_TYPES.indexOf(v) >= 0, 'Pick an error type.');
+  return v;
 }
 async function playersByIds(db, ids) {
   const marks = ids.map(function () { return '?'; }).join(',');
@@ -136,12 +147,32 @@ async function checkRate(db, me) {
   need(row.n < MAX_GAMES_PER_HOUR, 'Too many games logged from this device in the last hour.', 429, 'RATE_LIMIT');
 }
 
+/* ---------- Error helpers ---------- */
+async function errorJson(db, id) {
+  const e = await db.prepare('SELECT id,ts,player_id,name,type FROM errors WHERE id=? AND deleted_at IS NULL').bind(id).first();
+  return e ? { id: e.id, ts: e.ts, player_id: e.player_id, name: e.name, type: e.type } : null;
+}
+async function loadError(db, id) {
+  const e = await db.prepare('SELECT * FROM errors WHERE id=? AND deleted_at IS NULL').bind(id).first();
+  need(e, 'Error entry not found.', 404, 'NOT_FOUND');
+  return e;
+}
+async function mayEditError(env, req, entry, admin) {
+  if (admin) return 'admin';
+  if (errorsOpen(env)) return 'user';
+  const me = await creatorOf(req);
+  need(me && entry.creator_hash === me, 'Only an administrator can change this entry.', 403, 'ADMIN_ONLY');
+  need(Date.now() - entry.created_at <= editWindow(env), 'The edit window for this entry has closed. Ask an administrator.', 403, 'ADMIN_ONLY');
+  return 'creator';
+}
+
 /* ---------- Reads ---------- */
 async function readData(db, req, env) {
   const res = await db.batch([
     db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
     db.prepare('SELECT id,ts,type,winner FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000'),
-    db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000)')
+    db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000)'),
+    db.prepare('SELECT id,ts,player_id,name,type FROM errors WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000')
   ]);
   const by = new Map();
   res[2].results.forEach(function (r) {
@@ -159,7 +190,7 @@ async function readData(db, req, env) {
     const last = await latestBy(db, me);
     if (last && Date.now() - last.created_at <= editWindow(env)) canEdit = last.id;
   }
-  return { players: res[0].results, games: games, admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
+  return { players: res[0].results, games: games, errors: res[3].results, errorsOpen: errorsOpen(env), admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
 }
 
 /* ---------- Writes ---------- */
@@ -194,6 +225,46 @@ async function createGame(db, req, b) {
     : db.prepare('INSERT INTO games(id,ts,type,winner,creator_hash,created_at) VALUES(?,?,?,?,?,?)').bind(id, now, g.type, g.winner, me, now);
   await db.batch([head].concat(gameStmts(db, id, g, names), [audit(db, 'user', 'create', id, { type: g.type, winner: g.winner })]));
   return { ok: true, game: await gameJson(db, id), canEdit: id };
+}
+
+async function createError(db, req, b) {
+  const me = await creatorOf(req);
+  need(me, 'Missing device token. Reload the page and try again.');
+  const id = gameId(b.id), pid = Number(b.player), type = errorType(b.type);
+  need(Number.isInteger(pid) && pid > 0, 'Invalid player.');
+  const old = await db.prepare('SELECT * FROM errors WHERE id=?').bind(id).first();
+  if (old) {
+    need(old.creator_hash === me, 'That entry ID is already used.', 409, 'CONFLICT');
+    if (!old.deleted_at) return { ok: true, replay: true, entry: await errorJson(db, id) };
+  }
+  const row = await db.prepare('SELECT COUNT(*) AS n FROM errors WHERE creator_hash=? AND created_at>?').bind(me, Date.now() - 3600000).first();
+  need(row.n < MAX_ERRORS_PER_HOUR, 'Too many errors logged from this device in the last hour.', 429, 'RATE_LIMIT');
+  const name = (await playersByIds(db, [pid])).get(pid), now = Date.now();
+  const head = old
+    ? db.prepare('UPDATE errors SET deleted_at=NULL, ts=?, player_id=?, name=?, type=?, created_at=?, updated_at=NULL, edited_by=NULL WHERE id=?').bind(now, pid, name, type, now, id)
+    : db.prepare('INSERT INTO errors(id,ts,player_id,name,type,creator_hash,created_at) VALUES(?,?,?,?,?,?,?)').bind(id, now, pid, name, type, me, now);
+  await db.batch([head, audit(db, 'user', 'error-add', id, { player: name, type: type })]);
+  return { ok: true, entry: await errorJson(db, id) };
+}
+
+async function updateError(db, env, req, b, admin) {
+  const id = gameId(b.id), cur = await loadError(db, id), type = errorType(b.type);
+  const actor = await mayEditError(env, req, cur, admin);
+  await db.batch([
+    db.prepare('UPDATE errors SET type=?, updated_at=?, edited_by=? WHERE id=?').bind(type, Date.now(), actor, id),
+    audit(db, actor, 'error-update', id, { player: cur.name, before: cur.type, after: type })
+  ]);
+  return { ok: true, entry: await errorJson(db, id) };
+}
+
+async function deleteError(db, env, req, b, admin) {
+  const id = gameId(b.id), cur = await loadError(db, id);
+  const actor = await mayEditError(env, req, cur, admin);
+  await db.batch([
+    db.prepare('UPDATE errors SET deleted_at=?, edited_by=? WHERE id=?').bind(Date.now(), actor, id),
+    audit(db, actor, 'error-delete', id, { player: cur.name, type: cur.type })
+  ]);
+  return { ok: true };
 }
 
 async function updateGame(db, env, req, b, admin) {
@@ -290,10 +361,13 @@ async function api(request, env, url) {
   }
   if (path === '/api/players') return json(await addPlayer(db, b));
   if (path === '/api/games') return json(await createGame(db, request, b));
+  if (path === '/api/errors') return json(await createError(db, request, b));
 
   const admin = await isAdmin(request, env);
   if (path === '/api/games/update') return json(await updateGame(db, env, request, b, admin));
   if (path === '/api/games/delete') return json(await deleteGame(db, env, request, b, admin));
+  if (path === '/api/errors/update') return json(await updateError(db, env, request, b, admin));
+  if (path === '/api/errors/delete') return json(await deleteError(db, env, request, b, admin));
 
   need(admin, 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
   if (path === '/api/admin/import') return json(await importData(db, b));

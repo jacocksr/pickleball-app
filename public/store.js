@@ -5,6 +5,12 @@
   var MIN = 3;
   var MAX_COURTS = 12;
   var failing = false;
+  var ERROR_TYPES = [
+    { id: 'net', short: 'Net', label: 'Net Fault' },
+    { id: 'out', short: 'Out', label: 'Out-of-Bounds Fault' },
+    { id: 'two', short: '2-Bounce', label: 'Two-Bounce Rule Violation' },
+    { id: 'other', short: 'Other', label: 'Other' }
+  ];
 
   function rid(n) {
     var a = new Uint8Array(n), i;
@@ -14,7 +20,7 @@
   }
 
   function blank() {
-    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, courts: 0, twoOne: false, round: null, players: [], games: [], admin: null, adminOn: false, editId: null, windowMin: 120 };
+    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, courts: 0, twoOne: false, round: null, players: [], games: [], errors: [], errorsOpen: true, admin: null, adminOn: false, editId: null, windowMin: 120 };
   }
 
   function load() {
@@ -35,6 +41,7 @@
         if (s.round && !(s.round.courts >= 0)) s.round.courts = 0;
         s.players = Array.isArray(d.players) ? d.players : [];
         s.games = Array.isArray(d.games) ? d.games : [];
+        s.errors = Array.isArray(d.errors) ? d.errors : [];
         s.admin = d.admin && d.admin.expires > Date.now() ? d.admin : null;
       }
     } catch (e) {}
@@ -46,7 +53,7 @@
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, courts: S.courts, twoOne: S.twoOne, round: S.round, players: S.players, games: S.games, admin: S.admin }));
+      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, courts: S.courts, twoOne: S.twoOne, round: S.round, players: S.players, games: S.games, errors: S.errors, admin: S.admin }));
     } catch (e) {}
   }
 
@@ -95,6 +102,8 @@
       S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, here: !!S.here[p.id] }; });
       Object.keys(S.here).forEach(function (k) { if (!live[k]) delete S.here[k]; });
       S.games = d.games;
+      S.errors = d.errors || [];
+      S.errorsOpen = d.errorsOpen !== false;
       S.editId = d.canEdit || null;
       S.windowMin = d.editWindowMinutes || 120;
       S.adminOn = !!d.admin;
@@ -111,7 +120,7 @@
   }
 
   function sig() {
-    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' + S.games.map(function (g) { return g.id + g.winner; }).join(',') + '|' + S.adminOn + '|' + S.editId;
+    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' + S.games.map(function (g) { return g.id + g.winner; }).join(',') + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') + '|' + S.adminOn + '|' + S.editId;
   }
 
   /* ---------- Today's lineup (stays on this device) ---------- */
@@ -149,6 +158,10 @@
 
   function removePlayer(id) {
     return api('/api/admin/player/delete', { id: id }).then(function () { return refresh(); }).then(function () { return { ok: true }; }).catch(fail);
+  }
+
+  function renamePlayer(id, name) {
+    return api('/api/players/rename', { id: id, name: name }).then(function () { return refresh(); }).then(function () { return { ok: true }; }).catch(fail);
   }
 
   /* ---------- Courts and shuffle ---------- */
@@ -348,7 +361,73 @@
   }
   function canEdit(id) { return S.adminOn || S.editId === id; }
 
+  /* ---------- Errors (shared, just for fun) ---------- */
+  function errorType(id) { return ERROR_TYPES.filter(function (t) { return t.id === id; })[0] || ERROR_TYPES[3]; }
+  function replaceError(e) {
+    if (!e) return;
+    S.errors = S.errors.filter(function (x) { return x.id !== e.id; });
+    S.errors.unshift(e);
+  }
+  function addError(playerId, type) {
+    var id = rid(12);
+    return api('/api/errors', { id: id, player: playerId, type: type }).then(function (r) {
+      replaceError(r.entry);
+      save();
+      return refresh();
+    }).then(function () { return { ok: true, id: id }; }).catch(fail);
+  }
+  function setErrorType(id, type) {
+    return api('/api/errors/update', { id: id, type: type }).then(function (r) {
+      replaceError(r.entry);
+      save();
+      return { ok: true };
+    }).catch(fail);
+  }
+  function deleteError(id) {
+    return api('/api/errors/delete', { id: id }).then(function () {
+      S.errors = S.errors.filter(function (x) { return x.id !== id; });
+      save();
+      return { ok: true };
+    }).catch(fail);
+  }
+  /* How many errors each player has logged since midnight on this device. */
+  function errorsToday() {
+    var d = new Date(), t0 = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime(), out = {};
+    S.errors.forEach(function (e) { if (e.ts >= t0) out[e.player_id] = (out[e.player_id] || 0) + 1; });
+    return out;
+  }
+
   /* ---------- Stats ---------- */
+  /* Everything the player page shows, worked out from the shared games and errors on this device. */
+  function playerStats(id) {
+    var out = { id: id, name: '', w: 0, l: 0, g: 0, pct: 0, streak: 0, bestWin: 0, last: 0, e: 0, et: {}, epg: 0, recent: [], byType: { doubles: { w: 0, l: 0 }, singles: { w: 0, l: 0 } } };
+    var games = S.games.slice().sort(function (x, y) { return x.ts - y.ts; });
+    games.forEach(function (g) {
+      var side = null;
+      ['a', 'b'].forEach(function (k) { g[k].forEach(function (p) { if (p.id === id) { side = k; out.name = p.name; } }); });
+      if (!side) return;
+      var other = side === 'a' ? 'b' : 'a', won = g.winner === side;
+      function nm(p) { return p.name; }
+      out.g++;
+      if (won) { out.w++; out.streak = out.streak > 0 ? out.streak + 1 : 1; if (out.streak > out.bestWin) out.bestWin = out.streak; }
+      else { out.l++; out.streak = out.streak < 0 ? out.streak - 1 : -1; }
+      if (out.byType[g.type]) out.byType[g.type][won ? 'w' : 'l']++;
+      out.last = g.ts;
+      out.recent.unshift({ ts: g.ts, type: g.type, won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm) });
+    });
+    out.recent = out.recent.slice(0, 5);
+    out.pct = out.g ? out.w / out.g : 0;
+    S.errors.forEach(function (e) {
+      if (e.player_id !== id) return;
+      out.e++; out.et[e.type] = (out.et[e.type] || 0) + 1;
+      if (!out.name) out.name = e.name;
+    });
+    out.epg = out.g ? out.e / out.g : 0;
+    S.players.forEach(function (p) { if (p.id === id) out.name = p.name; });
+    out.has = out.g > 0 || out.e > 0;
+    return out;
+  }
+
   function stats(filter) {
     var map = {};
     var games = S.games.slice().sort(function (x, y) { return x.ts - y.ts; });
@@ -363,11 +442,25 @@
         });
       });
     });
+    /* Errors are not tied to a game type, so every filter shows each player's full error count.
+       Players with errors but no games only show up under All. */
+    var errs = {};
+    S.errors.forEach(function (e) {
+      var o = errs[e.player_id] || (errs[e.player_id] = { n: e.name, e: 0, et: {} });
+      o.e++; o.et[e.type] = (o.et[e.type] || 0) + 1;
+    });
+    if (!filter || filter === 'all') {
+      Object.keys(errs).forEach(function (k) {
+        if (!map[k]) map[k] = { id: Number(k), name: errs[k].n, w: 0, l: 0, streak: 0 };
+      });
+    }
     var cur = {};
     S.players.forEach(function (p) { cur[p.id] = p.name; });
     return Object.keys(map).map(function (k) {
       var r = map[k];
       if (cur[r.id]) r.name = cur[r.id];
+      r.e = errs[k] ? errs[k].e : 0;
+      r.et = errs[k] ? errs[k].et : {};
       r.g = r.w + r.l;
       r.pct = r.g ? r.w / r.g : 0;
       return r;
@@ -405,14 +498,16 @@
     return sendImport(d);
   }
   function exportJSON() {
-    return JSON.stringify({ app: 'dink-teams', version: 3, exported: new Date().toISOString(), players: S.players.map(function (p) { return { id: p.id, name: p.name }; }), games: S.games }, null, 2);
+    return JSON.stringify({ app: 'dink-teams', version: 3, exported: new Date().toISOString(), players: S.players.map(function (p) { return { id: p.id, name: p.name }; }), games: S.games, errors: S.errors }, null, 2);
   }
 
   window.PB = { store: {
     MIN: MIN, MAX_COURTS: MAX_COURTS, state: function () { return S; }, sig: sig, refresh: refresh,
-    here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, resetLocal: resetLocal,
+    here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, renamePlayer: renamePlayer, resetLocal: resetLocal,
     courts: courts, setCourts: setCourts, twoOne: twoOne, setTwoOne: setTwoOne, canTwoOne: canTwoOne,
     plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
+    playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
+    addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats,
     isAdmin: function () { return S.adminOn; }, editMinutes: function () { return S.windowMin; },
     adminLogin: adminLogin, adminLogout: adminLogout, importBackup: importBackup, importLocalOld: importLocalOld, exportJSON: exportJSON

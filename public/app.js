@@ -13,6 +13,12 @@
   var busy = false;
   var lastSig = '';
   var editing = false;
+  var errMode = false;
+  var errPick = null;
+  var errAnim = false;
+  var errBusy = false;
+  var lastErr = null;
+  var statPlayer = null;
   var picked = null;
   var calm = window.matchMedia ? window.matchMedia('(prefers-reduced-motion: reduce)') : null;
 
@@ -273,10 +279,27 @@
     e.style.display = 'none';
     e.addEventListener('click', function () {
       editing = !editing;
+      errMode = false;
+      errPick = null;
       picked = null;
       renderResults(false);
     });
     $('shuffle').parentNode.appendChild(e);
+    var x = h('button', 'btn small errpill', 'Errors');
+    x.type = 'button';
+    x.id = 'errBtn';
+    x.style.display = 'none';
+    x.setAttribute('aria-pressed', 'false');
+    x.addEventListener('click', function () {
+      errMode = !errMode;
+      errPick = null;
+      errAnim = false;
+      lastErr = null;
+      editing = false;
+      picked = null;
+      renderResults(false);
+    });
+    $('shuffle').parentNode.appendChild(x);
     var s = h('p', 'muted hint', 'Lineup changed. Tap Re-deal teams to update.');
     s.id = 'staleHint';
     s.hidden = true;
@@ -295,6 +318,10 @@
     eb.style.display = can ? '' : 'none';
     eb.textContent = editing ? 'Done editing' : 'Edit teams';
     $('staleHint').hidden = !P.stale();
+    var xb = $('errBtn');
+    xb.style.display = r ? '' : 'none';
+    xb.textContent = errMode ? 'Done with errors' : 'Errors';
+    xb.setAttribute('aria-pressed', errMode ? 'true' : 'false');
   }
 
   function runRound(kind) {
@@ -303,6 +330,8 @@
     var round = kind === 'redeal' ? P.redeal() : P.nextRound();
     if (!round) return;
     editing = false;
+    errMode = false;
+    errPick = null;
     picked = null;
     launch($('shuffle'), 'pill');
     renderResults(true);
@@ -366,10 +395,117 @@
     }
   }
 
+  /* ---------- Error tracker ---------- */
+  function logError(p, type) {
+    if (errBusy) return;
+    errBusy = true;
+    P.addError(p.id, type).then(function (res) {
+      errBusy = false;
+      if (!res.ok) { toast(res.msg, true); return; }
+      lastErr = { id: res.id, name: p.name, type: type };
+      errPick = null;
+      errAnim = false;
+      toast(P.errorType(type).label + ' logged for ' + p.name);
+      renderResults(false); renderStats(); renderHistory();
+    });
+  }
+
+  function errChooser(p) {
+    var box = h('div', 'errpick' + (errAnim ? ' enter' : ''));
+    box.setAttribute('role', 'group');
+    box.setAttribute('aria-label', 'Error type for ' + p.name);
+    box.appendChild(h('p', 'muted hint', 'What was the error for ' + p.name + '?'));
+    var grid = h('div', 'errtypes');
+    P.errorTypes.forEach(function (t) {
+      var b = h('button', 'btn small errtype', t.label);
+      b.type = 'button';
+      b.addEventListener('click', function () { logError(p, t.id); });
+      grid.appendChild(b);
+    });
+    box.appendChild(grid);
+    var c = h('button', 'btn small ghost', 'Cancel');
+    c.type = 'button';
+    c.addEventListener('click', function () { errPick = null; errAnim = false; renderResults(false); });
+    box.appendChild(c);
+    return box;
+  }
+
+  function errPlayerBtn(p, today) {
+    var n = today[p.id] || 0, open = errPick === p.id;
+    var b = h('button', 'btn small errp' + (open ? ' on' : ''), p.name);
+    b.type = 'button';
+    b.setAttribute('aria-expanded', open ? 'true' : 'false');
+    b.setAttribute('aria-label', 'Log an error for ' + p.name + (n ? '. ' + count(n, 'error', 'errors') + ' today.' : '.'));
+    if (n) b.appendChild(h('span', 'errn', String(n)));
+    b.addEventListener('click', function () {
+      errPick = open ? null : p.id;
+      errAnim = !open;
+      renderResults(false);
+    });
+    return b;
+  }
+
+  function renderErrMode() {
+    var box = $('results');
+    box.innerHTML = '';
+    var r = P.state().round;
+    if (!r) return;
+    var today = P.errorsToday();
+    box.appendChild(h('p', 'muted hint', 'Tap a player, then pick the type of error. Tap Done with errors when finished.'));
+    if (lastErr) {
+      var undo = h('p', 'errlast');
+      undo.appendChild(document.createTextNode('Logged ' + P.errorType(lastErr.type).label + ' for ' + lastErr.name + '. '));
+      var ub = h('button', 'btn small ghost', 'Undo');
+      ub.type = 'button';
+      ub.addEventListener('click', function () {
+        var id = lastErr.id;
+        lastErr = null;
+        P.deleteError(id).then(function (res) {
+          if (!res.ok) toast(res.msg, true); else toast('Error removed');
+          renderResults(false); renderStats(); renderHistory();
+        });
+      });
+      undo.appendChild(ub);
+      box.appendChild(undo);
+    }
+    var dn = 0;
+    r.matches.forEach(function (m, i) {
+      if (m.type === 'doubles') dn++;
+      var card = h('article', 'match');
+      card.appendChild(h('h3', null, matchTitle(r, m, i, dn)));
+      var sides = h('div', 'sides');
+      ['a', 'b'].forEach(function (side, k) {
+        var col = h('div', 'side ' + side);
+        m[side].forEach(function (p) { col.appendChild(errPlayerBtn(p, today)); });
+        sides.appendChild(col);
+        if (k === 0) sides.appendChild(h('div', 'vs', 'vs'));
+      });
+      card.appendChild(sides);
+      m.a.concat(m.b).forEach(function (p) { if (errPick === p.id) card.appendChild(errChooser(p)); });
+      box.appendChild(card);
+    });
+    if (r.waiting.length) {
+      var c = h('article', 'match sitcard');
+      c.appendChild(h('h3', null, 'Waiting'));
+      var row = h('div', 'row');
+      r.waiting.forEach(function (p) { row.appendChild(errPlayerBtn(p, today)); });
+      c.appendChild(row);
+      r.waiting.forEach(function (p) { if (errPick === p.id) c.appendChild(errChooser(p)); });
+      box.appendChild(c);
+    }
+    if (errPick && errAnim) {
+      var f = box.querySelector('.errtype');
+      if (f) f.focus();
+    }
+    errAnim = false;
+  }
+
   function renderResults(animate) {
     if (editing && (!P.state().round || P.hasResults())) { editing = false; picked = null; }
+    if (errMode && !P.state().round) { errMode = false; errPick = null; lastErr = null; }
     updateShuffleUi();
     if (editing) { renderEdit(); return; }
+    if (errMode) { renderErrMode(); return; }
     var box = $('results');
     box.innerHTML = '';
     var r = P.state().round;
@@ -449,6 +585,12 @@
       sw.appendChild(h('span', 'slider'));
       li.appendChild(sw);
       var nm = h('div', 'rname', p.name);
+      nm.setAttribute('role', 'button');
+      nm.tabIndex = 0;
+      nm.setAttribute('data-pid', String(p.id));
+      nm.setAttribute('aria-label', 'View stats for ' + p.name);
+      nm.addEventListener('click', function () { openRosterCard(p.id); });
+      nm.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); openRosterCard(p.id); } });
       var rec = all[p.id];
       nm.appendChild(h('small', null, rec ? rec.w + ' W \u00b7 ' + rec.l + ' L' : 'No games yet'));
       li.appendChild(nm);
@@ -467,15 +609,310 @@
       }
       ul.appendChild(li);
     });
+    renderPCard();
   }
 
   /* ---------- Stats ---------- */
+  function setStatsChrome(show) {
+    var tiles = document.querySelector('#view-stats .tiles');
+    [$('statSeg'), tiles, $('sortBy').parentNode].forEach(function (el) { if (el) el.style.display = show ? '' : 'none'; });
+  }
+
+  function detailTile(val, lbl) {
+    var t = h('div', 'tile');
+    t.appendChild(h('b', null, val));
+    t.appendChild(h('span', null, lbl));
+    return t;
+  }
+
+  function dline(label, value) {
+    var r = h('div', 'dline');
+    r.appendChild(h('span', 'muted', label));
+    r.appendChild(h('b', null, value));
+    return r;
+  }
+
+  function pctText(w, l) { return w + l ? Math.round(w / (w + l) * 100) + '%' : '-'; }
+
+  /* Opens or closes a block by animating its height, so everything below slides instead of jumping. */
+  function slide(el, open, done) {
+    if (!el.animate || (calm && calm.matches)) { done(); return; }
+    el.style.overflow = 'hidden';
+    var hgt = el.scrollHeight;
+    var a = el.animate(open ? [{ height: '0px', opacity: 0 }, { height: hgt + 'px', opacity: 1 }] : [{ height: hgt + 'px', opacity: 1 }, { height: '0px', opacity: 0 }], {
+      duration: open ? 260 : 200,
+      easing: open ? 'cubic-bezier(.22,.61,.36,1)' : 'cubic-bezier(.4,0,.2,1)',
+      fill: open ? 'none' : 'forwards'
+    });
+    a.onfinish = function () { el.style.overflow = ''; done(); a.cancel(); };
+  }
+
+  /* The Edit button on a player page: the name is the one field that can be changed. */
+  function editName(head, ed, d) {
+    var wrap = h('div', 'dwrap');
+    var inner = h('div', 'dwin');
+    var form = h('form', 'dform');
+    form.autocomplete = 'off';
+    var inp = document.createElement('input');
+    inp.type = 'text';
+    inp.maxLength = 20;
+    inp.value = d.name;
+    inp.setAttribute('aria-label', 'Name for ' + d.name);
+    inp.setAttribute('autocapitalize', 'words');
+    inp.setAttribute('enterkeyhint', 'done');
+    var save = h('button', 'dpill primary', 'Save');
+    save.type = 'submit';
+    var cancel = h('button', 'dpill', 'Cancel');
+    cancel.type = 'button';
+    var err = h('div', 'derr');
+    err.setAttribute('role', 'alert');
+    form.appendChild(inp);
+    form.appendChild(save);
+    form.appendChild(cancel);
+    form.appendChild(err);
+    inner.appendChild(form);
+    wrap.appendChild(inner);
+    var box = head.parentNode;
+    var closing = false;
+    function stop(after) {
+      if (closing) return;
+      closing = true;
+      head.classList.remove('editing');
+      var lg = box.querySelector('.dlog');
+      if (lg && !lg.hidden) slide(lg, false, function () { lg.hidden = true; });
+      slide(wrap, false, function () {
+        wrap.remove();
+        ed.focus({ preventScroll: true });
+        if (after) after();
+        else if (errDirty) {
+          errDirty = false;
+          renderStats(); renderPCard();
+          var e3 = box.querySelector('.dedit');
+          if (e3) e3.focus({ preventScroll: true });
+        }
+      });
+    }
+    cancel.addEventListener('click', function () { stop(); });
+    form.addEventListener('keydown', function (e) { if (e.key === 'Escape') stop(); });
+    form.addEventListener('submit', function (e) {
+      e.preventDefault();
+      if (closing) return;
+      var v = inp.value.split(' ').filter(Boolean).join(' ');
+      if (!v) { err.textContent = 'Type a name first.'; return; }
+      if (v === d.name) { stop(); return; }
+      save.disabled = true;
+      err.textContent = '';
+      P.renamePlayer(d.id, v).then(function (res) {
+        if (!res.ok) { err.textContent = res.msg; save.disabled = false; return; }
+        toast('Renamed to ' + v);
+        stop(function () {
+          errDirty = false;
+          renderAll(); renderResults(false);
+          var e2 = box.querySelector('.dedit');
+          if (e2) e2.focus({ preventScroll: true });
+        });
+      });
+    });
+    errDirty = false;
+    head.classList.add('editing');
+    head.parentNode.insertBefore(wrap, head.nextSibling);
+    slide(wrap, true, function () {});
+    var lg0 = box.querySelector('.dlog');
+    if (lg0) { lg0.hidden = false; slide(lg0, true, function () {}); }
+    inp.focus({ preventScroll: true });
+    inp.select();
+  }
+
+  /* The error bars for one player. The list of individual errors only shows while the name is being edited. */
+  function fillErrs(c, d, id, showLog) {
+    c.innerHTML = '';
+    c.appendChild(h('div', 'dsec', 'Errors'));
+    if (!d.e) {
+      c.appendChild(h('p', 'muted', 'No errors logged.'));
+      return;
+    }
+    P.errorTypes.forEach(function (t) {
+      var n = d.et[t.id] || 0;
+      var row = h('div', 'ebar');
+      row.appendChild(h('span', null, t.label));
+      var tr = h('span', 'tr'), fill = document.createElement('i');
+      fill.style.width = Math.round(n / d.e * 100) + '%';
+      tr.appendChild(fill);
+      row.appendChild(tr);
+      row.appendChild(h('b', null, String(n)));
+      c.appendChild(row);
+    });
+    c.appendChild(dline('Errors per game', d.g ? d.epg.toFixed(2) : '-'));
+    var log = h('div', 'dlog');
+    log.hidden = !showLog;
+    var mine = P.errors().filter(function (e) { return e.player_id === id; }).sort(function (x, y) { return y.ts - x.ts; });
+    var shown = mine.slice(0, 10);
+    log.appendChild(h('div', 'dsec', 'Logged errors'));
+    shown.forEach(function (e) { log.appendChild(errRow(e, true)); });
+    if (mine.length > shown.length) log.appendChild(h('p', 'muted hint', 'Showing the latest ' + shown.length + '. History has the full list.'));
+    log.appendChild(h('p', 'muted hint', (P.errorsOpen() || P.isAdmin()) ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.'));
+    c.appendChild(log);
+  }
+
+  /* One player's page, shown in place of the table. Returns false when there is nothing to show. */
+  function renderDetail(box, id, onBack, force) {
+    var d = P.playerStats(id);
+    if (!d.has && !force) return false;
+    if (box.querySelector('.dform')) {
+      var live = box.querySelector('.derrs');
+      if (live) fillErrs(live, d, id, true);
+      return true;
+    }
+    box.innerHTML = '';
+    box.className = 'scroll detail';
+    var head = h('div', 'dhead');
+    var back = h('button', 'btn small', '\u2039 All players');
+    back.type = 'button';
+    back.addEventListener('click', onBack);
+    var title = h('h2', null, d.name);
+    title.tabIndex = -1;
+    title.id = 'playerTitle';
+    head.appendChild(back);
+    head.appendChild(title);
+    var ed = h('button', 'dpill dedit', 'Edit');
+    ed.type = 'button';
+    ed.setAttribute('aria-label', 'Edit name for ' + d.name);
+    ed.addEventListener('click', function () { editName(head, ed, d); });
+    head.appendChild(ed);
+    box.appendChild(head);
+
+    var tiles = h('div', 'tiles');
+    tiles.appendChild(detailTile(d.w + ' - ' + d.l, 'Record'));
+    tiles.appendChild(detailTile(d.g ? Math.round(d.pct * 100) + '%' : '-', 'Win %'));
+    tiles.appendChild(detailTile(String(d.g), 'Games'));
+    box.appendChild(tiles);
+    var tiles2 = h('div', 'tiles');
+    tiles2.appendChild(detailTile(d.streak > 0 ? 'W' + d.streak : (d.streak < 0 ? 'L' + (-d.streak) : '-'), 'Streak'));
+    tiles2.appendChild(detailTile(d.bestWin ? 'W' + d.bestWin : '-', 'Best streak'));
+    tiles2.appendChild(detailTile(String(d.e), 'Errors'));
+    box.appendChild(tiles2);
+
+    box.appendChild(h('div', 'dsec', 'By game type'));
+    ['doubles', 'singles'].forEach(function (k) {
+      var t = d.byType[k];
+      box.appendChild(dline(k === 'doubles' ? 'Doubles' : 'Singles', t.w + ' W \u00b7 ' + t.l + ' L \u00b7 ' + pctText(t.w, t.l)));
+    });
+
+    var errBox = h('div', 'derrs');
+    fillErrs(errBox, d, id, false);
+    box.appendChild(errBox);
+
+    box.appendChild(h('div', 'dsec', 'Recent games'));
+    if (!d.recent.length) {
+      box.appendChild(h('p', 'muted', 'No games yet.'));
+    } else {
+      d.recent.forEach(function (g) {
+        var row = h('div', 'game');
+        var txt = h('div', 'txt');
+        txt.appendChild(h('span', g.won ? 'w' : 'cold', g.won ? 'Won' : 'Lost'));
+        txt.appendChild(document.createTextNode((g.partner.length ? ' with ' + g.partner.join(' & ') : '') + ' vs ' + g.vs.join(' & ')));
+        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
+        row.appendChild(txt);
+        box.appendChild(row);
+      });
+    }
+    return true;
+  }
+
+  /* The player page grows out of the table from the top and folds back up when closed. */
+  var detailBusy = false;
+  function reveal(box, open, done) {
+    if (!box.animate || (calm && calm.matches)) { done(); return; }
+    var from = { clipPath: 'inset(0 0 100% 0 round 16px)', opacity: 0, transform: 'translateY(-8px)' };
+    var to = { clipPath: 'inset(0 0 0 0 round 16px)', opacity: 1, transform: 'none' };
+    detailBusy = true;
+    var a = box.animate(open ? [from, to] : [to, from], {
+      duration: open ? 320 : 240,
+      easing: open ? 'cubic-bezier(.22,.61,.36,1)' : 'cubic-bezier(.55,.06,.68,.19)',
+      fill: open ? 'none' : 'forwards'
+    });
+    a.onfinish = function () { detailBusy = false; done(); a.cancel(); };
+  }
+
+  function openPlayer(id) {
+    if (detailBusy) return;
+    statPlayer = id;
+    renderStats();
+    if (statPlayer == null) return;
+    var t = $('playerTitle');
+    if (t) t.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: calm && calm.matches ? 'auto' : 'smooth' });
+    reveal($('board'), true, function () {});
+  }
+
+  function closePlayer() {
+    if (detailBusy || statPlayer == null) return;
+    var id = statPlayer;
+    reveal($('board'), false, function () {
+      statPlayer = null;
+      renderStats();
+      var b = $('board');
+      if (b.animate && !(calm && calm.matches)) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      var again = document.querySelector('#board [data-pid="' + id + '"]');
+      if (again) again.focus({ preventScroll: true });
+    });
+  }
+
+  /* The same player page on the Players tab, shown in place of the list. */
+  var rosterPlayer = null;
+  function setRosterChrome(show) {
+    var pc = $('pcard');
+    if (!pc) return;
+    Array.prototype.forEach.call(pc.parentNode.children, function (el) { if (el !== pc) el.style.display = show ? '' : 'none'; });
+    pc.hidden = show;
+  }
+
+  function renderPCard() {
+    if (rosterPlayer == null) return;
+    var here = P.state().players.some(function (p) { return p.id === rosterPlayer; });
+    if (!here) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); return; }
+    renderDetail($('pcard'), rosterPlayer, closeRosterCard, true);
+  }
+
+  function openRosterCard(id) {
+    if (detailBusy) return;
+    rosterPlayer = id;
+    setRosterChrome(false);
+    renderPCard();
+    var t = $('pcard').querySelector('h2');
+    if (t) t.focus({ preventScroll: true });
+    window.scrollTo({ top: 0, behavior: calm && calm.matches ? 'auto' : 'smooth' });
+    reveal($('pcard'), true, function () {});
+  }
+
+  function closeRosterCard() {
+    if (detailBusy || rosterPlayer == null) return;
+    var id = rosterPlayer;
+    reveal($('pcard'), false, function () {
+      rosterPlayer = null;
+      $('pcard').innerHTML = '';
+      setRosterChrome(true);
+      var r = $('roster');
+      if (r.animate && !(calm && calm.matches)) r.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
+      var again = document.querySelector('#roster [data-pid="' + id + '"]');
+      if (again) again.focus({ preventScroll: true });
+    });
+  }
+
   function renderStats() {
+    if (statPlayer != null) {
+      if (renderDetail($('board'), statPlayer, closePlayer, false)) { setStatsChrome(false); return; }
+      statPlayer = null;
+    }
+    setStatsChrome(true);
+    $('board').className = 'scroll';
     var rows = P.stats(statFilter);
     var by = $('sortBy').value;
     rows.sort(function (a, b) {
       if (by === 'pct') return b.pct - a.pct || b.w - a.w || b.g - a.g;
       if (by === 'games') return b.g - a.g || b.w - a.w;
+      if (by === 'errmost') return b.e - a.e || b.g - a.g;
+      if (by === 'errfew') return a.e - b.e || b.g - a.g;
       return b.w - a.w || b.pct - a.pct || a.g - b.g;
     });
     var games = P.state().games.filter(function (g) { return statFilter === 'all' || g.type === statFilter; });
@@ -491,21 +928,34 @@
     }
     var t = document.createElement('table');
     var hr = document.createElement('tr');
-    ['#', 'Player', 'W', 'L', 'Win %', 'Streak'].forEach(function (x) { hr.appendChild(h('th', null, x)); });
+    ['#', 'Player', 'W', 'L', 'Win %', 'Streak', 'Err'].forEach(function (x) { hr.appendChild(h('th', null, x)); });
     var thead = document.createElement('thead'); thead.appendChild(hr); t.appendChild(thead);
     var tb = document.createElement('tbody');
     rows.forEach(function (r, i) {
       var tr = document.createElement('tr');
+      tr.className = 'prow';
       tr.style.animationDelay = Math.min(i, 12) * 30 + 'ms';
-      tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' ? MEDALS[i] : String(i + 1)));
-      var nm = h('td', 'name', r.name);
+      tr.addEventListener('click', function () { openPlayer(r.id); });
+      tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' && by !== 'errmost' ? MEDALS[i] : String(i + 1)));
+      var nm = h('td', 'name');
+      var pl = h('button', 'plink', r.name);
+      pl.type = 'button';
+      pl.setAttribute('data-pid', String(r.id));
+      pl.setAttribute('aria-label', 'View stats for ' + r.name);
+      nm.appendChild(pl);
       var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); nm.appendChild(bar);
+      if (r.e) {
+        var parts = [];
+        P.errorTypes.forEach(function (t) { if (r.et[t.id]) parts.push(t.short + ' ' + r.et[t.id]); });
+        nm.appendChild(h('small', 'errsum', parts.join(' \u00b7 ')));
+      }
       tr.appendChild(nm);
       tr.appendChild(h('td', null, String(r.w)));
       tr.appendChild(h('td', null, String(r.l)));
       tr.appendChild(h('td', null, Math.round(r.pct * 100) + '%'));
       var s = r.streak;
-      tr.appendChild(h('td', s >= 3 ? 'hot' : (s <= -3 ? 'cold' : ''), s > 0 ? 'W' + s : 'L' + (-s)));
+      tr.appendChild(h('td', s >= 3 ? 'hot' : (s <= -3 ? 'cold' : ''), s > 0 ? 'W' + s : (s < 0 ? 'L' + (-s) : '-')));
+      tr.appendChild(h('td', null, String(r.e)));
       tb.appendChild(tr);
     });
     t.appendChild(tb);
@@ -566,6 +1016,79 @@
       }
       box.appendChild(row);
     });
+    renderErrList();
+  }
+
+  /* One logged error, with a type picker and a delete button when edits are open. Used in History and on the player page. */
+  function errRow(e, compact) {
+    var d = new Date(e.ts);
+    var time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    var open = P.errorsOpen() || P.isAdmin();
+    var row = h('div', 'game');
+    var txt = h('div', 'txt');
+    txt.appendChild(document.createTextNode(compact ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : e.name));
+    txt.appendChild(h('small', null, time));
+    row.appendChild(txt);
+    if (open) {
+      var sel = document.createElement('select');
+      sel.className = 'errsel';
+      sel.setAttribute('aria-label', 'Error type for ' + e.name + ' at ' + time);
+      P.errorTypes.forEach(function (t) {
+        var o = document.createElement('option');
+        o.value = t.id; o.textContent = t.label; o.selected = t.id === e.type;
+        sel.appendChild(o);
+      });
+      sel.addEventListener('change', function () {
+        if (busy) return;
+        busy = true;
+        P.setErrorType(e.id, sel.value).then(function (res) {
+          busy = false;
+          if (!res.ok) { toast(res.msg, true); errChanged(); return; }
+          toast('Error type changed');
+          errChanged();
+        });
+      });
+      row.appendChild(sel);
+      var del = h('button', null, TIMES);
+      del.type = 'button';
+      del.setAttribute('aria-label', 'Delete this error for ' + e.name);
+      del.addEventListener('click', function () {
+        if (busy) return;
+        if (!window.confirm('Delete this error?')) return;
+        busy = true;
+        P.deleteError(e.id).then(function (res) {
+          busy = false;
+          if (!res.ok) { toast(res.msg, true); return; }
+          toast('Error deleted');
+          errChanged();
+        });
+      });
+      row.appendChild(del);
+    } else {
+      row.appendChild(h('span', 'muted', P.errorType(e.type).label));
+    }
+    return row;
+  }
+
+  /* After an error is changed or removed, refresh every place that shows it. */
+  var errDirty = false;
+  function errChanged() { errDirty = true; renderStats(); renderErrList(); renderPCard(); renderResults(false); }
+
+  function renderErrList() {
+    var box = $('errList');
+    if (!box) return;
+    var all = P.errors().slice().sort(function (x, y) { return y.ts - x.ts; });
+    var list = all.slice(0, 50);
+    box.innerHTML = '';
+    $('errEmpty').hidden = all.length > 0;
+    var open = P.errorsOpen() || P.isAdmin();
+    $('errHint').textContent = (open ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.') + (all.length > list.length ? ' Showing the latest ' + list.length + '.' : '');
+    var lastDay = '';
+    list.forEach(function (e) {
+      var day = new Date(e.ts).toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
+      if (day !== lastDay) { box.appendChild(h('div', 'day', day)); lastDay = day; }
+      box.appendChild(errRow(e, false));
+    });
   }
 
   function renderAdmin() {
@@ -593,6 +1116,8 @@
   function show(tab, animate) {
     if (TABS.indexOf(tab) < 0) tab = 'play';
     current = tab;
+    if (tab !== 'stats') statPlayer = null;
+    if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
     TABS.forEach(function (t) { $('view-' + t).hidden = t !== tab; });
     Array.prototype.forEach.call(dock.querySelectorAll('a'), function (a) {
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
@@ -660,6 +1185,8 @@
   $('clearToday').addEventListener('click', function () {
     P.clearToday();
     editing = false;
+    errMode = false;
+    errPick = null;
     picked = null;
     status($('msg'), '', true);
     renderPlay(); renderRoster(); renderResults(false);
@@ -733,6 +1260,8 @@
     P.resetLocal();
     seen = {};
     editing = false;
+    errMode = false;
+    errPick = null;
     picked = null;
     renderAll(); renderResults(false);
     toast('Lineup reset');
@@ -756,6 +1285,10 @@
   buildCourts();
   buildTwoOne();
   buildSkip();
+  var pcard = h('div', 'scroll detail');
+  pcard.id = 'pcard';
+  pcard.hidden = true;
+  $('roster').parentNode.insertBefore(pcard, $('pForm'));
   renderAll();
   renderResults(false);
   var start = location.hash.slice(1);
