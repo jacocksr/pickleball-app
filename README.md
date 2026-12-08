@@ -41,7 +41,9 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 
 On the **Play** tab, tap **Tournament mode**. Add players from the roster or use today's lineup. Set any known doubles teams first, then **Shuffle solo players**. You can reshuffle without changing your manually paired teams. If one player is left, add a partner or remove that player from the tournament before starting.
 
-Choose how many courts are available and start a round robin. Teams stay together, play every other team once, and get a bye when there is an odd number of teams. Rounds that need more courts run in waves. Enter scores to update the standings; ties in wins are broken by point differential, and exact ties share a place.
+Choose the number of courts and either **Round robin** or **Knockout bracket**. Round robin plays every matchup once; standings use wins, then point differential. A knockout is single elimination, with random bracket spots and first-round byes as needed. Winners advance automatically. In both formats, rounds that need more courts run in waves.
+
+Tap the winning team and pick the losing score. For 0–9, the winner scores 11. Tap **10+** for a win-by-two finish (for example, 12–10 or 15–13). You can edit results. In a knockout, changing a winner clears any recorded later result that depends on that match, after confirmation.
 
 The current tournament and its scores stay in this browser, survive a reload, and do not change shared casual stats. Start a new tournament when you are done with the current one. The local setup supports two to sixteen doubles teams.
 

@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { pairPlayers, schedule, scorePair, standings } = require('../public/tournament-rules.js');
+const { pairPlayers, schedule, knockout, syncBracket, winnerOf, scoreFor, standings } = require('../public/tournament-rules.js');
 
 test('solo pairing preserves inputs, avoids duplicate players and returns an odd leftover', () => {
   const ids = [1, 2, 3, 4, 5];
@@ -43,11 +43,67 @@ test('all supported team and court counts schedule each pairing once, no double 
   assert.deepEqual(schedule(2, 0), []);
 });
 
-test('scores reject ties, blanks and invalid numbers', () => {
-  assert.deepEqual(scorePair('0', '11'), [0, 11]);
-  for (const pair of [['11','11'], ['','11'], ['-1','11'], ['1.2','11'], ['100','11'], ['2e0','11']]) {
-    assert.equal(scorePair(...pair), null);
+test('winner-first scores match regular Play, including deuce', () => {
+  assert.deepEqual(scoreFor('a', 0), [11, 0]);
+  assert.deepEqual(scoreFor('b', 9), [9, 11]);
+  assert.deepEqual(scoreFor('a', 10), [12, 10]);
+  assert.deepEqual(scoreFor('b', 13), [13, 15]);
+  assert.deepEqual(scoreFor('a', 40), [42, 40]);
+  for (const low of [null, '', '5', -1, 1.2, 41]) assert.equal(scoreFor('a', low), null);
+  assert.equal(scoreFor('none', 9), null);
+});
+
+test('each supported knockout size advances byes and winners without court conflicts', () => {
+  for (let count = 2; count <= 16; count++) {
+    for (let courts = 1; courts <= 12; courts++) {
+      const rounds = knockout(count, courts, () => 0);
+      const opening = rounds[0].matches;
+      assert.equal(opening.filter(m => m.bye).length, 2 * opening.length - count);
+      const seeds = opening.flatMap(m => [m.a, m.b]).filter(n => n !== null);
+      assert.equal(new Set(seeds).size, count);
+      let matches = 0;
+      for (const round of rounds) {
+        const slots = new Set();
+        for (const m of round.matches) {
+          if (m.bye) {
+            assert.notEqual(winnerOf(m), null);
+            assert.equal(m.court, null);
+            continue;
+          }
+          assert.ok(Number.isInteger(m.a) && Number.isInteger(m.b));
+          assert.notEqual(m.a, m.b);
+          assert.ok(m.court >= 1 && m.court <= courts);
+          assert.ok(!slots.has(m.wave + ':' + m.court));
+          slots.add(m.wave + ':' + m.court);
+          m.score = scoreFor('a', 9);
+          matches++;
+        }
+        assert.equal(syncBracket(rounds), 0);
+      }
+      assert.equal(matches, count - 1);
+      assert.ok(Number.isInteger(winnerOf(rounds.at(-1).matches[0])));
+    }
   }
+  assert.deepEqual(knockout(1, 1), []);
+});
+
+test('knockout score corrections invalidate only downstream matches with a changed entrant', () => {
+  const rounds = knockout(8, 2, () => 0);
+  rounds.forEach(r => {
+    r.matches.forEach(m => { m.score = scoreFor('a', 9); });
+    syncBracket(rounds);
+  });
+  const q1 = rounds[0].matches[0];
+  q1.score = scoreFor('a', 13);
+  assert.equal(syncBracket(rounds), 0);
+  q1.score = scoreFor('b', 9);
+  assert.equal(syncBracket(rounds), 2);
+  assert.equal(rounds[1].matches[0].a, q1.b);
+  assert.equal(rounds[1].matches[0].score, null);
+  assert.deepEqual(rounds[1].matches[1].score, [11, 9]);
+  assert.equal(rounds[2].matches[0].a, null);
+  assert.equal(rounds[2].matches[0].score, null);
+  assert.equal(winnerOf(rounds[2].matches[0]), null);
 });
 
 test('standings ignore unscored matches, recalculate edits and share exact ranks', () => {

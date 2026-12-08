@@ -12,9 +12,18 @@
 .tp-line{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:2px 0;overflow-wrap:anywhere}
 .tp-match{padding:10px;margin:12px 0;border:1px solid var(--line);border-radius:14px}
 .tp-match h4{font-size:.84rem;margin:0;color:var(--muted)}
-.tp-score{display:flex;flex-direction:column;justify-content:space-between;gap:4px;font-size:.87rem;font-weight:700;overflow-wrap:anywhere}
-.tp-score input{padding:.56rem;width:100%;min-height:44px}
 .tp-standings{width:100%;border-collapse:collapse;table-layout:auto;margin-top:10px;font-size:.87rem}
 .tp-standings td,.tp-standings th{text-align:center;padding:7px 4px;border-bottom:1px solid var(--line)}
 .tp-standings th:nth-child(2){text-align:left;overflow-wrap:anywhere}
 .tp-standings th[scope=row]{text-align:left;font-weight:600}
+
+.tp-match .tp-team{padding:.5rem .35rem;overflow-wrap:anywhere;line-height:1.2}
+.tp-score-picker{margin:12px 0 4px}
+#tournament .scchips button{padding:0;min-width:0}
+.tp-final,.tp-champion{font-weight:750;overflow-wrap:anywhere}
+.tp-champion{border-radius:12px;background:var(--brand-soft);padding:10px 12px}
+.tp-bracket-round{margin:10px 0 0}
+.tp-bracket-round h4{margin:0;color:var(--muted);font-size:.9rem}
+.tp-bracket-list{margin:4px 0;padding:0;list-style:none}
+.tp-bracket-list li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.87rem;overflow-wrap:anywhere}
+.tp-bracket-score{white-space:nowrap}
