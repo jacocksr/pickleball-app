@@ -37,6 +37,14 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 - **Edit teams**: tap one player, then another, to swap them. A waiting player can swap onto a court. Swaps are blocked once that match has a result.
 - **Clear today** empties today's lineup, the waiting counts and the shuffle on screen. **Reset today's lineup** (More tab) does the same on this device.
 
+## Tournament mode
+
+On the **Play** tab, tap **Tournament mode**. Add players from the roster or use today's lineup. Set any known doubles teams first, then **Shuffle solo players**. You can reshuffle without changing your manually paired teams. If one player is left, add a partner or remove that player from the tournament before starting.
+
+Choose how many courts are available and start a round robin. Teams stay together, play every other team once, and get a bye when there is an odd number of teams. Rounds that need more courts run in waves. Enter scores to update the standings; ties in wins are broken by point differential, and exact ties share a place.
+
+The current tournament and its scores stay in this browser, survive a reload, and do not change shared casual stats. Start a new tournament when you are done with the current one. The local setup supports two to sixteen doubles teams.
+
 ## Who can do what
 
 | Action | Anyone | The device that logged the game | Administrator |

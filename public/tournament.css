@@ -1,0 +1,20 @@
+.tp-mode.row.end{margin:8px 0}
+.tp-mode .btn{min-height:44px}
+#tournament .hero{margin-top:8px}
+#tournament .lede{margin-bottom:8px}
+#tournament-status{position:sticky;top:5px;z-index:2;margin:0 0 10px;background:var(--page);border-radius:10px;padding:5px 8px}
+#tournament-status:empty{position:absolute;width:1px;height:1px;overflow:hidden;padding:0;margin:0}
+#tournament .btn{min-height:44px;white-space:normal}
+#tournament .btn.primary{background:#126845}
+.tp-panel h3{font-size:1.12rem;margin-bottom:8px}
+.tp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.tp-list{list-style:none;margin:8px 0;padding:0}
+.tp-line{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:2px 0;overflow-wrap:anywhere}
+.tp-match{padding:10px;margin:12px 0;border:1px solid var(--line);border-radius:14px}
+.tp-match h4{font-size:.84rem;margin:0;color:var(--muted)}
+.tp-score{display:flex;flex-direction:column;justify-content:space-between;gap:4px;font-size:.87rem;font-weight:700;overflow-wrap:anywhere}
+.tp-score input{padding:.56rem;width:100%;min-height:44px}
+.tp-standings{width:100%;border-collapse:collapse;table-layout:auto;margin-top:10px;font-size:.87rem}
+.tp-standings td,.tp-standings th{text-align:center;padding:7px 4px;border-bottom:1px solid var(--line)}
+.tp-standings th:nth-child(2){text-align:left;overflow-wrap:anywhere}
+.tp-standings th[scope=row]{text-align:left;font-weight:600}
