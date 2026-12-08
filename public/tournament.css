@@ -1,11 +1,9 @@
-.tp-mode.row.end{margin:8px 0}
-.tp-mode .btn{min-height:44px}
-#tournament .hero{margin-top:8px}
-#tournament .lede{margin-bottom:8px}
+#view-tournament .hero{margin-top:8px}
+#view-tournament .lede{margin-bottom:8px}
 #tournament-status{position:sticky;top:5px;z-index:2;margin:0 0 10px;background:var(--page);border-radius:10px;padding:5px 8px}
 #tournament-status:empty{position:absolute;width:1px;height:1px;overflow:hidden;padding:0;margin:0}
-#tournament .btn{min-height:44px;white-space:normal}
-#tournament .btn.primary{background:#126845}
+#view-tournament .btn{min-height:44px;white-space:normal}
+#view-tournament .btn.primary{background:#126845}
 .tp-panel h3{font-size:1.12rem;margin-bottom:8px}
 .tp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
 .tp-list{list-style:none;margin:8px 0;padding:0}
@@ -19,7 +17,7 @@
 
 .tp-match .tp-team{padding:.5rem .35rem;overflow-wrap:anywhere;line-height:1.2}
 .tp-score-picker{margin:12px 0 4px}
-#tournament .scchips button{padding:0;min-width:0}
+#view-tournament .scchips button{padding:0;min-width:0}
 .tp-final,.tp-champion{font-weight:750;overflow-wrap:anywhere}
 .tp-champion{border-radius:12px;background:var(--brand-soft);padding:10px 12px}
 .tp-bracket-round{margin:10px 0 0}

@@ -13,8 +13,8 @@ It runs on a Cloudflare Worker with a D1 (SQLite) database. The website is plain
 | Players | The shared player list. Flip the switch for who is here today. Tap **Edit** to fix a name. Swipe a row left to delete it (administrators) or to ask the administrator to delete it (everyone else). |
 | Stats | Win / Loss Stats from every logged game. Filter by doubles or singles. |
 | Play (center, default) | Add today's players, set how many courts are free, shuffle teams, swap players by hand, tap the winning side. |
-| History | Every logged game, grouped by day. |
-| More | Send feedback, download a copy, administrator sign-in, reset this device. |
+| Tournament | Set fixed doubles teams and run a round robin or knockout bracket. |
+| More | Open History for logged games and errors, send feedback, download a copy, sign in as administrator, or reset the lineup. |
 
 ## Match rules
 
@@ -39,7 +39,7 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 
 ## Tournament mode
 
-On the **Play** tab, tap **Tournament mode**. Add players from the roster or use today's lineup. Set any known doubles teams first, then **Shuffle solo players**. You can reshuffle without changing your manually paired teams. If one player is left, add a partner or remove that player from the tournament before starting.
+Tap **Tournament** (the trophy in the dock). Add players from the roster or use today's lineup. Set any known doubles teams first, then **Shuffle solo players**. You can reshuffle without changing your manually paired teams. If one player is left, add a partner or remove that player from the tournament before starting.
 
 Choose the number of courts and either **Round robin** or **Knockout bracket**. Round robin plays every matchup once; standings use wins, then point differential. A knockout is single elimination, with random bracket spots and first-round byes as needed. Winners advance automatically. In both formats, rounds that need more courts run in waves.
 

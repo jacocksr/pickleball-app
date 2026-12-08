@@ -2,9 +2,7 @@
   'use strict';
   var P = window.PB.store, rules = window.DinkTournamentRules;
   var key = 'dink-tournament-v1', maxPlayers = 32;
-  var panel = document.getElementById('tournament');
-  var casual = document.getElementById('casual-play');
-  var toggle = document.getElementById('tournament-toggle');
+  var panel = document.getElementById('view-tournament');
   var content = document.getElementById('tournament-content');
   var status = document.getElementById('tournament-status');
   var state = load(), roundIndex = 0, openScore = null;
@@ -423,19 +421,15 @@
     if (!state.rounds) { roundIndex = 0; setup(); }
     else active();
   }
-  toggle.addEventListener('click', function () {
-    var opening = panel.hidden;
-    panel.hidden = !opening;
-    casual.hidden = opening;
-    toggle.setAttribute('aria-expanded', String(opening));
-    toggle.textContent = opening ? 'Back to casual play' : 'Tournament mode';
-    if (opening) {
-      render(); say('');
-      document.getElementById('tournament-title').focus();
-      // The main app can finish loading its roster after the tournament is opened.
-      if (!P.state().players.length) P.refresh().then(function () {
-        if (!panel.hidden && !state.rounds && !content.contains(document.activeElement)) render();
-      });
+  window.PB.tournament = {
+    open: function (focus) {
+      render();
+      say('');
+      if (focus) document.getElementById('tournament-title').focus({ preventScroll: true });
+    },
+    refreshRoster: function () {
+      if (!panel.hidden && !state.rounds && !content.contains(document.activeElement)) render();
     }
-  });
+  };
+  if (!panel.hidden) window.PB.tournament.open(false);
 })();

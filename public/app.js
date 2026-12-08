@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var P = window.PB.store;
-  var TABS = ['players', 'stats', 'play', 'history', 'more'];
+  var TABS = ['players', 'stats', 'play', 'tournament', 'more'];
   var TIMES = String.fromCharCode(215);
   var FLIP = String.fromCharCode(0x21C4);
   var TROPHY = String.fromCodePoint(0x1F3C6);
@@ -1328,7 +1328,12 @@
   }
 
   function show(tab, animate) {
+    // Keep old History bookmarks working, but show the page under More.
+    var history = tab === 'history', wasHistory = current === 'more' && !$('more-history').hidden;
+    if (history) tab = 'more';
     if (TABS.indexOf(tab) < 0) tab = 'play';
+    $('more-home').hidden = history;
+    $('more-history').hidden = !history;
     current = tab;
     if (tab !== 'stats') statPlayer = null;
     if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
@@ -1337,7 +1342,13 @@
       if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     if (tab === 'stats') { renderStats(); fitLeader(); }
-    if (tab === 'history') renderHistory();
+    if (history) {
+      renderHistory();
+      if (animate) $('history-title').focus({ preventScroll: true });
+    } else if (tab === 'more' && wasHistory && animate) {
+      $('more-history-link').focus({ preventScroll: true });
+    }
+    if (tab === 'tournament' && window.PB.tournament) window.PB.tournament.open(animate);
     if (tab === 'players') renderRoster();
     moveInd(animate);
     window.scrollTo(0, 0);
@@ -1492,6 +1503,7 @@
       lastSig = s;
       renderAll();
       renderResults(false);
+      if (window.PB.tournament) window.PB.tournament.refreshRoster();
     }
   }
   function sync() { return P.refresh().then(afterRefresh); }
@@ -1505,8 +1517,7 @@
   $('roster').parentNode.insertBefore(pcard, $('pForm'));
   renderAll();
   renderResults(false);
-  var start = location.hash.slice(1);
-  show(TABS.indexOf(start) >= 0 ? start : 'play', false);
+  show(location.hash.slice(1), false);
   sync();
   setInterval(function () { if (!document.hidden) sync(); }, 45000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) sync(); });
