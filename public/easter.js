@@ -58,7 +58,7 @@
   }
   function stop(a) { if (a) { try { a.cancel(); } catch (e) {} } }
 
-  // Both triggers run the same simulation and Spike controls. Only the artwork differs.
+  // Both celebrations share the ball simulation, palette, and Spike controls.
   function start(kind) {
     if (reducedMotion && reducedMotion.matches) return;
     var trophies = kind === 'trophies';
@@ -80,12 +80,22 @@
     var balls = [], bombs = [], fxs = [], btns = [], leaving = [], box = null, btnArmed = true, ceilOn = false;
     var t0 = performance.now(), last = t0, floorOn = true, calm = 0, acc = 0, raf = 0, lp = null, simT = 0, setAt = 0, holdUntil = 0;
 
+    // Cup coordinates are in design units, with the origin at its base.
+    var bowl = [[-89,-174],[-81,-145],[-67,-123],[-49,-109],[-26,-100],
+      [26,-100],[49,-109],[67,-123],[81,-145],[89,-174]];
+    var unit = Math.min(1.55, W / 244, H / 390);
+    var cup = trophies ? { x: W / 2, y: -12, vx: 0, vy: 120, a: 0, w: 0,
+      landed: false, loose: false, gone: false } : null;
+
     function spawnSet(base) {
       for (var i = 0; i < COUNT; i++) {
-        var r = 13 + Math.random() * 8, c = PALETTE[Math.floor(Math.random() * PALETTE.length)];
+        // Use smaller otherwise identical balls so all 30 fit in the cup.
+        var r = cup ? (6 + Math.random() * 2.6) * unit : 13 + Math.random() * 8;
+        var c = PALETTE[Math.floor(Math.random() * PALETTE.length)];
         balls.push({
-          x: r + Math.random() * Math.max(1, W - 2 * r), y: -r - Math.random() * 60,
-          vx: (Math.random() - 0.5) * 240, vy: Math.random() * 200,
+          x: cup ? cup.x + (Math.random() - 0.5) * 92 * unit : r + Math.random() * Math.max(1, W - 2 * r),
+          y: -r - Math.random() * 60,
+          vx: (Math.random() - 0.5) * (cup ? 44 * unit : 240), vy: Math.random() * 200,
           r: r, m: r * r, a: Math.random() * 6.28, w: (Math.random() - 0.5) * 6,
           at: base + (i * SPAWN) / COUNT + Math.random() * 40,
           body: c.body, ink: c.ink,
@@ -93,7 +103,7 @@
         });
       }
     }
-    spawnSet(0);
+    if (!cup) spawnSet(0);
     show = {
       kind: kind,
       stop: finish,
@@ -145,10 +155,67 @@
       if (!q.sleep) q.w += jt / (INERTIA * q.m * q.r);
     }
 
+    function moveCup(h, el) {
+      if (cup.gone) return;
+      if (!(floorOn && !cup.loose && cup.landed && cup.vy === 0)) {
+        cup.vy += G * h;
+        cup.y += cup.vy * h;
+      }
+      if (cup.loose) {
+        cup.x += cup.vx * h;
+        cup.a += cup.w * h;
+        // Keep the tumbling trophy above the floor until the shared exit.
+        var extent = unit * (90 * Math.abs(Math.cos(cup.a)) + 112 * Math.abs(Math.sin(cup.a)));
+        if (floorOn && cup.y - 90 * unit + extent > H && cup.vy > 0) {
+          cup.y = H + 90 * unit - extent;
+          cup.vy *= -0.3;
+          cup.vx *= 0.7;
+          cup.w *= 0.72;
+        }
+      } else if (floorOn && cup.y >= H) {
+        cup.y = H;
+        // A wide base and low restitution keep the heavy trophy upright.
+        cup.vy = cup.vy > 135 ? -cup.vy * 0.12 : 0;
+        if (!cup.landed) {
+          cup.landed = true;
+          setAt = el;
+          spawnSet(el + 100);
+        }
+      }
+      if (cup.y > H + 235 * unit || cup.x < -130 * unit || cup.x > W + 130 * unit) cup.gone = true;
+    }
+
+    function cupBounds(b) {
+      if (!cup.landed || cup.loose || !floorOn || b.bomb || (b.sleep && cup.vy === 0)) return;
+      var x = (b.x - cup.x) / unit, y = (b.y - cup.y) / unit, r = b.r / unit;
+      if (y < -174 - r || y > -100 + r || Math.abs(x) > 89 + r) return;
+      for (var i = 1; i < bowl.length; i++) {
+        var a = bowl[i - 1], z = bowl[i], dx = z[0] - a[0], dy = z[1] - a[1];
+        var t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy) / (dx * dx + dy * dy)));
+        var nx = x - a[0] - dx * t, ny = y - a[1] - dy * t;
+        var dd = nx * nx + ny * ny;
+        if (dd >= r * r || !dd) continue;
+        var d = Math.sqrt(dd);
+        nx /= d; ny /= d;
+        var push = r - d;
+        x += nx * push; y += ny * push;
+        b.x = cup.x + x * unit; b.y = cup.y + y * unit;
+        b.touch = true;
+        var vn = b.vx * nx + (b.vy - cup.vy) * ny;
+        if (vn < 0) {
+          if (vn < -WAKE_V) wake(b);
+          var j = -(1 + bounce(0.17, -vn)) * vn;
+          b.vx += nx * j; b.vy += ny * j;
+        }
+      }
+    }
+
     function bounds() {
       for (var k = 0; k < balls.length; k++) {
         var b = balls[k];
-        if (!b.live || b.gone || b.sleep) continue;
+        if (!b.live || b.gone) continue;
+        if (cup) cupBounds(b);
+        if (b.sleep) continue;
         if (!b.freed) {
           if (b.x < b.r) { b.x = b.r; if (b.vx < 0) b.vx = -b.vx * bounce(E_WALL, -b.vx); }
           else if (b.x > W - b.r) { b.x = W - b.r; if (b.vx > 0) b.vx = -b.vx * bounce(E_WALL, b.vx); }
@@ -176,6 +243,7 @@
     function step(h, el) {
       var k, m, b, it, dv, dw;
       simT += h;
+      if (cup) moveCup(h, el);
       for (k = 0; k < balls.length; k++) {
         b = balls[k];
         if (b.gone || b.sleep) continue;
@@ -194,7 +262,7 @@
           b.w = b.w > dw ? b.w - dw : (b.w < -dw ? b.w + dw : 0);
         }
         if (b.touch && !b.bomb) b.w *= 1 - SPIN_K * h;
-        if (!b.bomb) {
+        if (!b.bomb && (!cup || floorOn)) {
           if ((b.floor || b.touch) && b.vx * b.vx + b.vy * b.vy < REST_V * REST_V && Math.abs(b.w * b.r) < REST_W) b.rest += h;
           else b.rest = 0;
           if (b.rest > 0.25) { b.sleep = true; b.vx = 0; b.vy = 0; b.w = 0; }
@@ -332,7 +400,7 @@
         el = document.createElement('button');
         el.type = 'button';
         el.textContent = 'Spike';
-        el.setAttribute('aria-label', trophies ? 'Spike the trophies' : 'Spike a pickleball bomb');
+        el.setAttribute('aria-label', trophies ? 'Spike the trophy' : 'Spike a pickleball bomb');
         el.style.cssText = 'flex:none;padding:.6rem 1.05rem;border-radius:999px;border:2px solid #fff;background:#d92d20;color:#fff;font-family:inherit;font-weight:800;font-size:1rem;letter-spacing:.06em;box-shadow:0 6px 18px rgba(217,45,32,.5);cursor:pointer;touch-action:manipulation;pointer-events:auto';
         el.addEventListener('click', pressBtn.bind(null, el));
         el._slot = slot;
@@ -343,13 +411,13 @@
       }
     }
 
-    /* A spike: the bomb is driven straight down from above the screen, plows through the pile, and goes off
-       the moment it touches the floor. */
+    // The projectile uses the original floor impact, even when it passes through the bowl.
     function dropBomb() {
       var r = BOMB_R;
       var color = trophies ? PALETTE[Math.floor(Math.random() * PALETTE.length)] : null;
       var b = {
-        x: W * 0.2 + Math.random() * W * 0.6, y: -r - 10, vx: (Math.random() - 0.5) * 160, vy: BOMB_V,
+        x: cup ? cup.x + (Math.random() - 0.5) * 70 * unit : W * 0.2 + Math.random() * W * 0.6,
+        y: -r - 10, vx: (Math.random() - 0.5) * 160, vy: BOMB_V,
         r: r, m: BOMB_M * r * r, a: 0, w: 0, at: 0, live: true, gone: false, floor: false, touch: false,
         sleep: false, rest: 0, freed: false, bomb: true, hitAt: null, color: color
       };
@@ -382,24 +450,85 @@
         o.w += (Math.random() - 0.5) * 20;
         o.freed = false;
       });
+      if (cup && !cup.loose) {
+        var side = bx < cup.x ? 1 : -1;
+        cup.loose = true;
+        cup.vx = side * 490;
+        cup.vy = -1420;
+        cup.w = side * 5.0;
+      }
       fxs.push({ x: bx, y: by, t: now });
       if (navigator.vibrate) { try { navigator.vibrate(80); } catch (e) {} }
     }
 
-    function drawTrophy(b) {
+    function goldGradient() {
+      var g = ctx.createLinearGradient(-92, 0, 92, 0);
+      g.addColorStop(0, '#a35a0b');
+      g.addColorStop(0.27, '#ffd878');
+      g.addColorStop(0.52, '#ffe9a6');
+      g.addColorStop(0.77, '#e7a637');
+      g.addColorStop(1, '#91500c');
+      return g;
+    }
+
+    function bowlPath() {
+      ctx.beginPath();
+      ctx.moveTo(bowl[0][0], bowl[0][1]);
+      for (var i = 1; i < bowl.length; i++) ctx.lineTo(bowl[i][0], bowl[i][1]);
+      ctx.closePath();
+    }
+
+    function drawCup(front) {
       ctx.save();
-      ctx.translate(b.x, b.y);
-      ctx.rotate(b.a);
-      ctx.font = Math.round(b.r * 2) + 'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = '#ffc44d';
-      ctx.fillText('🏆', 0, 0);
+      ctx.translate(cup.x, cup.y - 90 * unit);
+      ctx.rotate(cup.a);
+      ctx.scale(unit, unit);
+      ctx.translate(0, 90);
+      var gold = goldGradient();
+      ctx.lineJoin = 'round';
+      if (!front) {
+        for (var side = -1; side <= 1; side += 2) {
+          ctx.beginPath();
+          ctx.moveTo(side * 82, -166);
+          ctx.bezierCurveTo(side * 128, -182, side * 116, -126, side * 67, -127);
+          ctx.lineWidth = 10;
+          ctx.strokeStyle = '#874609';
+          ctx.stroke();
+          ctx.lineWidth = 6;
+          ctx.strokeStyle = gold;
+          ctx.stroke();
+        }
+        ctx.beginPath();
+        ctx.moveTo(-26, -104);
+        ctx.bezierCurveTo(-9, -76, -18, -40, -44, -32);
+        ctx.lineTo(-55, -30); ctx.lineTo(-65, -10); ctx.lineTo(-65, -2);
+        ctx.lineTo(65, -2); ctx.lineTo(65, -10); ctx.lineTo(55, -30); ctx.lineTo(44, -32);
+        ctx.bezierCurveTo(18, -40, 9, -76, 26, -104);
+        ctx.closePath();
+        ctx.fillStyle = gold; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = '#874609'; ctx.stroke();
+        ctx.fillStyle = '#a35a0b'; ctx.fillRect(-52, -17, 104, 6);
+        ctx.beginPath();
+        ctx.ellipse(0, -174, 89, 12, 0, 0, Math.PI * 2);
+        ctx.fillStyle = '#603819'; ctx.fill();
+        ctx.lineWidth = 4; ctx.strokeStyle = '#f9ca60'; ctx.stroke();
+        bowlPath();
+        ctx.fillStyle = '#755021'; ctx.fill();
+      } else {
+        // A translucent gold front keeps the colored pile visible inside.
+        bowlPath();
+        ctx.globalAlpha = 0.25;
+        ctx.fillStyle = gold; ctx.fill();
+        ctx.globalAlpha = 1;
+        ctx.lineWidth = 5; ctx.strokeStyle = gold; ctx.stroke();
+        ctx.beginPath();
+        ctx.ellipse(0, -174, 89, 12, 0, 0, Math.PI);
+        ctx.lineWidth = 5; ctx.strokeStyle = '#ffd878'; ctx.stroke();
+      }
       ctx.restore();
     }
 
     function draw(b) {
-      if (trophies) { drawTrophy(b); return; }
       var s = b.r / 9;
       ctx.save();
       ctx.translate(b.x, b.y);
@@ -504,13 +633,15 @@
         if (o.gone) { var i = bombs.indexOf(o); if (i >= 0) bombs.splice(i, 1); return; }
         if (o.hitAt !== null) explode(o, now);
       });
-      if (floorOn && btnArmed && (btns.length || el - setAt > BTN_DELAY)) showBtns();
+      // Wait until the final wave can reach the cup before offering Spike.
+      if (floorOn && btnArmed && (cup ? cup.landed && el - setAt > SPAWN + 1050 :
+        btns.length || el - setAt > BTN_DELAY)) showBtns();
       if (btns.length && !floorOn) hideBtns(true);
       if (floorOn && !bombs.length) {
         if (holdUntil) {
           if (el >= holdUntil) openFloor();
         } else if (el - setAt > FLOOR_MAX) openFloor();
-        else if (el > setAt + SPAWN + 300) {
+        else if (!cup && el > setAt + SPAWN + 300) {
           var busy = false;
           for (k = 0; k < balls.length; k++) {
             b = balls[k];
@@ -526,15 +657,21 @@
         if (b.x < -b.r - 30 || b.x > W + b.r + 30 || b.y < -H * 3 || (!floorOn && !b.bomb && b.y > H + b.r + 20)) b.gone = true;
       }
       if (balls.length > 40) balls = balls.filter(function (x) { return !x.gone; });
-      var alive = 0;
+      var alive = cup && !cup.gone ? 1 : 0;
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
       ctx.clearRect(0, 0, W, H);
       fxs = fxs.filter(function (f) { return drawFx(f, now); });
+      if (cup && !cup.gone) drawCup(false);
       for (k = 0; k < balls.length; k++) {
         b = balls[k];
         if (b.gone) continue;
         alive++;
-        if (b.live) { if (b.bomb) drawBomb(b); else draw(b); }
+        if (b.live && !b.bomb) draw(b);
+        else if (b.live && !cup) drawBomb(b);
+      }
+      if (cup) {
+        if (!cup.gone) drawCup(true);
+        bombs.forEach(function (o) { if (o.live && !o.gone) drawBomb(o); });
       }
       if ((alive === 0 && !fxs.length) || el - setAt > HARD_STOP) { finish(); return; }
       raf = requestAnimationFrame(frame);
