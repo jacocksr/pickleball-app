@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var P = window.PB && window.PB.store;
-  var more = document.getElementById('view-more');
+  var more = document.getElementById('more-home');
   var adminOut = document.getElementById('adminOut');
   if (!P || !more || !adminOut) return;
   var KINDS = { bug: 'Bug', idea: 'Idea', other: 'Other' };
@@ -113,7 +113,7 @@
     }).then(function () { send.disabled = false; });
   });
 
-  var first = more.querySelector('.card');
+  var first = more.querySelector('.card:not(.more-link)');
   if (first && first.nextSibling) first.parentNode.insertBefore(card, first.nextSibling);
   else more.appendChild(card);
 

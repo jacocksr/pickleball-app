@@ -1,6 +1,7 @@
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
 const MAX_GAMES_PER_HOUR = 60;
+const MAX_SHARED_TOURNAMENTS_PER_HOUR = 12;
 const MAX_ERRORS_PER_HOUR = 120;
 const ERROR_TYPES = ['net', 'out', 'two', 'other'];
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
@@ -8,10 +9,17 @@ const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
 const HIDDEN = ['/src', '/wrangler', '/package', '/readme', '/.'];
 const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, deleted_at INTEGER)`,
-  `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER, score_a INTEGER, score_b INTEGER)`,
   `CREATE TABLE IF NOT EXISTS game_players(game_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), player_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(game_id, side, player_id))`,
   `CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, game_id TEXT, detail TEXT)`,
   `CREATE TABLE IF NOT EXISTS errors(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, player_id INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN ('net','out','two','other')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS tournament_game_overrides(
+    tournament_id TEXT NOT NULL, match_id TEXT NOT NULL, match_key TEXT NOT NULL, version INTEGER NOT NULL,
+    score_a INTEGER NOT NULL, score_b INTEGER NOT NULL, removed INTEGER NOT NULL CHECK(removed IN (0,1)),
+    PRIMARY KEY(tournament_id,match_id,match_key))`,
+  `CREATE TABLE IF NOT EXISTS tournament_visibility(
+    tournament_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL,
+    removed INTEGER NOT NULL CHECK (removed IN (0,1)))`,
   `CREATE INDEX IF NOT EXISTS idx_errors_ts ON errors(ts)`,
   `CREATE INDEX IF NOT EXISTS idx_errors_creator ON errors(creator_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_games_ts ON games(ts)`,
@@ -92,6 +100,20 @@ function parseGame(b) {
   need(b.winner === 'a' || b.winner === 'b', 'Pick a winner.');
   return { a: a, b: c, type: a.length === 1 ? 'singles' : 'doubles', winner: b.winner };
 }
+/* The final score is optional. A game goes to 11. From 10-10 it goes on until one side leads by 2.
+   So 11 against 0 to 9 is final, and anything higher has to be exactly 2 apart with the loser on 10 or more. */
+function scoreOf(b, winner) {
+  const has = function (k) { return b[k] !== undefined && b[k] !== null; };
+  if (!has('score_a') && !has('score_b')) return null;
+  need(has('score_a') && has('score_b'), 'Enter a score for both sides.');
+  const x = b.score_a, y = b.score_b;
+  need(Number.isInteger(x) && Number.isInteger(y) && x >= 0 && y >= 0 && x <= 99 && y <= 99, 'Scores must be whole numbers.');
+  const hi = Math.max(x, y), lo = Math.min(x, y);
+  need(hi !== lo, 'A game cannot end in a tie.');
+  need(hi === 11 ? lo <= 9 : (hi > 11 && lo >= 10 && hi - lo === 2), 'That is not a final score. Games go to 11, and from 10-10 must be won by 2.');
+  need((x > y ? 'a' : 'b') === winner, 'The higher score has to belong to the winning side.');
+  return { a: x, b: y };
+}
 function errorType(v) {
   need(ERROR_TYPES.indexOf(v) >= 0, 'Pick an error type.');
   return v;
@@ -117,10 +139,10 @@ function audit(db, actor, action, id, detail) {
   return db.prepare('INSERT INTO audit(ts,actor,action,game_id,detail) VALUES(?,?,?,?,?)').bind(Date.now(), actor, action, id || null, JSON.stringify(detail || {}));
 }
 async function gameJson(db, id) {
-  const g = await db.prepare('SELECT id,ts,type,winner FROM games WHERE id=? AND deleted_at IS NULL').bind(id).first();
+  const g = await db.prepare('SELECT id,ts,type,winner,score_a,score_b FROM games WHERE id=? AND deleted_at IS NULL').bind(id).first();
   if (!g) return null;
   const rows = (await db.prepare('SELECT side,player_id,name FROM game_players WHERE game_id=?').bind(id).all()).results;
-  const out = { id: g.id, ts: g.ts, type: g.type, winner: g.winner, a: [], b: [] };
+  const out = { id: g.id, ts: g.ts, type: g.type, winner: g.winner, score_a: g.score_a, score_b: g.score_b, a: [], b: [] };
   rows.forEach(function (r) { out[r.side].push({ id: r.player_id, name: r.name }); });
   return out;
 }
@@ -167,10 +189,132 @@ async function mayEditError(env, req, entry, admin) {
 }
 
 /* ---------- Reads ---------- */
+async function tournamentStorageReady(db) {
+  return Boolean(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tournament_results'").first());
+}
+
+// Bind a correction to the played game, not just its slot. A rematch or a
+// new pair in the same bracket slot must not inherit an old correction.
+const PLAYED_MATCH_KEY = `json_array(json_extract(g.value,'$.ts'),
+  json_extract(g.value,'$.a[0].id'),json_extract(g.value,'$.a[1].id'),
+  json_extract(g.value,'$.b[0].id'),json_extract(g.value,'$.b[1].id'))`;
+const TOURNAMENT_MATCHES = `FROM tournament_results t CROSS JOIN json_each(t.games_json) g
+  LEFT JOIN tournament_game_overrides o ON o.tournament_id=t.id
+  AND o.match_id=json_extract(g.value,'$.id') AND o.match_key=${PLAYED_MATCH_KEY}`;
+const TOURNAMENT_FIELDS = 't.id AS tournament_id, g.value AS game, o.score_a, o.score_b, o.removed, o.version';
+
+function applyTournamentCorrection(row) {
+  const g = JSON.parse(row.game);
+  if (row.version != null) {
+    g.score_a = row.score_a;
+    g.score_b = row.score_b;
+    g.winner = g.score_a > g.score_b ? 'a' : 'b';
+  }
+  return g;
+}
+
+async function readTournamentGames(db) {
+  const rows = (await db.prepare(`SELECT ${TOURNAMENT_FIELDS} ${TOURNAMENT_MATCHES}
+    WHERE COALESCE(o.removed,0)=0 AND NOT EXISTS
+      (SELECT 1 FROM tournament_visibility WHERE tournament_id=t.id AND removed=1)
+    ORDER BY json_extract(g.value, '$.ts') DESC, t.id, g.key DESC LIMIT 3000`).all()).results;
+  return rows.map(function (row) {
+    const g = applyTournamentCorrection(row);
+    g.id = row.tournament_id + ':' + g.id;
+    g.type = 'doubles';
+    g.source = 'tournament';
+    return g;
+  });
+}
+
+async function listTournamentResults(db, url) {
+  need(await tournamentStorageReady(db), 'Shared tournament stats are not set up yet.', 503, 'TOURNAMENT_MIGRATION');
+  const id = url.searchParams.get('id');
+  if (id !== null) {
+    const rows = (await db.prepare(`SELECT ${TOURNAMENT_FIELDS}, ${PLAYED_MATCH_KEY} AS match_key,
+      t.revision AS source_revision, COALESCE(v.version,0) AS visibility_version,
+      COALESCE(v.removed,0) AS tournament_removed ${TOURNAMENT_MATCHES}
+      LEFT JOIN tournament_visibility v ON v.tournament_id=t.id WHERE t.id=? ORDER BY g.key`).bind(gameId(id)).all()).results;
+    need(rows.length, 'Tournament not found.', 404, 'NOT_FOUND');
+    return { visibility: { version: rows[0].visibility_version, removed: Boolean(rows[0].tournament_removed),
+      source_revision: rows[0].source_revision }, games: rows.map(row => ({
+      ...applyTournamentCorrection(row), match_key: row.match_key, version: row.version || 0,
+      source_revision: row.source_revision, removed: Boolean(row.removed)
+    })) };
+  }
+  const offset = Number(url.searchParams.get('offset') || 0);
+  need(Number.isInteger(offset) && offset >= 0 && offset <= 1000000, 'Invalid page.');
+  const rows = (await db.prepare(`SELECT t.id, t.created_at, json_array_length(t.games_json) AS games,
+    json_extract(t.games_json,'$[0].a[0].name') AS first_a,
+    json_extract(t.games_json,'$[0].b[0].name') AS first_b, COALESCE(v.removed,0) AS removed
+    FROM tournament_results t LEFT JOIN tournament_visibility v ON v.tournament_id=t.id
+    ORDER BY t.created_at DESC, t.id DESC LIMIT 21 OFFSET ?`).bind(offset).all()).results;
+  return { tournaments: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+
+async function setTournamentVisibility(db, b) {
+  const id = gameId(b.id), removed = b.action === 'remove-tournament' ? 1 : 0;
+  need(Number.isSafeInteger(b.version) && b.version >= 0 &&
+    Number.isSafeInteger(b.source_revision) && b.source_revision > 0, 'Invalid tournament version.');
+  // The audit entry commits with the visibility change; game corrections are retained.
+  const result = await db.batch([
+    db.prepare(`INSERT INTO tournament_visibility(tournament_id,version,removed)
+      SELECT t.id,?,? FROM tournament_results t LEFT JOIN tournament_visibility v ON v.tournament_id=t.id
+      WHERE t.id=? AND t.revision=? AND COALESCE(v.version,0)=? AND COALESCE(v.removed,0)<>?
+      ON CONFLICT(tournament_id) DO UPDATE SET version=excluded.version,removed=excluded.removed
+      RETURNING version`).bind(b.version+1, removed, id, b.source_revision, b.version, removed),
+    db.prepare(`INSERT INTO audit(ts,actor,action,game_id,detail)
+      SELECT ?,'admin',?,?,? WHERE changes()=1`).bind(Date.now(), b.action === 'remove-tournament' ?
+      'tournament-remove-all' : 'tournament-restore-all', id, JSON.stringify({ removed: Boolean(removed) }))
+  ]);
+  need(result[0].results.length === 1, 'This tournament changed since you opened it. Refresh and try again.', 409, 'TOURNAMENT_CHANGED');
+  return { ok: true };
+}
+
+async function correctTournamentResult(db, b) {
+  need(await tournamentStorageReady(db), 'Shared tournament stats are not set up yet.', 503, 'TOURNAMENT_MIGRATION');
+  if (b.action === 'remove-tournament' || b.action === 'restore-tournament') return setTournamentVisibility(db, b);
+  const id = gameId(b.id), match = b.match;
+  need(typeof match === 'string' && /^r[0-9]{1,2}-m[0-9]{1,2}$/.test(match), 'Invalid match.');
+  const row = await db.prepare(`SELECT ${TOURNAMENT_FIELDS}, ${PLAYED_MATCH_KEY} AS match_key,
+    t.revision AS source_revision ${TOURNAMENT_MATCHES}
+    WHERE t.id=? AND json_extract(g.value,'$.id')=?`).bind(id, match).first();
+  const stale = 'This result changed since you opened it. Refresh and try again.';
+  need(row && row.match_key === b.match_key && (row.version || 0) === b.version &&
+    row.source_revision === b.source_revision, stale, 409, 'TOURNAMENT_CHANGED');
+  const before = applyTournamentCorrection(row);
+  const actions = ['score', 'remove', 'restore'];
+  need(actions.includes(b.action), 'Choose a result action.');
+  let a = before.score_a, c = before.score_b;
+  if (b.action === 'score') {
+    need(!row.removed, 'Restore this game before editing it.', 409);
+    const score = scoreOf(b, b.score_a > b.score_b ? 'a' : 'b');
+    need(score && score.a <= 42 && score.b <= 42, 'Enter a valid tournament score.');
+    a = score.a; c = score.b;
+  } else {
+    need(Boolean(row.removed) === (b.action === 'restore'), stale, 409, 'TOURNAMENT_CHANGED');
+  }
+  const removed = b.action === 'remove' ? 1 : 0;
+  const result = await db.batch([
+    db.prepare(`INSERT INTO tournament_game_overrides
+      (tournament_id,match_id,match_key,version,score_a,score_b,removed)
+      SELECT ?,?,?,?,?,?,? FROM tournament_results WHERE id=? AND revision=?
+      ON CONFLICT(tournament_id,match_id,match_key) DO UPDATE SET
+        version=excluded.version, score_a=excluded.score_a, score_b=excluded.score_b, removed=excluded.removed
+      WHERE tournament_game_overrides.version=?
+      RETURNING version`).bind(id, match, row.match_key, b.version + 1, a, c, removed, id, row.source_revision, b.version),
+    db.prepare(`INSERT INTO audit(ts,actor,action,game_id,detail)
+      SELECT ?,'admin',?,?,? WHERE changes()=1`).bind(Date.now(), 'tournament-' + b.action, id + ':' + match,
+      JSON.stringify({ before: [before.score_a, before.score_b], after: [a, c], removed: Boolean(removed) }))
+  ]);
+  need(result[0].results.length === 1, stale, 409, 'TOURNAMENT_CHANGED');
+  return { ok: true };
+}
+
 async function readData(db, req, env) {
   const res = await db.batch([
     db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
-    db.prepare('SELECT id,ts,type,winner FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000'),
+    db.prepare('SELECT id,ts,type,winner,score_a,score_b FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000'),
     db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000)'),
     db.prepare('SELECT id,ts,player_id,name,type FROM errors WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000')
   ]);
@@ -182,7 +326,7 @@ async function readData(db, req, env) {
   });
   const games = res[1].results.map(function (r) {
     const o = by.get(r.id) || { a: [], b: [] };
-    return { id: r.id, ts: r.ts, type: r.type, winner: r.winner, a: o.a, b: o.b };
+    return { id: r.id, ts: r.ts, type: r.type, winner: r.winner, score_a: r.score_a, score_b: r.score_b, a: o.a, b: o.b };
   });
   let canEdit = null;
   const me = await creatorOf(req);
@@ -190,7 +334,9 @@ async function readData(db, req, env) {
     const last = await latestBy(db, me);
     if (last && Date.now() - last.created_at <= editWindow(env)) canEdit = last.id;
   }
-  return { players: res[0].results, games: games, errors: res[3].results, errorsOpen: errorsOpen(env), admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
+  const tournamentAvailable = await tournamentStorageReady(db);
+  const tournamentGames = tournamentAvailable ? await readTournamentGames(db) : [];
+  return { players: res[0].results, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
 }
 
 /* ---------- Writes ---------- */
@@ -208,10 +354,70 @@ async function addPlayer(db, b) {
   return { ok: true, player: { id: row.id, name: row.name } };
 }
 
+/* A tournament is owned by the browser that publishes it. Replace the complete
+   scored snapshot in one write so a corrected bracket cannot leave stale games. */
+async function saveTournamentResults(db, req, b) {
+  const me = await creatorOf(req);
+  need(me, 'Missing device token. Reload the page and try again.');
+  need(await tournamentStorageReady(db), 'Shared tournament stats are not set up on this database yet.', 503, 'TOURNAMENT_MIGRATION');
+  const id = gameId(b.id), revision = b.revision, now = Date.now();
+  need(Number.isSafeInteger(revision) && revision > 0, 'Invalid tournament revision.');
+  need(Array.isArray(b.games) && b.games.length > 0 && b.games.length <= 120, 'Send between 1 and 120 scored tournament games.');
+  const ids = new Set(), players = new Set();
+  const games = b.games.map(function (m) {
+    need(m && typeof m.id === 'string' && /^r(?:0|[1-9][0-9]?)-m(?:0|[1-9][0-9]?)$/.test(m.id) && !ids.has(m.id), 'Invalid or repeated tournament matchup.');
+    ids.add(m.id);
+    const g = parseGame(m), score = scoreOf(m, g.winner);
+    need(g.type === 'doubles' && score, 'Tournament results must be scored doubles games.');
+    need(Number.isSafeInteger(m.ts) && m.ts > 0 && m.ts <= now + 600000, 'Check this device’s time before sharing tournament scores.');
+    g.a.concat(g.b).forEach(p => players.add(p));
+    return { id: m.id, ts: m.ts, a: g.a, b: g.b, winner: g.winner, score_a: score.a, score_b: score.b };
+  });
+  need(players.size <= 32, 'A tournament can have at most 32 players.');
+  const hash = await sha(JSON.stringify(games));
+  const read = db.prepare(`SELECT t.creator_hash, t.revision, t.payload_hash, COALESCE(v.removed,0) AS removed
+    FROM tournament_results t LEFT JOIN tournament_visibility v ON v.tournament_id=t.id WHERE t.id=?`).bind(id);
+  function replay(row) {
+    if (!row) return false;
+    need(row.creator_hash === me, 'Only the original tournament device can update these scores.', 403, 'TOURNAMENT_OWNER');
+    need(!row.removed, 'This tournament was removed from shared Stats. Restore it in admin tools before sharing changes.',
+      409, 'TOURNAMENT_REMOVED');
+    if (row.revision < revision) return false;
+    need(row.revision === revision && row.payload_hash === hash,
+      'A different version is already shared. Reopen the tournament on the tab that last saved it.', 409, 'TOURNAMENT_REVISION');
+    return true;
+  }
+  const previous = await read.first();
+  if (replay(previous)) return { ok: true, revision: revision };
+  const marks = Array.from(players, () => '?').join(',');
+  const names = new Map((await db.prepare('SELECT id,name FROM players WHERE id IN (' + marks + ')')
+    .bind(...players).all()).results.map(p => [p.id, p.name]));
+  need(names.size === players.size, 'A tournament player is missing from this database.', 400, 'UNKNOWN_PLAYER');
+  games.forEach(function (g) {
+    function withNames(ids) { return ids.map(id => ({ id: id, name: names.get(id) })); }
+    g.a = withNames(g.a); g.b = withNames(g.b);
+  });
+  const saved = await db.prepare(`INSERT INTO tournament_results (id,creator_hash,revision,payload_hash,created_at,games_json)
+    SELECT ?,?,?,?,?,? WHERE NOT EXISTS
+      (SELECT 1 FROM tournament_visibility WHERE tournament_id=? AND removed=1)
+      AND (EXISTS (SELECT 1 FROM tournament_results WHERE id=?) OR
+        (SELECT COUNT(*) FROM tournament_results WHERE created_at>?) < ?)
+    ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, payload_hash=excluded.payload_hash, games_json=excluded.games_json
+    WHERE tournament_results.creator_hash=excluded.creator_hash AND tournament_results.revision<excluded.revision`)
+    .bind(id, me, revision, hash, now, JSON.stringify(games), id, id, now - 3600000, MAX_SHARED_TOURNAMENTS_PER_HOUR).run();
+  if (!saved.meta.changes) {
+    const current = await read.first();
+    need(current, 'Too many new tournaments shared in the last hour. Try again later.', 429, 'RATE_LIMIT');
+    need(replay(current), 'Could not save tournament results.', 409);
+  }
+  return { ok: true, revision: revision };
+}
+
 async function createGame(db, req, b) {
   const me = await creatorOf(req);
   need(me, 'Missing device token. Reload the page and try again.');
-  const id = gameId(b.id), g = parseGame(b);
+  const id = gameId(b.id), g = parseGame(b), sc = scoreOf(b, g.winner);
+  const sa = sc ? sc.a : null, sb = sc ? sc.b : null;
   const old = await db.prepare('SELECT * FROM games WHERE id=?').bind(id).first();
   if (old) {
     need(old.creator_hash === me, 'That game ID is already used.', 409, 'CONFLICT');
@@ -221,9 +427,9 @@ async function createGame(db, req, b) {
   const names = await playersByIds(db, g.a.concat(g.b));
   const now = Date.now();
   const head = old
-    ? db.prepare('UPDATE games SET deleted_at=NULL, ts=?, type=?, winner=?, created_at=?, updated_at=NULL, edited_by=NULL WHERE id=?').bind(now, g.type, g.winner, now, id)
-    : db.prepare('INSERT INTO games(id,ts,type,winner,creator_hash,created_at) VALUES(?,?,?,?,?,?)').bind(id, now, g.type, g.winner, me, now);
-  await db.batch([head].concat(gameStmts(db, id, g, names), [audit(db, 'user', 'create', id, { type: g.type, winner: g.winner })]));
+    ? db.prepare('UPDATE games SET deleted_at=NULL, ts=?, type=?, winner=?, score_a=?, score_b=?, created_at=?, updated_at=NULL, edited_by=NULL WHERE id=?').bind(now, g.type, g.winner, sa, sb, now, id)
+    : db.prepare('INSERT INTO games(id,ts,type,winner,creator_hash,created_at,score_a,score_b) VALUES(?,?,?,?,?,?,?,?)').bind(id, now, g.type, g.winner, me, now, sa, sb);
+  await db.batch([head].concat(gameStmts(db, id, g, names), [audit(db, 'user', 'create', id, { type: g.type, winner: g.winner, score: sc })]));
   return { ok: true, game: await gameJson(db, id), canEdit: id };
 }
 
@@ -267,6 +473,8 @@ async function deleteError(db, env, req, b, admin) {
   return { ok: true };
 }
 
+/* Changing the winner without sending a score swaps the saved score so it still matches. Sending score_a and score_b
+   sets them, and sending them as null clears the score. */
 async function updateGame(db, env, req, b, admin) {
   const id = gameId(b.id), cur = await loadGame(db, id);
   const actor = await mayEdit(db, env, req, cur, admin);
@@ -274,10 +482,18 @@ async function updateGame(db, env, req, b, admin) {
   const snap = new Map();
   old.a.concat(old.b).forEach(function (p) { snap.set(p.id, p.name); });
   const g = parseGame({ a: b.a || old.a.map(function (p) { return p.id; }), b: b.b || old.b.map(function (p) { return p.id; }), winner: b.winner || cur.winner });
+  let sa = cur.score_a, sb = cur.score_b;
+  if ('score_a' in b || 'score_b' in b) {
+    const sc = scoreOf(b, g.winner);
+    sa = sc ? sc.a : null;
+    sb = sc ? sc.b : null;
+  } else if (g.winner !== cur.winner && sa != null && sb != null) {
+    const t = sa; sa = sb; sb = t;
+  }
   const missing = g.a.concat(g.b).filter(function (pid) { return !snap.has(pid); });
   if (missing.length) (await playersByIds(db, missing)).forEach(function (v, k) { snap.set(k, v); });
-  await db.batch([db.prepare('UPDATE games SET type=?, winner=?, updated_at=?, edited_by=? WHERE id=?').bind(g.type, g.winner, Date.now(), actor, id)]
-    .concat(gameStmts(db, id, g, snap), [audit(db, actor, 'update', id, { before: { type: old.type, winner: old.winner }, after: { type: g.type, winner: g.winner } })]));
+  await db.batch([db.prepare('UPDATE games SET type=?, winner=?, score_a=?, score_b=?, updated_at=?, edited_by=? WHERE id=?').bind(g.type, g.winner, sa, sb, Date.now(), actor, id)]
+    .concat(gameStmts(db, id, g, snap), [audit(db, actor, 'update', id, { before: { type: old.type, winner: old.winner, score_a: old.score_a, score_b: old.score_b }, after: { type: g.type, winner: g.winner, score_a: sa, score_b: sb } })]));
   return { ok: true, game: await gameJson(db, id) };
 }
 
@@ -287,7 +503,7 @@ async function deleteGame(db, env, req, b, admin) {
   const old = await gameJson(db, id);
   await db.batch([
     db.prepare('UPDATE games SET deleted_at=?, edited_by=? WHERE id=?').bind(Date.now(), actor, id),
-    audit(db, actor, 'delete', id, { type: old.type, winner: old.winner, a: old.a.map(function (p) { return p.name; }), b: old.b.map(function (p) { return p.name; }) })
+    audit(db, actor, 'delete', id, { type: old.type, winner: old.winner, score_a: old.score_a, score_b: old.score_b, a: old.a.map(function (p) { return p.name; }), b: old.b.map(function (p) { return p.name; }) })
   ]);
   return { ok: true };
 }
@@ -317,10 +533,12 @@ async function importData(db, b) {
       const side = function (s) { return g[s].map(function (p) { const n = cleanName(p.name); return { id: idMap.get(n.toLowerCase()), name: n }; }); };
       const a = side('a'), c = side('b');
       const parsed = parseGame({ a: a.map(function (p) { return p.id; }), b: c.map(function (p) { return p.id; }), winner: g.winner });
+      let sc = null;
+      try { sc = scoreOf(g, parsed.winner); } catch (e) { sc = null; }
       const ts = Number.isFinite(Number(g.ts)) ? Math.min(Number(g.ts), now + 86400000) : now;
       const nm = new Map();
       a.concat(c).forEach(function (p) { nm.set(p.id, p.name); });
-      stmts.push(db.prepare('INSERT INTO games(id,ts,type,winner,creator_hash,created_at) VALUES(?,?,?,?,?,?)').bind(id, ts, parsed.type, parsed.winner, 'import', now));
+      stmts.push(db.prepare('INSERT INTO games(id,ts,type,winner,creator_hash,created_at,score_a,score_b) VALUES(?,?,?,?,?,?,?,?)').bind(id, ts, parsed.type, parsed.winner, 'import', now, sc ? sc.a : null, sc ? sc.b : null));
       gameStmts(db, id, parsed, nm).slice(1).forEach(function (s) { stmts.push(s); });
       have.add(id); added++;
       if (stmts.length >= 60) await flush();
@@ -336,6 +554,10 @@ async function api(request, env, url) {
   const db = env.DB, path = url.pathname;
   if (request.method === 'GET') {
     if (path === '/api/data') return json(await readData(db, request, env));
+    if (path === '/api/admin/tournaments/results') {
+      need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
+      return json(await listTournamentResults(db, url));
+    }
     if (path === '/api/admin/audit') {
       need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
       return json({ rows: (await db.prepare('SELECT ts,actor,action,game_id,detail FROM audit ORDER BY id DESC LIMIT 100').all()).results });
@@ -361,6 +583,10 @@ async function api(request, env, url) {
   }
   if (path === '/api/players') return json(await addPlayer(db, b));
   if (path === '/api/games') return json(await createGame(db, request, b));
+  if (path === '/api/tournaments/results') {
+    need(await isAdmin(request, env), 'Sign in as an administrator to share tournament results.', 401, 'ADMIN_ONLY');
+    return json(await saveTournamentResults(db, request, b));
+  }
   if (path === '/api/errors') return json(await createError(db, request, b));
 
   const admin = await isAdmin(request, env);
@@ -370,6 +596,7 @@ async function api(request, env, url) {
   if (path === '/api/errors/delete') return json(await deleteError(db, env, request, b, admin));
 
   need(admin, 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
+  if (path === '/api/admin/tournaments/results') return json(await correctTournamentResult(db, b));
   if (path === '/api/admin/import') return json(await importData(db, b));
   if (path === '/api/admin/player/rename') {
     const id = Number(b.id), name = cleanName(b.name), key = name.toLowerCase();

@@ -13,8 +13,8 @@ It runs on a Cloudflare Worker with a D1 (SQLite) database. The website is plain
 | Players | The shared player list. Flip the switch for who is here today. Tap **Edit** to fix a name. Swipe a row left to delete it (administrators) or to ask the administrator to delete it (everyone else). |
 | Stats | Win / Loss Stats from every logged game. Filter by doubles or singles. |
 | Play (center, default) | Add today's players, set how many courts are free, shuffle teams, swap players by hand, tap the winning side. |
-| History | Every logged game, grouped by day. |
-| More | Send feedback, download a copy, administrator sign-in, reset this device. |
+| Tournament | Set fixed doubles teams and run a round robin or knockout bracket. |
+| More | Open History for logged games and errors, send feedback, download a copy, sign in as administrator, or reset the lineup. |
 
 ## Match rules
 
@@ -37,13 +37,35 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 - **Edit teams**: tap one player, then another, to swap them. A waiting player can swap onto a court. Swaps are blocked once that match has a result.
 - **Clear today** empties today's lineup, the waiting counts and the shuffle on screen. **Reset today's lineup** (More tab) does the same on this device.
 
+## Tournament mode
+
+Tap **Tournament** (the trophy in the dock). Add players from the roster or use today's lineup. Set any known doubles teams first, then **Shuffle solo players**. You can reshuffle without changing your manually paired teams. If one player is left, add a partner or remove that player from the tournament before starting.
+
+Choose the number of courts and either **Round robin** or **Knockout bracket**. Round robin plays every matchup once; standings use wins, then point differential. For knockout, choose **Single elimination** or **Double elimination**. A double-elimination team moves to the second-chance bracket after its first loss; a second loss eliminates it. If the second-chance finalist beats the undefeated finalist, one deciding rematch follows. Knockout bracket spots are random, with first-round byes as needed, and teams advance automatically. In both formats, rounds that need more courts run in waves.
+
+Tap the winning team and pick the losing score. For 0–9, the winner scores 11. Tap **10+** for a win-by-two finish (for example, 12–10 or 15–13). You can edit results. In a knockout, changing a winner clears any recorded later result that depends on that match, after confirmation.
+
+Open **Bracket** during knockout play to follow the matchups, swipe between rounds, or tap a match to open scoring. Double elimination has separate Winners, Second chance, and Finals views. **Standings** shows team records and who is still in the running. **Redraw bracket** reshuffles the matchups before the first score without changing the teams or courts.
+
+Anyone can run a bracket locally. Only a signed-in administrator can add or update shared tournament results. Tournaments started while signed in share scored games automatically. For a local-only tournament, sign in under **More** on the organizer’s device, then use **Share saved results**. The bracket survives reload and resumes at the next playable round, or the final round when scoring is done. If sharing fails, leave the bracket intact and use **Retry sharing**. **New tournament** clears the local bracket and warns about unshared changes; scores that already reached Stats stay there. The API limits new shared tournaments to 12 per hour across all devices. Existing tournaments can still receive score updates when that limit is reached.
+
+In **Stats**, choose **Pickup**, **Tournament**, or **All**. The separate Singles/Doubles filter still applies; tournament matches are doubles. Error counts come from the existing standalone error log and are not shown for tournament-only stats. Pickup History and pickup edit permissions are unchanged. The app displays the latest 3,000 shared games per source; older D1 records are not deleted by that display limit.
+
+Before deploying this version, apply [the tournament-results migration](migrations/0002_tournament_results.sql) to the D1 database that deployment uses. Existing entries in `games` are pickup games and do not need a backfill; tournament results use their own table. To apply the versioned migrations on the live database from a checkout, use `npx wrangler d1 migrations apply dink-teams-db --remote` after confirming any earlier migration has already been recorded. If the score columns were added manually and migration 0001 is not recorded, run only 0002 in the D1 console instead of re-running 0001. Use the preview database for preview testing.
+
+### Administrator corrections
+
+Sign in under **More**, then open **Tournament → Manage shared tournament results**. Correct a score or change the winner, remove or restore a single game, or remove or restore the entire tournament in one action. Whole-tournament removal hides its scores from shared Stats and blocks further sync until restored. Restoring a tournament retains score corrections and leaves individually removed games hidden. Changes are audited and do not change the organizer’s local bracket. To correct advancement, edit the active bracket’s score from **Games** on the organizer’s device. No additional manual SQL is needed after the tournament-results migration: the Worker creates the correction and visibility tables at startup. Set the Worker’s `ADMIN_PASSWORD` secret in any environment where administrators need to sign in and publish.
+
 ## Who can do what
 
 | Action | Anyone | The device that logged the game | Administrator |
 |---|---|---|---|
 | View players, history and stats | Yes | Yes | Yes |
 | Add a player | Yes | Yes | Yes |
-| Log a game | Yes | Yes | Yes |
+| Log a pickup game or run a local tournament | Yes | Yes | Yes |
+| Publish or update shared tournament results | No | No | Yes, on the original tournament device |
+| Correct, remove, or restore shared tournament results | No | No | Yes |
 | Fix a typo in a player's name | Yes (small fixes only) | Yes | Any change |
 | Ask for a player to be deleted | Yes | Yes | Not needed |
 | Switch the winner or delete a game | No | Only its most recent game, for 120 minutes | Any game |
@@ -52,7 +74,7 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 
 A "small fix" for a name means changing the capital letters, finishing a name ("Al" to "Alex"), or correcting a few letters. A bigger change is turned down with a message to ask the administrator. A device can make 10 name changes per hour, and two players can never share a name.
 
-Every change is recorded in an audit table, and deleted games and players are hidden, not erased. "Device" means a random token kept in the browser. Clearing browser data gives up that device's edit rights, and an administrator can still fix anything. Renaming a player also updates the name shown on past games, and stats follow the player's ID, so records are never split.
+Pickup game and roster changes are recorded in an audit table, and deleted pickup games and players are hidden, not erased. "Device" means a random token kept in the browser. Clearing browser data gives up that device's edit rights, and an administrator can still fix pickup results. Renaming a player also updates the name shown on past games, and stats follow the player's ID, so records are never split.
 
 ## Feedback
 

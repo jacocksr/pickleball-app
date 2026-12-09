@@ -1,0 +1,98 @@
+/* The router focuses this non-interactive heading for screen readers. Keep
+   Safari's focus ring off the heading without changing control focus styles. */
+#tournament-title:focus,#tp-pair-title:focus,#tp-bracket-title:focus{outline:none}
+.tp-elimination[hidden]{display:none}
+#view-tournament .lede{margin-bottom:8px}
+#tournament-status{position:fixed;inset-inline:0;bottom:calc(112px + env(safe-area-inset-bottom,0px));z-index:22;width:fit-content;max-width:calc(100% - 32px);min-height:0;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;box-shadow:var(--shadow);pointer-events:none;text-align:center}
+#tournament-status:empty{width:1px;height:1px;overflow:hidden;padding:0;border:0;box-shadow:none}
+#view-tournament .btn{min-height:44px;white-space:normal}
+#view-tournament .btn.primary{background:#126845}
+.tp-panel h3{font-size:1.12rem;margin-bottom:8px}
+.tp-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin-top:10px}
+.tp-list{list-style:none;margin:8px 0;padding:0}
+.tp-line{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid var(--line);padding:2px 0;overflow-wrap:anywhere}
+.tp-match{padding:10px;margin:12px 0;border:1px solid var(--line);border-radius:14px}
+.tp-match h4{font-size:.84rem;margin:0;color:var(--muted)}
+.tp-standings{width:100%;border-collapse:collapse;table-layout:auto;margin-top:10px;font-size:.87rem}
+.tp-standings td,.tp-standings th{text-align:center;padding:7px 4px;border-bottom:1px solid var(--line)}
+.tp-standings th:nth-child(2){text-align:left;overflow-wrap:anywhere}
+.tp-standings th[scope=row]{text-align:left;font-weight:600}
+
+.tp-match .tp-team{padding:.5rem .35rem;overflow-wrap:anywhere;line-height:1.2}
+.tp-score-picker{margin:12px 0 4px}
+#view-tournament .scchips button{padding:0;min-width:0}
+#view-tournament .scchips button[aria-pressed=true]{background:#126845;border-color:#126845;color:#fff}
+[data-theme=dark] #view-tournament .scchips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#04210f}
+#view-tournament .btn.tp-reset{border-radius:999px;color:var(--danger);border-color:var(--danger);background:#fff2f0}
+[data-theme=dark] #view-tournament .btn.tp-reset{background:#301d1c}
+#view-tournament .tp-reset:focus-visible{outline-color:var(--danger)}
+#view-tournament .btn.tp-new{border-radius:999px;color:#7b4800;border-color:#a76b19;background:#fff4db}
+[data-theme=dark] #view-tournament .btn.tp-new{color:#ffce7c;border-color:#dca64e;background:#3b2a18}
+#view-tournament .tp-new:focus-visible{outline-color:var(--warn)}
+.tp-final{font-weight:750;overflow-wrap:anywhere}
+.tp-winner-check{display:grid;place-items:center;width:1.65rem;height:1.65rem;margin:.35rem auto 0;border-radius:50%;background:#126845;color:#fff;font-size:1.2rem;font-weight:800;line-height:1}
+.tp-team[aria-pressed=true] .tp-winner-check{background:#e8fff2;color:#0d5737}
+.tp-final .tp-winner-check{margin-inline:0}
+[data-theme=dark] .tp-final .tp-winner-check{background:var(--brand);color:#04210f}
+.tp-champion{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;width:100%;margin:10px 0 12px;padding:12px 14px;border:2px solid #ac740e;border-radius:20px;background:linear-gradient(135deg,#ffefbd,#fffbef);color:#412a08;box-shadow:0 6px 18px rgba(151,97,8,.19);font:inherit;text-align:start;cursor:pointer;transition:transform .16s,filter .16s}
+.tp-champion[hidden]{display:none}
+.tp-champion:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+@media(hover:hover){.tp-champion:hover{filter:brightness(1.08)}}
+.tp-champion:active{transform:scale(.99)}
+[data-theme=dark] .tp-champion{border-color:#efbf51;background:linear-gradient(135deg,#4e3511,#2a2010);color:#fff3ca;box-shadow:0 4px 22px rgba(239,171,40,.24)}
+.tp-champion-icon{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:50%;border:1px solid currentColor;background:rgba(245,185,49,.19);font-size:1.56rem;line-height:1}
+.tp-champion-body,.tp-champion-label,.tp-champion-name{display:block}
+.tp-champion-label{font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.tp-champion-name{margin-top:2px;font-size:clamp(1rem,4.5vw,1.32rem);line-height:1.2;overflow-wrap:anywhere}
+.tp-br-lanes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 .6rem}
+.tp-view-switch{margin:.65rem 0 .85rem}
+.tp-view-switch .btn{flex:1 0 auto}
+#view-tournament .tp-br-lanes .btn[aria-pressed=true]{background:var(--brand-soft);color:var(--ok);border-color:var(--ok);font-weight:750}
+.tp-bracket{min-width:0}
+.tp-br-jump{max-width:260px;margin-top:10px}
+.tp-br-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;padding:5px 3px 9px}
+.tp-br-scroll:focus-visible,.tp-br-card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tp-br-board{display:grid;position:relative;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:27px}
+.tp-br-column{display:flex;flex-direction:column;min-width:0;position:relative}
+.tp-br-column h4{font-size:.86rem;line-height:1.25;margin:.1rem 0 .35rem;padding:.5rem .6rem;border-radius:10px;background:var(--head);color:var(--text)}
+.tp-br-stack{display:flex;flex-direction:column;justify-content:space-around;gap:12px;flex:1}
+.tp-br-card{display:block;width:100%;min-width:0;padding:0;text-align:left;border:1px solid var(--line);border-radius:11px;background:var(--input);color:var(--text);font:inherit;overflow-wrap:anywhere;position:relative}
+button.tp-br-card{cursor:pointer;transition:border-color .16s,box-shadow .16s}
+@media(hover:hover){button.tp-br-card:hover{border-color:var(--brand);box-shadow:var(--shadow)}}
+.tp-br-card-head{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:10px 10px 0 0;background:var(--head);color:var(--muted);font-size:.72rem;font-weight:700}
+.tp-br-ready{color:var(--ok)}
+.tp-br-team{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 8px;border-top:1px solid var(--line);line-height:1.2;font-size:.86rem}
+.tp-br-team:last-child{border-radius:0 0 10px 10px}
+.tp-br-team-text{min-width:0}
+.tp-br-team small{display:block;color:var(--muted);margin-top:3px}
+.tp-br-team.tp-br-win{background:var(--brand-soft);font-weight:750;color:var(--ok)}
+.tp-br-team>strong{flex:0 0 auto;min-inline-size:2ch;white-space:nowrap;overflow-wrap:normal;text-align:end;font-variant-numeric:tabular-nums}
+.tp-br-lines{position:absolute;z-index:0;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.tp-br-lines path{stroke:var(--ok);stroke-width:1.5;opacity:.65;fill:none}
+.tp-br-controls{margin:.5rem 0 .75rem}
+.tp-br-controls .btn{margin-bottom:.15rem}
+.tp-records th[scope=row],.tp-records thead th:first-child{text-align:left}
+.tp-records .tp-record-champ{color:var(--ok);font-weight:800}
+.tp-match [id^=tp-winner-]:focus{outline:none}
+@media(prefers-reduced-motion:reduce){button.tp-br-card{transition:none}}
+
+#tournament-content{overflow-anchor:none}
+.tp-match-slot{display:flow-root;margin:12px 0}
+.tp-match-slot .tp-match{margin:0}
+.tp-resizing{overflow:hidden}
+#view-tournament select,#view-tournament .btn,#view-tournament .scchips button{transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s,opacity .16s,transform .12s}
+#view-tournament .scchips button:active{transform:scale(.96)}
+#view-tournament .btn:active:not(:disabled){transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){#view-tournament select,#view-tournament .btn,#view-tournament .scchips button{transition:none!important}}
+
+.tp-share{margin:0 0 .65rem}
+#tp-share[hidden],#tp-share-retry[hidden]{display:none}
+
+#tp-admin[hidden],#tp-admin [hidden]{display:none}
+.tp-admin summary{cursor:pointer;color:var(--ok);font-weight:750;padding:.35rem 0}
+.tp-admin-error{color:var(--danger)}
+.tp-admin-score{display:grid;gap:2px;margin:.4rem 0 .55rem;overflow-wrap:anywhere}
+.tp-admin-got-win{font-weight:750;color:var(--ok)}
+.tp-admin-editor{margin-top:.6rem;border-top:1px solid var(--line)}
+.tp-admin-editor input{display:block;width:100%;min-width:0;margin-top:5px;padding:.6rem .65rem;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--text);font:inherit}
+.tp-admin-editor .field{min-width:0;overflow-wrap:anywhere}

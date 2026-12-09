@@ -25,23 +25,28 @@ textarea:focus{outline:3px solid var(--brand);outline-offset:0;border-color:var(
 .courts .btn.small{width:34px;height:34px;padding:0;border-radius:50%;border:1.5px solid var(--brand);background:var(--card);color:var(--brand);font-size:1.1rem;font-weight:800;line-height:1}
 [data-theme=dark] .courts .btn.small{background:var(--head)}
 .courts .btn.small:hover:not(:disabled){background:var(--brand-soft)}
-#skipRound,#editTeams{display:inline-block;margin:12px 5px 0;padding:.55rem 1.3rem;border-radius:999px;border:1.5px solid transparent;font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:var(--shadow);transition:filter .2s,transform .12s,background .2s}
-#skipRound{background:var(--navy);border-color:var(--navy);color:var(--page)}
-#skipRound:hover:not(:disabled){filter:brightness(1.15)}
-#editTeams{background:var(--brand-soft);border-color:var(--brand);color:var(--brand)}
-#editTeams:hover:not(:disabled){background:var(--card)}
+#skipRound,#editTeams{display:inline-block;min-height:44px;margin:8px 4px 0;padding:.4rem .95rem;border-radius:999px;border:1.5px solid transparent;font:inherit;font-size:.9rem;font-weight:700;cursor:pointer;box-shadow:var(--shadow);transition:filter .2s,transform .12s,background .2s}
+#skipRound{background:var(--head);border-color:var(--line);color:var(--text);box-shadow:none}
+#skipRound:hover:not(:disabled){border-color:var(--ok);color:var(--ok)}
+#editTeams{background:var(--card);border-color:var(--line);color:var(--navy);box-shadow:none}
+#editTeams:hover:not(:disabled),#editTeams[aria-pressed=true]{background:var(--brand-soft);border-color:var(--ok);color:var(--ok)}
 #skipRound:active,#editTeams:active{transform:scale(.97)}
 #skipRound:focus-visible,#editTeams:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
 
-/* Team cards: names and edit pills share one fixed row height so nothing moves when editing starts. */
-div.side{cursor:default}
-.side > span:not(.tag){display:block;min-height:34px;line-height:34px}
-.side .btn.small{display:flex;align-items:center;justify-content:center;width:100%;max-width:240px;height:34px;padding:0 .9rem;border:1.5px solid rgba(255,255,255,.6);border-radius:999px;background:rgba(255,255,255,.16);color:#fff;font-size:.98rem;font-weight:700;line-height:1;box-shadow:none}
-.side .btn.small:hover{background:rgba(255,255,255,.28)}
-.side .btn.small.primary{background:var(--lime);border-color:var(--lime);color:#2c3a00;font-weight:800;box-shadow:0 0 0 3px rgba(255,255,255,.85)}
+/* Keep the same matchup layout when players become individual controls. */
+.side:has(.btn.small){padding:6px}
+.side .btn.small{width:100%;min-height:44px;min-width:0;padding:6px 7px;border:1px solid var(--side-edge);border-radius:8px;background:var(--card);color:var(--text);font-size:.84rem;font-weight:650;line-height:1.2;text-align:start;white-space:normal;overflow-wrap:anywhere}
+.side .btn.small:hover{border-color:var(--side-accent)}
+.side .btn.small.primary{background:var(--brand-soft);border-color:var(--ok);color:var(--ok)}
+.side .btn.small.errp.on{border-color:var(--danger);box-shadow:inset 0 0 0 1px var(--danger)}
 .sitcard p{display:flex;align-items:center;min-height:34px}
 .sitcard .row{margin:0;min-height:34px}
 .sitcard .row .btn.small{height:34px;padding:0 1rem;background:var(--card);border:1.5px solid var(--brand);border-radius:999px;color:var(--text);font-weight:700;line-height:1}
 [data-theme=dark] .sitcard .row .btn.small{background:var(--head)}
 .sitcard .row .btn.small.primary{background:linear-gradient(135deg,var(--brand),var(--brand2));border-color:transparent;color:#fff}
-.results > p.hint{min-height:3em}
+
+@media(max-width:380px){
+  .cta .courts{column-gap:6px;font-size:.88rem}
+  .cta .courts .pill{padding-inline:8px}
+  .cta #skipRound,.cta #editTeams,.cta #errBtn{margin-inline:2px;padding-inline:.58rem;font-size:.8rem}
+}
