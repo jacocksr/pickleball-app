@@ -41,7 +41,7 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 
 Tap **Tournament** (the trophy in the dock). Add players from the roster or use today's lineup. Set any known doubles teams first, then **Shuffle solo players**. You can reshuffle without changing your manually paired teams. If one player is left, add a partner or remove that player from the tournament before starting.
 
-Choose the number of courts and either **Round robin** or **Knockout bracket**. Round robin plays every matchup once; standings use wins, then point differential. A knockout is single elimination, with random bracket spots and first-round byes as needed. Winners advance automatically. In both formats, rounds that need more courts run in waves.
+Choose the number of courts and either **Round robin** or **Knockout bracket**. Round robin plays every matchup once; standings use wins, then point differential. For knockout, choose **Single elimination** or **Double elimination**. A double-elimination team moves to the second-chance bracket after its first loss; a second loss eliminates it. If the second-chance finalist beats the undefeated finalist, one deciding rematch follows. Knockout bracket spots are random, with first-round byes as needed, and teams advance automatically. In both formats, rounds that need more courts run in waves.
 
 Tap the winning team and pick the losing score. For 0–9, the winner scores 11. Tap **10+** for a win-by-two finish (for example, 12–10 or 15–13). You can edit results. In a knockout, changing a winner clears any recorded later result that depends on that match, after confirmation.
 

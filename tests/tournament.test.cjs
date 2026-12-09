@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { pairPlayers, schedule, knockout, syncBracket, winnerOf, scoreFor, standings } = require('../public/tournament-rules.js');
+const { pairPlayers, schedule, knockout, doubleKnockout, isRoundAvailable, syncBracket, winnerOf, scoreFor, standings } = require('../public/tournament-rules.js');
 
 test('solo pairing preserves inputs, avoids duplicate players and returns an odd leftover', () => {
   const ids = [1, 2, 3, 4, 5];
@@ -119,4 +119,88 @@ test('standings ignore unscored matches, recalculate edits and share exact ranks
   const edited = rounds.find(r => r.matches.some(m => [m.a, m.b].includes(0) && [m.a, m.b].includes(1))).matches[0];
   edited.score = edited.a === 0 ? [11, 2] : [2, 11];
   assert.deepEqual(standings(3, rounds).map(r => [r.team, r.rank, r.diff]), [[0,1,6],[2,2,0],[1,3,-6]]);
+});
+
+test('double elimination works for all supported team and court counts, with and without a reset', () => {
+  for (let count = 2; count <= 16; count++) {
+    for (let courts = 1; courts <= 12; courts++) {
+      for (const reset of [false, true]) {
+        const rounds = doubleKnockout(count, courts, () => .4);
+        const losses = Array(count).fill(0);
+        let matches = 0, champion;
+        assert.equal(isRoundAvailable(rounds.at(-1)), false);
+        for (const round of rounds) {
+          if (!isRoundAvailable(round)) continue;
+          const teams = new Set(), slots = new Set();
+          for (const m of round.matches) {
+            if (m.bye) {
+              assert.notEqual(winnerOf(m), null);
+              assert.equal(m.court, null);
+              continue;
+            }
+            for (const team of [m.a, m.b]) {
+              assert.ok(Number.isInteger(team) && !teams.has(team));
+              teams.add(team);
+            }
+            assert.ok(m.court >= 1 && m.court <= courts);
+            assert.ok(!slots.has(m.wave + ':' + m.court));
+            slots.add(m.wave + ':' + m.court);
+            if (round.type === 'grand') assert.deepEqual([losses[m.a], losses[m.b]], [0, 1]);
+            else if (round.type === 'lower' || round.type === 'reset') assert.deepEqual([losses[m.a], losses[m.b]], [1, 1]);
+            else assert.deepEqual([losses[m.a], losses[m.b]], [0, 0]);
+            const bWins = round.type === 'grand' ? reset : (++matches + courts) % 3 === 0;
+            if (round.type === 'grand') matches++;
+            m.score = scoreFor(bWins ? 'b' : 'a', 10);
+            losses[bWins ? m.a : m.b]++;
+            champion = winnerOf(m);
+          }
+          assert.equal(syncBracket(rounds), 0);
+        }
+        assert.equal(isRoundAvailable(rounds.at(-1)), reset);
+        assert.equal(matches, count * 2 - (reset ? 1 : 2));
+        assert.deepEqual(losses.filter((_, i) => i !== champion), Array(count - 1).fill(2));
+        assert.equal(losses[champion], reset ? 1 : 0);
+      }
+    }
+  }
+  assert.deepEqual(doubleKnockout(1, 1), []);
+  assert.deepEqual(doubleKnockout(2, 0), []);
+});
+
+test('editing a double-elimination result repairs both feeds without rewriting unrelated scores', () => {
+  const rounds = doubleKnockout(8, 2, () => 0);
+  for (const round of rounds) {
+    for (const m of round.matches) m.score = scoreFor(round.type === 'grand' ? 'b' : 'a', 9);
+    syncBracket(rounds);
+  }
+  const opening = rounds[0].matches[0];
+  opening.score = scoreFor('a', 13);
+  assert.equal(syncBracket(rounds), 0);
+  opening.score = scoreFor('b', 13);
+  assert.ok(syncBracket(rounds) >= 4);
+  assert.equal(rounds[1].matches[0].a, opening.a);
+  assert.equal(rounds[2].matches[0].a, opening.b);
+  assert.equal(rounds[1].matches[0].score, null);
+  assert.equal(rounds[2].matches[0].score, null);
+  assert.deepEqual(rounds[1].matches[1].score, [11, 9]);
+  assert.deepEqual(rounds[2].matches[1].score, [11, 9]);
+  assert.equal(rounds.at(-1).matches[0].score, null);
+  assert.equal(isRoundAvailable(rounds.at(-1)), false);
+});
+
+test('a grand-final edit can remove a completed reset without affecting other games', () => {
+  const rounds = doubleKnockout(2, 1, () => 0);
+  const [opening, grand, rematch] = rounds.map(r => r.matches[0]);
+  opening.score = scoreFor('a', 4);
+  syncBracket(rounds);
+  grand.score = scoreFor('b', 6);
+  syncBracket(rounds);
+  rematch.score = scoreFor('b', 7);
+  assert.equal(syncBracket(rounds), 0);
+  grand.score = scoreFor('a', 8);
+  assert.equal(syncBracket(rounds), 1);
+  assert.equal(isRoundAvailable(rounds.at(-1)), false);
+  assert.equal(rematch.score, null);
+  assert.deepEqual(opening.score, [11, 4]);
+  assert.equal(winnerOf(grand), winnerOf(opening));
 });
