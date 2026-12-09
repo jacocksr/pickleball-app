@@ -7,6 +7,7 @@
   var status = document.getElementById('tournament-status');
   var state = load(), roundIndex = state.rounds ? rules.resumeRound(state.rounds) : 0, openScore = null, statusTimer = null, statusExit = null;
   var activeView = 'games', bracketLane = 'upper';
+  var sharing = false, shareError = '', retryAfter = 0;
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   var ease = 'cubic-bezier(.22,.68,.24,1)';
 
@@ -48,7 +49,7 @@
     }
   }
 
-  function blank() { return { players: [], teams: [], rounds: null, courts: 1, format: 'round-robin' }; }
+  function blank() { return { players: [], teams: [], rounds: null, courts: 1, format: 'round-robin', shared: null }; }
   function elimination() { return state.elimination === 'double' ? 'double' : 'single'; }
   function lastRound() {
     var last = state.rounds.length - 1;
@@ -89,6 +90,85 @@
     say(message || '');
     return true;
   }
+  function needsShare() {
+    return state.shared && state.shared.revision > state.shared.ack;
+  }
+
+  function newShare() { return { id: P.newTournamentId(), revision: 0, ack: 0 }; }
+
+  function scoredGames(tournament) {
+    var out = [];
+    tournament.rounds.forEach(function (round, r) {
+      round.matches.forEach(function (match, m) {
+        if (!match.score || match.bye || match.a === null || match.b === null) return;
+        out.push({
+          id: 'r' + r + '-m' + m, ts: match.recordedAt,
+          a: tournament.teams[match.a].ids, b: tournament.teams[match.b].ids,
+          winner: match.score[0] > match.score[1] ? 'a' : 'b',
+          score_a: match.score[0], score_b: match.score[1]
+        });
+      });
+    });
+    return out;
+  }
+
+  function paintShare() {
+    var node = document.getElementById('tp-share-status'), btn = document.getElementById('tp-share-retry');
+    var box = document.getElementById('tp-share');
+    if (!box || !node || !btn) return;
+    var count = totals().scored;
+    box.hidden = !count;
+    var text = !state.shared ? 'These scores were saved on this device only. Share them to include them in Stats.' :
+      sharing ? 'Sharing scores…' : needsShare() ?
+        shareError || 'Scores saved here, waiting to sync.' : 'Scores saved to shared Stats.';
+    node.textContent = count ? text : '';
+    btn.hidden = !count || Boolean(state.shared) && (sharing || !needsShare());
+    btn.textContent = state.shared ? 'Retry sharing' : 'Share saved results';
+  }
+
+  function syncResults(manual) {
+    if (sharing || !needsShare() || (!manual && Date.now() < retryAfter)) return;
+    var batch = { id: state.shared.id, revision: state.shared.revision, games: scoredGames(state) };
+    sharing = true;
+    shareError = '';
+    paintShare();
+    P.shareTournament(batch).then(function (result) {
+      if (!result.ok || result.revision !== batch.revision) throw new Error('The server didn’t confirm the scores.');
+      var next = JSON.parse(JSON.stringify(state));
+      if (next.shared && next.shared.id === batch.id) {
+        next.shared.ack = Math.max(next.shared.ack, batch.revision);
+        localStorage.setItem(key, JSON.stringify(next));
+        state = next;
+      }
+      sharing = false;
+      retryAfter = 0;
+      paintShare();
+      if (needsShare()) syncResults();
+      else if (window.PB.refreshStats) window.PB.refreshStats();
+    }).catch(function (error) {
+      sharing = false;
+      retryAfter = Date.now() + (error.status === 429 ? 60000 : 30000);
+      if (error.status >= 400 && error.status < 500 && error.status !== 429 && error.status !== 404) retryAfter = Infinity;
+      shareError = 'Scores saved on this device, not shared. ' +
+        (error.status === 404 ? 'Shared tournament stats aren’t available on this server yet.' : error.message);
+      paintShare();
+    });
+  }
+
+  function shareOldResults() {
+    if (state.shared) { syncResults(true); return; }
+    if (!window.confirm('Share these tournament scores with everyone who uses DINK Teams?')) return;
+    var changed = update(function (next) {
+      next.shared = newShare();
+      next.shared.revision = 1;
+      var recorded = Date.now() - totals().scored;
+      next.rounds.forEach(function (round) {
+        round.matches.forEach(function (m) { if (m.score && !m.recordedAt) m.recordedAt = ++recorded; });
+      });
+    }, '', null, true);
+    if (changed) syncResults(true);
+  }
+
   function el(tag, cls, text) {
     var node = document.createElement(tag);
     if (cls) node.className = cls;
@@ -283,6 +363,7 @@
         var schedule = next.format !== 'knockout' ? rules.schedule :
           next.elimination === 'double' ? rules.doubleKnockout : rules.knockout;
         next.rounds = schedule(next.teams.length, courtsAvailable);
+        next.shared = newShare();
       }, 'Tournament started.', 'tp-round-title');
     }, 'primary');
     start.disabled = state.teams.length < 2 || waiting.length > 0;
@@ -319,7 +400,9 @@
     var score = rules.scoreFor(winner, low);
     if (!score) return;
     var proposed = JSON.parse(JSON.stringify(state.rounds));
-    proposed[roundIndex].matches[matchIndex].score = score;
+    var match = proposed[roundIndex].matches[matchIndex];
+    if (!match.score || !match.recordedAt) match.recordedAt = Date.now();
+    match.score = score;
     var cleared = state.format === 'knockout' ? rules.syncBracket(proposed) : 0;
     if (cleared && !window.confirm('Changing the winner will clear ' + cleared +
       (cleared === 1 ? ' later result that depends on this match.' : ' later results that depend on this match.') + ' Continue?')) return;
@@ -327,12 +410,17 @@
     var crowned = champion !== null && champion !== rules.champion(state.teams.length, state.rounds, state.format);
     var editing = openScore;
     openScore = null;
-    if (!update(function (next) { next.rounds = proposed; },
+    if (!update(function (next) {
+      next.rounds = proposed;
+      if (next.shared) next.shared.revision++;
+    },
       (crowned ? 'Champion: ' + teamName(champion) + '.' : 'Final: ' + Math.max.apply(null, score) + '–' + low + '.') +
         (cleared ? ' Dependent results cleared.' : ''),
       'tp-edit-' + matchIndex, true, function () {
         repaintMatch(matchIndex, 'saved');
         repaintResults(champion);
+        paintShare();
+        if (state.shared) { retryAfter = 0; syncResults(); }
         if (window.DinkEaster) {
           if (crowned) window.DinkEaster.celebrateChampion();
           else if (champion === null) window.DinkEaster.stopChampion();
@@ -564,12 +652,19 @@
   }
   function resetButton(complete) {
     return button(complete ? 'New tournament' : 'Reset tournament', function () {
-      var prompt = complete ? 'Start a new tournament? This clears the current tournament and its scores from this device.' :
-        'Clear this tournament and its scores from this device?';
+      if (needsShare()) {
+        say('Let these scores finish sharing before starting over.', true);
+        syncResults(true);
+        return;
+      }
+      var prompt = complete ? 'Start a new tournament?' : 'Reset this tournament?';
+      prompt += state.shared && state.shared.ack ?
+        ' This clears the bracket on this device. Already shared scores stay in Stats.' :
+        ' This clears the bracket and any scores saved only on this device.';
       if (!window.confirm(prompt)) return;
       openScore = null;
-      if (update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today') &&
-          window.DinkEaster) window.DinkEaster.stopChampion();
+      var changed = update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today');
+      if (changed && window.DinkEaster) window.DinkEaster.stopChampion();
     }, complete ? 'small tp-new' : 'small danger tp-reset', 'tp-reset');
   }
   function showChampion(banner, champion) {
@@ -671,6 +766,14 @@
     } else {
       renderGames(count, complete, isKnockout);
     }
+    var shared = el('section', 'tp-share');
+    shared.id = 'tp-share';
+    var note = paragraph('');
+    note.id = 'tp-share-status'; note.setAttribute('role', 'status');
+    shared.appendChild(note);
+    shared.appendChild(button('Share saved results', shareOldResults, 'small', 'tp-share-retry'));
+    content.appendChild(shared);
+    paintShare();
     content.appendChild(resetButton(complete));
   }
 
@@ -746,6 +849,7 @@
     open: function (focus) {
       render();
       say('');
+      syncResults();
       if (focus) document.getElementById('tournament-title').focus({ preventScroll: true });
     },
     refreshRoster: function () {
@@ -753,4 +857,8 @@
     }
   };
   if (!panel.hidden) window.PB.tournament.open(false);
+  else syncResults();
+  window.addEventListener('online', function () { syncResults(true); });
+  document.addEventListener('visibilitychange', function () { if (!document.hidden) syncResults(); });
+  setInterval(function () { if (!document.hidden) syncResults(); }, 45000);
 })();

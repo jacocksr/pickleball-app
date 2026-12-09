@@ -88,6 +88,8 @@ input.shake{animation:shake .35s;border-color:var(--danger)}
 .tiles{display:grid;grid-template-columns:repeat(3,1fr);gap:10px;margin:0 0 14px}
 .tile{background:var(--card);border:1px solid var(--line);border-radius:18px;padding:12px;text-align:center;box-shadow:var(--shadow);min-width:0}
 .tile b{display:block;font-size:1.4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile span{font-size:.8rem;color:var(--muted)}
+.stat-filter-label{color:var(--muted);margin-bottom:.15rem}
+#statFilters .seg{margin-top:.15rem}
 .seg{position:relative;display:flex;gap:6px;background:var(--head);padding:5px;border-radius:16px;margin:.5rem 0 14px;border:1px solid var(--line)}
 .seg button{flex:1;padding:.6rem .5rem;border-radius:12px;border:0;background:transparent;color:var(--text);font:inherit;font-weight:600;cursor:pointer;transition:background .25s,color .25s,box-shadow .25s}
 .seg button.on{background:var(--card);color:var(--brand);box-shadow:var(--shadow)}

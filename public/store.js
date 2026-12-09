@@ -20,7 +20,7 @@
   }
 
   function blank() {
-    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, courts: 0, twoOne: false, round: null, players: [], games: [], errors: [], errorsOpen: true, admin: null, adminOn: false, editId: null, windowMin: 120 };
+    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, courts: 0, twoOne: false, round: null, players: [], games: [], tournamentGames: [], tournamentAvailable: false, errors: [], errorsOpen: true, admin: null, adminOn: false, editId: null, windowMin: 120 };
   }
 
   function load() {
@@ -41,6 +41,8 @@
         if (s.round && !(s.round.courts >= 0)) s.round.courts = 0;
         s.players = Array.isArray(d.players) ? d.players : [];
         s.games = Array.isArray(d.games) ? d.games : [];
+        s.tournamentGames = Array.isArray(d.tournamentGames) ? d.tournamentGames : [];
+        s.tournamentAvailable = d.tournamentAvailable === true;
         s.errors = Array.isArray(d.errors) ? d.errors : [];
         s.admin = d.admin && d.admin.expires > Date.now() ? d.admin : null;
       }
@@ -53,7 +55,7 @@
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, courts: S.courts, twoOne: S.twoOne, round: S.round, players: S.players, games: S.games, errors: S.errors, admin: S.admin }));
+      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, courts: S.courts, twoOne: S.twoOne, round: S.round, players: S.players, games: S.games, tournamentGames: S.tournamentGames, tournamentAvailable: S.tournamentAvailable, errors: S.errors, admin: S.admin }));
     } catch (e) {}
   }
 
@@ -102,6 +104,8 @@
       S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, here: !!S.here[p.id] }; });
       Object.keys(S.here).forEach(function (k) { if (!live[k]) delete S.here[k]; });
       S.games = d.games;
+      S.tournamentGames = Array.isArray(d.tournamentGames) ? d.tournamentGames : [];
+      S.tournamentAvailable = d.tournamentAvailable === true;
       S.errors = d.errors || [];
       S.errorsOpen = d.errorsOpen !== false;
       S.editId = d.canEdit || null;
@@ -120,7 +124,17 @@
   }
 
   function sig() {
-    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' + S.games.map(function (g) { return g.id + g.winner + (g.score_a == null || g.score_b == null ? '' : ':' + g.score_a + '-' + g.score_b); }).join(',') + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') + '|' + S.adminOn + '|' + S.editId;
+    function gameKey(g) { return g.id + ':' + g.winner + ':' + g.score_a + '-' + g.score_b + ':' +
+      g.a.concat(g.b).map(function (p) { return p.id + ':' + p.name; }).join(','); }
+    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' +
+      S.games.map(gameKey).join('|') + '|' + S.tournamentGames.map(gameKey).join('|') + '|' +
+      S.tournamentAvailable + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') +
+      '|' + S.adminOn + '|' + S.editId;
+  }
+
+  function shareTournament(payload) {
+    save();
+    return api('/api/tournaments/results', payload);
   }
 
   /* ---------- Today's lineup (stays on this device) ---------- */
@@ -419,10 +433,16 @@
   }
 
   /* ---------- Stats ---------- */
+  function statsGames(type, source) {
+    var games = source === 'tournament' ? S.tournamentGames :
+      source === 'all' ? S.games.concat(S.tournamentGames) : S.games;
+    return games.filter(function (g) { return !type || type === 'all' || g.type === type; });
+  }
+
   /* Everything the player page shows, worked out from the shared games and errors on this device. */
-  function playerStats(id) {
+  function playerStats(id, type, source) {
     var out = { id: id, name: '', w: 0, l: 0, g: 0, pct: 0, streak: 0, bestWin: 0, last: 0, e: 0, et: {}, epg: 0, sc: 0, pf: 0, pa: 0, recent: [], byType: { doubles: { w: 0, l: 0 }, singles: { w: 0, l: 0 } } };
-    var games = S.games.slice().sort(function (x, y) { return x.ts - y.ts; });
+    var games = statsGames(type, source).sort(function (x, y) { return x.ts - y.ts; });
     games.forEach(function (g) {
       var side = null;
       ['a', 'b'].forEach(function (k) { g[k].forEach(function (p) { if (p.id === id) { side = k; out.name = p.name; } }); });
@@ -435,11 +455,11 @@
       if (out.byType[g.type]) out.byType[g.type][won ? 'w' : 'l']++;
       if (g.score_a != null && g.score_b != null) { out.sc++; out.pf += g['score_' + side]; out.pa += g['score_' + other]; }
       out.last = g.ts;
-      out.recent.unshift({ ts: g.ts, type: g.type, won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm) });
+      out.recent.unshift({ ts: g.ts, type: g.type, source: g.source || 'pickup', won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm) });
     });
     out.recent = out.recent.slice(0, 5);
     out.pct = out.g ? out.w / out.g : 0;
-    S.errors.forEach(function (e) {
+    if (source !== 'tournament') S.errors.forEach(function (e) {
       if (e.player_id !== id) return;
       out.e++; out.et[e.type] = (out.et[e.type] || 0) + 1;
       if (!out.name) out.name = e.name;
@@ -450,11 +470,10 @@
     return out;
   }
 
-  function stats(filter) {
+  function stats(filter, source) {
     var map = {};
-    var games = S.games.slice().sort(function (x, y) { return x.ts - y.ts; });
+    var games = statsGames(filter, source).sort(function (x, y) { return x.ts - y.ts; });
     games.forEach(function (g) {
-      if (filter && filter !== 'all' && g.type !== filter) return;
       ['a', 'b'].forEach(function (side) {
         var won = g.winner === side;
         g[side].forEach(function (p) {
@@ -467,7 +486,7 @@
     /* Errors are not tied to a game type, so every filter shows each player's full error count.
        Players with errors but no games only show up under All. */
     var errs = {};
-    S.errors.forEach(function (e) {
+    if (source !== 'tournament') S.errors.forEach(function (e) {
       var o = errs[e.player_id] || (errs[e.player_id] = { n: e.name, e: 0, et: {} });
       o.e++; o.et[e.type] = (o.et[e.type] || 0) + 1;
     });
@@ -530,7 +549,8 @@
     plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
-    setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats,
+    setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames,
+    shareTournament: shareTournament, newTournamentId: function () { return rid(16); },
     winnerPoints: winnerPoints, setScore: setScore, clearScore: clearScore,
     isAdmin: function () { return S.adminOn; }, editMinutes: function () { return S.windowMin; },
     adminLogin: adminLogin, adminLogout: adminLogout, importBackup: importBackup, importLocalOld: importLocalOld, exportJSON: exportJSON

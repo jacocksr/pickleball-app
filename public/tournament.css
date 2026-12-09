@@ -82,3 +82,6 @@ button.tp-br-card{cursor:pointer;transition:border-color .16s,box-shadow .16s}
 #view-tournament .scchips button:active{transform:scale(.96)}
 #view-tournament .btn:active:not(:disabled){transform:scale(.97)}
 @media(prefers-reduced-motion:reduce){#view-tournament select,#view-tournament .btn,#view-tournament .scchips button{transition:none!important}}
+
+.tp-share{margin:0 0 .65rem}
+#tp-share[hidden],#tp-share-retry[hidden]{display:none}

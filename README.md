@@ -47,7 +47,11 @@ Tap the winning team and pick the losing score. For 0–9, the winner scores 11.
 
 Open **Bracket** during knockout play to follow the matchups, swipe between rounds, or tap a match to open scoring. Double elimination has separate Winners, Second chance, and Finals views. **Standings** shows team records and who is still in the running. **Redraw bracket** reshuffles the matchups before the first score without changing the teams or courts.
 
-The current tournament and its scores stay in this browser, survive a reload, and do not change shared casual stats. Reopening starts at the next playable round, or the final round if all games are done. Start a new tournament when you are done with the current one. The local setup supports two to sixteen doubles teams.
+Your bracket stays in this browser and survives a reload. Reopening starts at the next playable round, or the final round when all games are done. For newly started tournaments, scored games sync to shared Stats. **New tournament** clears the local bracket, not the scores already shared. If the connection drops, leave the local bracket intact and tap **Retry sharing** or reconnect; the app waits for the server before clearing unsynced results. An older local bracket can be published once with **Share saved results**. Removed or cleared local tournaments cannot be recovered from this feature.
+
+In **Stats**, choose **Pickup**, **Tournament**, or **All**. The separate Singles/Doubles filter still applies; tournament matches are doubles. Error counts come from the existing standalone error log and are not shown for tournament-only stats. Pickup History and pickup edit permissions are unchanged. The app displays the latest 3,000 shared games per source; older D1 records are not deleted by that display limit.
+
+Before deploying this version, apply [the tournament-results migration](migrations/0002_tournament_results.sql) to the D1 database that deployment uses. Existing entries in `games` are pickup games and do not need a backfill; tournament results use their own table. To apply the versioned migrations on the live database from a checkout, use `npx wrangler d1 migrations apply dink-teams-db --remote` after confirming any earlier migration has already been recorded. If the score columns were added manually and migration 0001 is not recorded, run only 0002 in the D1 console instead of re-running 0001. Use the preview database for preview testing.
 
 ## Who can do what
 
@@ -64,7 +68,7 @@ The current tournament and its scores stay in this browser, survive a reload, an
 
 A "small fix" for a name means changing the capital letters, finishing a name ("Al" to "Alex"), or correcting a few letters. A bigger change is turned down with a message to ask the administrator. A device can make 10 name changes per hour, and two players can never share a name.
 
-Every change is recorded in an audit table, and deleted games and players are hidden, not erased. "Device" means a random token kept in the browser. Clearing browser data gives up that device's edit rights, and an administrator can still fix anything. Renaming a player also updates the name shown on past games, and stats follow the player's ID, so records are never split.
+Pickup game and roster changes are recorded in an audit table, and deleted pickup games and players are hidden, not erased. "Device" means a random token kept in the browser. Clearing browser data gives up that device's edit rights, and an administrator can still fix pickup results. Renaming a player also updates the name shown on past games, and stats follow the player's ID, so records are never split.
 
 ## Feedback
 

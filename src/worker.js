@@ -181,6 +181,23 @@ async function mayEditError(env, req, entry, admin) {
 }
 
 /* ---------- Reads ---------- */
+async function tournamentStorageReady(db) {
+  return Boolean(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tournament_results'").first());
+}
+
+async function readTournamentGames(db) {
+  const rows = (await db.prepare(`SELECT t.id AS tournament_id, g.value AS game
+    FROM tournament_results t, json_each(t.games_json) g
+    ORDER BY json_extract(g.value, '$.ts') DESC, t.id, g.key DESC LIMIT 3000`).all()).results;
+  return rows.map(function (row) {
+    const g = JSON.parse(row.game);
+    g.id = row.tournament_id + ':' + g.id;
+    g.type = 'doubles';
+    g.source = 'tournament';
+    return g;
+  });
+}
+
 async function readData(db, req, env) {
   const res = await db.batch([
     db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
@@ -204,7 +221,9 @@ async function readData(db, req, env) {
     const last = await latestBy(db, me);
     if (last && Date.now() - last.created_at <= editWindow(env)) canEdit = last.id;
   }
-  return { players: res[0].results, games: games, errors: res[3].results, errorsOpen: errorsOpen(env), admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
+  const tournamentAvailable = await tournamentStorageReady(db);
+  const tournamentGames = tournamentAvailable ? await readTournamentGames(db) : [];
+  return { players: res[0].results, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
 }
 
 /* ---------- Writes ---------- */
@@ -220,6 +239,61 @@ async function addPlayer(db, b) {
     await db.prepare('UPDATE players SET deleted_at=NULL WHERE id=?').bind(row.id).run();
   }
   return { ok: true, player: { id: row.id, name: row.name } };
+}
+
+/* A tournament is owned by the browser that publishes it. Replace the complete
+   scored snapshot in one write so a corrected bracket cannot leave stale games. */
+async function saveTournamentResults(db, req, b) {
+  const me = await creatorOf(req);
+  need(me, 'Missing device token. Reload the page and try again.');
+  need(await tournamentStorageReady(db), 'Shared tournament stats are not set up on this database yet.', 503, 'TOURNAMENT_MIGRATION');
+  const id = gameId(b.id), revision = b.revision, now = Date.now();
+  need(Number.isSafeInteger(revision) && revision > 0, 'Invalid tournament revision.');
+  need(Array.isArray(b.games) && b.games.length > 0 && b.games.length <= 120, 'Send between 1 and 120 scored tournament games.');
+  const ids = new Set(), players = new Set();
+  const games = b.games.map(function (m) {
+    need(m && typeof m.id === 'string' && /^r(?:0|[1-9][0-9]?)-m(?:0|[1-9][0-9]?)$/.test(m.id) && !ids.has(m.id), 'Invalid or repeated tournament matchup.');
+    ids.add(m.id);
+    const g = parseGame(m), score = scoreOf(m, g.winner);
+    need(g.type === 'doubles' && score, 'Tournament results must be scored doubles games.');
+    need(Number.isSafeInteger(m.ts) && m.ts > 0 && m.ts <= now + 600000, 'Check this device’s time before sharing tournament scores.');
+    g.a.concat(g.b).forEach(p => players.add(p));
+    return { id: m.id, ts: m.ts, a: g.a, b: g.b, winner: g.winner, score_a: score.a, score_b: score.b };
+  });
+  need(players.size <= 32, 'A tournament can have at most 32 players.');
+  const hash = await sha(JSON.stringify(games));
+  const read = db.prepare('SELECT creator_hash, revision, payload_hash FROM tournament_results WHERE id=?').bind(id);
+  function replay(row) {
+    if (!row) return false;
+    need(row.creator_hash === me, 'Only the original tournament device can update these scores.', 403, 'TOURNAMENT_OWNER');
+    if (row.revision < revision) return false;
+    need(row.revision === revision && row.payload_hash === hash,
+      'A different version is already shared. Reopen the tournament on the tab that last saved it.', 409, 'TOURNAMENT_REVISION');
+    return true;
+  }
+  const previous = await read.first();
+  if (replay(previous)) return { ok: true, revision: revision };
+  if (!previous) {
+    const recent = await db.prepare('SELECT COUNT(*) AS n FROM tournament_results WHERE creator_hash=? AND created_at>?')
+      .bind(me, now - 3600000).first();
+    need(recent.n < 12, 'Too many new tournaments shared from this device in the last hour.', 429, 'RATE_LIMIT');
+  }
+  // Players can be removed from the active roster without erasing historical results.
+  const marks = Array.from(players, () => '?').join(',');
+  const names = new Map((await db.prepare('SELECT id,name FROM players WHERE id IN (' + marks + ')')
+    .bind(...players).all()).results.map(p => [p.id, p.name]));
+  need(names.size === players.size, 'A tournament player is missing from this database.', 400, 'UNKNOWN_PLAYER');
+  games.forEach(function (g) {
+    function withNames(ids) { return ids.map(id => ({ id: id, name: names.get(id) })); }
+    g.a = withNames(g.a); g.b = withNames(g.b);
+  });
+  const saved = await db.prepare(`INSERT INTO tournament_results (id,creator_hash,revision,payload_hash,created_at,games_json)
+    VALUES (?,?,?,?,?,?)
+    ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, payload_hash=excluded.payload_hash, games_json=excluded.games_json
+    WHERE tournament_results.creator_hash=excluded.creator_hash AND tournament_results.revision<excluded.revision`)
+    .bind(id, me, revision, hash, now, JSON.stringify(games)).run();
+  if (!saved.meta.changes) need(replay(await read.first()), 'Could not save tournament results.', 409);
+  return { ok: true, revision: revision };
 }
 
 async function createGame(db, req, b) {
@@ -388,6 +462,7 @@ async function api(request, env, url) {
   }
   if (path === '/api/players') return json(await addPlayer(db, b));
   if (path === '/api/games') return json(await createGame(db, request, b));
+  if (path === '/api/tournaments/results') return json(await saveTournamentResults(db, request, b));
   if (path === '/api/errors') return json(await createError(db, request, b));
 
   const admin = await isAdmin(request, env);

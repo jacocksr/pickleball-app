@@ -6,7 +6,7 @@
   var FLIP = String.fromCharCode(0x21C4);
   var TROPHY = String.fromCodePoint(0x1F3C6);
   var MEDALS = [0x1F947, 0x1F948, 0x1F949].map(function (c) { return String.fromCodePoint(c); });
-  var statFilter = 'all';
+  var statFilter = 'all', statSource = 'all', statFx = [];
   var seen = {};
   var current = 'play';
   var toastTimer;
@@ -776,7 +776,7 @@
   /* ---------- Stats ---------- */
   function setStatsChrome(show) {
     var tiles = document.querySelector('#view-stats .tiles');
-    [$('statSeg'), tiles, $('sortBy').parentNode].forEach(function (el) { if (el) el.style.display = show ? '' : 'none'; });
+    [$('statFilters'), tiles, $('sortBy').parentNode, $('statHint')].forEach(function (el) { if (el) el.style.display = show ? '' : 'none'; });
   }
 
   function detailTile(val, lbl) {
@@ -917,7 +917,9 @@
 
   /* One player's page, shown in place of the table. Returns false when there is nothing to show. */
   function renderDetail(box, id, onBack, force) {
-    var d = P.playerStats(id);
+    var scoped = box.id === 'board';
+    var showErrors = !scoped || statSource !== 'tournament';
+    var d = P.playerStats(id, scoped ? statFilter : null, scoped ? statSource : null);
     if (!d.has && !force) return false;
     if (box.querySelector('.dform')) {
       var live = box.querySelector('.derrs');
@@ -950,7 +952,7 @@
     var tiles2 = h('div', 'tiles');
     tiles2.appendChild(detailTile(d.streak > 0 ? 'W' + d.streak : (d.streak < 0 ? 'L' + (-d.streak) : '-'), 'Streak'));
     tiles2.appendChild(detailTile(d.bestWin ? 'W' + d.bestWin : '-', 'Best streak'));
-    tiles2.appendChild(detailTile(String(d.e), 'Errors'));
+    if (showErrors) tiles2.appendChild(detailTile(String(d.e), 'Errors'));
     box.appendChild(tiles2);
 
     box.appendChild(h('div', 'dsec', 'By game type'));
@@ -965,9 +967,11 @@
       box.appendChild(dline('Average margin', (mg > 0 ? '+' : '') + mg.toFixed(1)));
     }
 
-    var errBox = h('div', 'derrs');
-    fillErrs(errBox, d, id, false);
-    box.appendChild(errBox);
+    if (showErrors) {
+      var errBox = h('div', 'derrs');
+      fillErrs(errBox, d, id, false);
+      box.appendChild(errBox);
+    }
 
     box.appendChild(h('div', 'dsec', 'Recent games'));
     if (!d.recent.length) {
@@ -978,7 +982,7 @@
         var txt = h('div', 'txt');
         txt.appendChild(h('span', g.won ? 'w' : 'cold', g.won ? 'Won' : 'Lost'));
         txt.appendChild(document.createTextNode((g.partner.length ? ' with ' + g.partner.join(' & ') : '') + ' vs ' + g.vs.join(' & ')));
-        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
+        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + (scoped ? ' \u00b7 ' + (g.source === 'tournament' ? 'Tournament' : 'Pickup') : '') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
         row.appendChild(txt);
         box.appendChild(row);
       });
@@ -1102,8 +1106,15 @@
     }
     setStatsChrome(true);
     $('board').className = 'scroll';
-    var rows = P.stats(statFilter);
-    var by = $('sortBy').value;
+    var isTournament = statSource === 'tournament';
+    var rows = P.stats(statFilter, statSource);
+    var sort = $('sortBy');
+    sort.querySelector('[value=errmost]').disabled = isTournament;
+    sort.querySelector('[value=errfew]').disabled = isTournament;
+    if (isTournament && /^(errmost|errfew)$/.test(sort.value)) sort.value = 'wins';
+    var by = sort.value;
+    $('statHint').textContent = isTournament ? 'Shared tournament results. Doubles wins count for both partners.' :
+      'Doubles wins count for both partners. Err is the overall error log, not linked to individual games.';
     rows.sort(function (a, b) {
       if (by === 'pct') return b.pct - a.pct || b.w - a.w || b.g - a.g;
       if (by === 'games') return b.g - a.g || b.w - a.w;
@@ -1111,7 +1122,7 @@
       if (by === 'errfew') return a.e - b.e || b.g - a.g;
       return b.w - a.w || b.pct - a.pct || a.g - b.g;
     });
-    var games = P.state().games.filter(function (g) { return statFilter === 'all' || g.type === statFilter; });
+    var games = P.statsGames(statFilter, statSource);
     $('tGames').textContent = games.length;
     $('tPlayers').textContent = rows.length;
     $('tLeader').textContent = rows.length ? shortName(rows[0]) : '-';
@@ -1121,12 +1132,18 @@
     var box = $('board');
     box.innerHTML = '';
     if (!rows.length) {
-      box.appendChild(h('p', 'muted empty', 'No results yet. Log a winner on the Play tab.'));
+      var empty = isTournament ?
+        (statFilter === 'singles' ? 'Tournament games are doubles only.' :
+          !P.state().tournamentAvailable ? 'Shared tournament stats aren’t set up yet.' : 'No shared tournament scores yet.') :
+        statSource === 'pickup' ? 'No pickup results yet. Log a winner on the Play tab.' : 'No results for these filters yet.';
+      box.appendChild(h('p', 'muted empty', empty));
       return;
     }
     var t = document.createElement('table');
     var hr = document.createElement('tr');
-    ['#', 'Player', 'W', 'L', 'Win %', 'Streak', 'Err'].forEach(function (x) { hr.appendChild(h('th', null, x)); });
+    var headers = ['#', 'Player', 'W', 'L', 'Win %', 'Streak'];
+    if (!isTournament) headers.push('Err');
+    headers.forEach(function (x) { hr.appendChild(h('th', null, x)); });
     var thead = document.createElement('thead'); thead.appendChild(hr); t.appendChild(thead);
     var tb = document.createElement('tbody');
     rows.forEach(function (r, i) {
@@ -1153,7 +1170,7 @@
       tr.appendChild(h('td', null, Math.round(r.pct * 100) + '%'));
       var s = r.streak;
       tr.appendChild(h('td', s >= 3 ? 'hot' : (s <= -3 ? 'cold' : ''), s > 0 ? 'W' + s : (s < 0 ? 'L' + (-s) : '-')));
-      tr.appendChild(h('td', null, String(r.e)));
+      if (!isTournament) tr.appendChild(h('td', null, String(r.e)));
       tb.appendChild(tr);
     });
     t.appendChild(tb);
@@ -1422,13 +1439,29 @@
     runRound(r && !P.hasResults() ? 'redeal' : 'next');
   });
 
-  $('statSeg').addEventListener('click', function (e) {
-    var b = e.target.closest('button');
-    if (!b) return;
-    statFilter = b.dataset.f;
-    Array.prototype.forEach.call($('statSeg').querySelectorAll('button'), function (x) { x.classList.toggle('on', x === b); });
-    renderStats();
-  });
+  function bindStatSegment(id, choose) {
+    var segment = $(id);
+    segment.addEventListener('click', function (e) {
+      var b = e.target.closest('button');
+      if (!b || b.classList.contains('on')) return;
+      choose(b.dataset.f);
+      Array.prototype.forEach.call(segment.querySelectorAll('button'), function (x) {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      statFx.forEach(function (a) { a.cancel(); });
+      statFx = [];
+      renderStats();
+      if (calm && calm.matches) return;
+      [document.querySelector('#view-stats .tiles'), $('board')].forEach(function (node) {
+        if (node.animate) statFx.push(node.animate([
+          { opacity: .6, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }
+        ], { duration: 180, easing: 'cubic-bezier(.22,.61,.36,1)' }));
+      });
+    });
+  }
+  bindStatSegment('statSeg', function (value) { statFilter = value; });
+  bindStatSegment('statSource', function (value) { statSource = value; });
   $('sortBy').addEventListener('change', renderStats);
 
   $('exportBtn').addEventListener('click', function () {
@@ -1507,6 +1540,7 @@
     }
   }
   function sync() { return P.refresh().then(afterRefresh); }
+  window.PB.refreshStats = sync;
 
   buildCourts();
   buildTwoOne();

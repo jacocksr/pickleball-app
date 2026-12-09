@@ -67,17 +67,22 @@
 
 <section class="view" id="view-stats" hidden>
 <h1 class="page-title">Win / Loss <span class="accent">Stats</span></h1>
-<div class="seg" id="statSeg" role="group" aria-label="Game type"><button type="button" data-f="all" class="on">All</button><button type="button" data-f="doubles">Doubles</button><button type="button" data-f="singles">Singles</button></div>
+<div id="statFilters">
+<div class="field stat-filter-label" id="statSourceLabel">Game source</div>
+<div class="seg" id="statSource" role="group" aria-labelledby="statSourceLabel"><button type="button" data-f="pickup" aria-pressed="false">Pickup</button><button type="button" data-f="tournament" aria-pressed="false">Tournament</button><button type="button" data-f="all" class="on" aria-pressed="true">All</button></div>
+<div class="field stat-filter-label" id="statTypeLabel">Game type</div>
+<div class="seg" id="statSeg" role="group" aria-labelledby="statTypeLabel"><button type="button" data-f="all" class="on" aria-pressed="true">All</button><button type="button" data-f="doubles" aria-pressed="false">Doubles</button><button type="button" data-f="singles" aria-pressed="false">Singles</button></div>
+</div>
 <div class="tiles"><div class="tile"><b id="tGames">0</b><span>Games</span></div><div class="tile"><b id="tPlayers">0</b><span>Players</span></div><div class="tile"><b id="tLeader">-</b><span>Leader</span></div></div>
 <div class="panel">
 <label class="field">Sort by<select id="sortBy"><option value="wins">Most wins</option><option value="pct">Win %</option><option value="games">Most games</option><option value="errmost">Most errors</option><option value="errfew">Fewest errors</option></select></label>
 <div id="board" class="scroll"></div>
-<p class="muted hint">Shared with everyone. Doubles wins count for both partners. Win % needs a few games to mean much. Err counts every error logged for a player, whatever the game type.</p>
+<p class="muted hint" id="statHint"></p>
 </div></section>
 
 <section class="view" id="view-tournament" aria-labelledby="tournament-title" hidden>
 <h1 class="hero" id="tournament-title" tabindex="-1">Tournament <span class="accent">mode</span></h1>
-<p class="lede">Fixed doubles teams. Round robin or knockout. Saved on this device, separate from regular stats.</p>
+<p class="lede">Fixed doubles teams. Round robin or knockout. Manage the bracket on this device; scored games can count in shared Stats.</p>
 <p id="tournament-status" class="status" role="status"></p>
 <div id="tournament-content"></div>
 </section>
