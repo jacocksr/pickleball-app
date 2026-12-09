@@ -11,7 +11,7 @@ body::before{content:'';position:fixed;inset:0;z-index:-1;pointer-events:none;ba
 .ico{width:24px;height:24px;fill:none;stroke:currentColor;stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round;flex:none}
 h1,h2,h3{margin:0}p{margin:.4rem 0}
 .muted{color:var(--muted)}.hint{font-size:.85rem}
-.top{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto;padding:calc(14px + var(--safe-top)) max(16px,var(--safe-right)) 8px max(16px,var(--safe-left))}
+.top{display:flex;align-items:center;gap:12px;max-width:760px;margin:0 auto;padding:calc(14px + var(--safe-top)) max(16px,var(--safe-right)) 2px max(16px,var(--safe-left))}
 .brand{display:flex;align-items:center;gap:10px;text-decoration:none;color:var(--brand);margin-right:auto}
 .logo{width:44px;height:44px;stroke-width:1.7}
 .brand-text{font-size:1.9rem;font-weight:800;letter-spacing:.04em;line-height:1}
@@ -35,6 +35,7 @@ main{max-width:760px;margin:0 auto;padding:0 max(16px,var(--safe-right)) 150px m
 .hero .accent,.page-title .accent{color:var(--brand)}
 .lede{color:var(--muted);max-width:560px;margin:0 0 20px}
 .page-title{font-size:1.7rem;margin:14px 0}
+.view>h1:first-child,#more-home>h1:first-child{margin-top:3px}
 .panel,.card{background:var(--card);border:1px solid var(--line);border-radius:22px;padding:16px 18px;box-shadow:var(--shadow);margin-bottom:14px}
 .card-head{display:flex;align-items:center;gap:12px}.card-head h2{font-size:1.1rem;flex:1}
 .emoji{font-size:1.8rem;line-height:1}

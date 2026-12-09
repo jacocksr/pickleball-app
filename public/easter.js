@@ -14,7 +14,7 @@
     { body: '#f58a1f', ink: '#6e3300' },
     { body: '#4cb944', ink: '#1f5a1a' }
   ];
-  var CHAMPION_COOLDOWN = 5000;
+  var CHAMPION_COOLDOWN = 5000, TROPHY_SPIKE_SCALE = 0.8;
   var taps = [], show = null, lastChampionAt = -Infinity;
   var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -347,10 +347,11 @@
        the moment it touches the floor. */
     function dropBomb() {
       var r = BOMB_R;
+      var color = trophies ? PALETTE[Math.floor(Math.random() * PALETTE.length)] : null;
       var b = {
         x: W * 0.2 + Math.random() * W * 0.6, y: -r - 10, vx: (Math.random() - 0.5) * 160, vy: BOMB_V,
         r: r, m: BOMB_M * r * r, a: 0, w: 0, at: 0, live: true, gone: false, floor: false, touch: false,
-        sleep: false, rest: 0, freed: false, bomb: true, hitAt: null
+        sleep: false, rest: 0, freed: false, bomb: true, hitAt: null, color: color
       };
       bombs.push(b);
       balls.push(b);
@@ -418,6 +419,8 @@
     }
 
     function drawBomb(b) {
+      // Change the artwork only; retain the original collision and explosion behavior.
+      var radius = trophies ? b.r * TROPHY_SPIKE_SCALE : b.r;
       var sp = Math.hypot(b.vx, b.vy), len = Math.min(sp * 0.05, 140);
       if (len > 8) {
         var tx = b.x - (b.vx / sp) * len, ty = b.y - (b.vy / sp) * len;
@@ -425,14 +428,14 @@
         g.addColorStop(0, 'rgba(255,140,30,0.85)');
         g.addColorStop(1, 'rgba(255,140,30,0)');
         ctx.strokeStyle = g;
-        ctx.lineWidth = b.r * 1.4;
+        ctx.lineWidth = radius * 1.4;
         ctx.lineCap = 'round';
         ctx.beginPath();
         ctx.moveTo(b.x, b.y);
         ctx.lineTo(tx, ty);
         ctx.stroke();
       }
-      var s = b.r / 9;
+      var s = radius / 9;
       ctx.save();
       ctx.translate(b.x, b.y);
       ctx.rotate(b.a);
@@ -440,12 +443,12 @@
       ctx.translate(-12, -12);
       ctx.beginPath();
       ctx.arc(12, 12, 9, 0, 6.2832);
-      ctx.fillStyle = '#1d2b45';
+      ctx.fillStyle = b.color ? b.color.body : '#1d2b45';
       ctx.fill();
       ctx.lineWidth = 1.7;
-      ctx.strokeStyle = '#0b1220';
+      ctx.strokeStyle = b.color ? b.color.ink : '#0b1220';
       ctx.stroke();
-      ctx.fillStyle = '#7f8fa8';
+      ctx.fillStyle = b.color ? b.color.ink : '#7f8fa8';
       dots.forEach(function (p) { ctx.beginPath(); ctx.arc(p[0], p[1], 1.3, 0, 6.2832); ctx.fill(); });
       ctx.restore();
     }

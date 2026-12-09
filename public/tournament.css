@@ -2,7 +2,6 @@
    Safari's focus ring off the heading without changing control focus styles. */
 #tournament-title:focus,#tp-pair-title:focus,#tp-bracket-title:focus{outline:none}
 .tp-elimination[hidden]{display:none}
-#view-tournament .hero{margin-top:8px}
 #view-tournament .lede{margin-bottom:8px}
 #tournament-status{position:fixed;inset-inline:0;bottom:calc(112px + env(safe-area-inset-bottom,0px));z-index:22;width:fit-content;max-width:calc(100% - 32px);min-height:0;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;box-shadow:var(--shadow);pointer-events:none;text-align:center}
 #tournament-status:empty{width:1px;height:1px;overflow:hidden;padding:0;border:0;box-shadow:none}
