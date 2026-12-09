@@ -266,7 +266,10 @@
       plus.disabled = low === rules.MAX_LOSING_SCORE;
     }
     function chip(n) {
-      var b = button(n === 10 ? '10+' : String(n), function () {
+      // Use the dedicated score-chip styles, not the generic dark-mode button fill.
+      var b = el('button', '', n === 10 ? '10+' : String(n));
+      b.type = 'button';
+      b.addEventListener('click', function () {
         if (n < 10) { saveScore(matchIndex, winner, n); return; }
         more.hidden = false;
         b.setAttribute('aria-expanded', 'true');
@@ -413,7 +416,7 @@
       if (!window.confirm('Clear this tournament and its scores from this device?')) return;
       openScore = null;
       update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today');
-    }, 'small ghost'));
+    }, scored === all ? 'small ghost' : 'small danger tp-reset'));
   }
 
   function render() {

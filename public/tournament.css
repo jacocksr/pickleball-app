@@ -18,6 +18,11 @@
 .tp-match .tp-team{padding:.5rem .35rem;overflow-wrap:anywhere;line-height:1.2}
 .tp-score-picker{margin:12px 0 4px}
 #view-tournament .scchips button{padding:0;min-width:0}
+#view-tournament .scchips button[aria-pressed=true]{background:#126845;border-color:#126845;color:#fff}
+[data-theme=dark] #view-tournament .scchips button[aria-pressed=true]{background:var(--brand);border-color:var(--brand);color:#04210f}
+#view-tournament .btn.tp-reset{border-radius:999px;color:var(--danger);border-color:var(--danger);background:#fff2f0}
+[data-theme=dark] #view-tournament .btn.tp-reset{background:#301d1c}
+#view-tournament .tp-reset:focus-visible{outline-color:var(--danger)}
 .tp-final,.tp-champion{font-weight:750;overflow-wrap:anywhere}
 .tp-champion{border-radius:12px;background:var(--brand-soft);padding:10px 12px}
 .tp-bracket-round{margin:10px 0 0}
