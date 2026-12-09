@@ -60,7 +60,7 @@
 
   function change(game, action, scores) {
     if (saving || !P.isAdmin()) return;
-    var id = select.value, expected = request;
+    var id = select.value;
     if (action === 'remove' && !window.confirm('Remove this game from shared Stats? You can restore it here later.')) return;
     if (action === 'score' && (scores[0] > scores[1] ? 'a' : 'b') !== game.winner &&
         !window.confirm('Change the winning team in shared Stats? The organizer’s bracket won’t be changed.')) return;
@@ -69,6 +69,22 @@
       source_revision: game.source_revision, action: action
     };
     if (scores) { payload.score_a = scores[0]; payload.score_b = scores[1]; }
+    saveChange(payload, action === 'remove' ? 'Game removed from Stats.' :
+      action === 'restore' ? 'Game restored to Stats.' : 'Score updated in shared Stats.', game.id);
+  }
+
+  function changeVisibility(id, visibility) {
+    if (saving || !P.isAdmin()) return;
+    var restore = visibility.removed;
+    if (!window.confirm(restore ? 'Restore this tournament to shared Stats? Individually removed games stay removed.' :
+      'Remove this entire tournament from shared Stats? You can restore it here later.')) return;
+    saveChange({ id: id, version: visibility.version, source_revision: visibility.source_revision,
+      action: restore ? 'restore-tournament' : 'remove-tournament' },
+      restore ? 'Tournament restored to Stats.' : 'Tournament removed from Stats.', 'tournament');
+  }
+
+  function saveChange(payload, notice, returnTo) {
+    var id = payload.id, expected = request;
     saving = true;
     controlState();
     say('Saving…');
@@ -77,8 +93,7 @@
       if (expected !== request || !P.isAdmin()) return;
       saving = false;
       controlState();
-      loadGames(id, action === 'remove' ? 'Game removed from Stats.' :
-        action === 'restore' ? 'Game restored to Stats.' : 'Score updated in shared Stats.', game.id);
+      loadGames(id, notice, returnTo);
     }).catch(function (error) {
       if (expected !== request || !P.isAdmin()) return;
       saving = false;
@@ -137,6 +152,18 @@
     P.adminTournamentGames(id).then(function (data) {
       if (stamp !== request || !P.isAdmin()) return;
       say(notice || '');
+      var visibility = data.visibility;
+      if (visibility) {
+        var option = select.options[select.selectedIndex];
+        if (option) option.textContent = option.dataset.label + (visibility.removed ? ' · Removed' : '');
+        var eventActions = el('div', 'row');
+        var eventButton = button(visibility.removed ? 'Restore tournament' : 'Remove tournament',
+          function () { changeVisibility(id, visibility); }, visibility.removed ? '' : 'tp-reset');
+        eventActions.appendChild(eventButton);
+        if (visibility.removed) eventActions.appendChild(el('span', 'muted hint', 'All games hidden from shared Stats'));
+        list.appendChild(eventActions);
+        if (returnTo === 'tournament') eventButton.focus({ preventScroll: true });
+      }
       data.games.forEach(function (g) {
         var tile = el('section', 'tp-match tp-admin-match');
         tile.appendChild(el('h4', '', label(g)));
@@ -179,6 +206,8 @@
         var o = el('option', '', date.format(event.created_at) + ' · ' + event.games + ' ' +
           (event.games === 1 ? 'game' : 'games') + sample);
         o.value = event.id;
+        o.dataset.label = o.textContent;
+        if (event.removed) o.textContent += ' · Removed';
         select.appendChild(o);
       });
       if (data.tournaments.some(function (event) { return event.id === previous; })) select.value = previous;

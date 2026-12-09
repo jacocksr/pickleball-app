@@ -47,7 +47,7 @@ Tap the winning team and pick the losing score. For 0–9, the winner scores 11.
 
 Open **Bracket** during knockout play to follow the matchups, swipe between rounds, or tap a match to open scoring. Double elimination has separate Winners, Second chance, and Finals views. **Standings** shows team records and who is still in the running. **Redraw bracket** reshuffles the matchups before the first score without changing the teams or courts.
 
-Your bracket stays in this browser and survives a reload. Reopening starts at the next playable round, or the final round when all games are done. For newly started tournaments, scored games sync to shared Stats. **New tournament** clears the local bracket, not the scores already shared. If the connection drops, leave the local bracket intact and tap **Retry sharing** or reconnect; the app waits for the server before clearing unsynced results. An older local bracket can be published once with **Share saved results**. Removed or cleared local tournaments cannot be recovered from this feature.
+Anyone can run a bracket locally. Only a signed-in administrator can add or update shared tournament results. Tournaments started while signed in share scored games automatically. For a local-only tournament, sign in under **More** on the organizer’s device, then use **Share saved results**. The bracket survives reload and resumes at the next playable round, or the final round when scoring is done. If sharing fails, leave the bracket intact and use **Retry sharing**. **New tournament** clears the local bracket and warns about unshared changes; scores that already reached Stats stay there. The API limits new shared tournaments to 12 per hour across all devices. Existing tournaments can still receive score updates when that limit is reached.
 
 In **Stats**, choose **Pickup**, **Tournament**, or **All**. The separate Singles/Doubles filter still applies; tournament matches are doubles. Error counts come from the existing standalone error log and are not shown for tournament-only stats. Pickup History and pickup edit permissions are unchanged. The app displays the latest 3,000 shared games per source; older D1 records are not deleted by that display limit.
 
@@ -55,7 +55,7 @@ Before deploying this version, apply [the tournament-results migration](migratio
 
 ### Administrator corrections
 
-Sign in under **More**, then open **Tournament → Manage shared tournament results**. Pick a saved tournament and use **Edit score** to correct the score or flip the winner. **Remove game** excludes it from shared Stats without deleting the original record, and **Restore game** puts it back. Corrections are audited and survive syncs of the same recorded game. This updates shared Stats, not the organizer’s local bracket. Correct an active bracket from its **Games** view when later matchups need to advance differently. If the tournament-results migration is already applied, no additional manual SQL is needed; the Worker creates the correction table during its normal database setup.
+Sign in under **More**, then open **Tournament → Manage shared tournament results**. Correct a score or change the winner, remove or restore a single game, or remove or restore the entire tournament in one action. Whole-tournament removal hides its scores from shared Stats and blocks further sync until restored. Restoring a tournament retains score corrections and leaves individually removed games hidden. Changes are audited and do not change the organizer’s local bracket. To correct advancement, edit the active bracket’s score from **Games** on the organizer’s device. No additional manual SQL is needed after the tournament-results migration: the Worker creates the correction and visibility tables at startup. Set the Worker’s `ADMIN_PASSWORD` secret in any environment where administrators need to sign in and publish.
 
 ## Who can do what
 
@@ -63,7 +63,9 @@ Sign in under **More**, then open **Tournament → Manage shared tournament resu
 |---|---|---|---|
 | View players, history and stats | Yes | Yes | Yes |
 | Add a player | Yes | Yes | Yes |
-| Log a game | Yes | Yes | Yes |
+| Log a pickup game or run a local tournament | Yes | Yes | Yes |
+| Publish or update shared tournament results | No | No | Yes, on the original tournament device |
+| Correct, remove, or restore shared tournament results | No | No | Yes |
 | Fix a typo in a player's name | Yes (small fixes only) | Yes | Any change |
 | Ask for a player to be deleted | Yes | Yes | Not needed |
 | Switch the winner or delete a game | No | Only its most recent game, for 120 minutes | Any game |

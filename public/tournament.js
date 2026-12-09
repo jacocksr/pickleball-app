@@ -112,22 +112,28 @@
     return out;
   }
 
+  var sharingAdmin = P.isAdmin();
+
   function paintShare() {
     var node = document.getElementById('tp-share-status'), btn = document.getElementById('tp-share-retry');
     var box = document.getElementById('tp-share');
     if (!box || !node || !btn) return;
     var count = totals().scored;
     box.hidden = !count;
-    var text = !state.shared ? 'These scores were saved on this device only. Share them to include them in Stats.' :
+    var admin = P.isAdmin();
+    var text = !state.shared ? (admin ? 'These scores are saved on this device only. Share them to include them in Stats.' :
+      'Scores are saved on this device. An administrator can sign in under More to share them.') :
       sharing ? 'Sharing scores…' : needsShare() ?
-        shareError || 'Scores saved here, waiting to sync.' : 'Scores saved to shared Stats.';
+        (admin ? shareError || 'Scores saved here, waiting to sync.' :
+          'Latest scores are saved on this device. Sign in as an administrator under More to finish sharing.') :
+        'Scores saved to shared Stats.';
     node.textContent = count ? text : '';
-    btn.hidden = !count || Boolean(state.shared) && (sharing || !needsShare());
+    btn.hidden = !admin || !count || Boolean(state.shared) && (sharing || !needsShare());
     btn.textContent = state.shared ? 'Retry sharing' : 'Share saved results';
   }
 
   function syncResults(manual) {
-    if (sharing || !needsShare() || (!manual && Date.now() < retryAfter)) return;
+    if (!P.isAdmin() || sharing || !needsShare() || (!manual && Date.now() < retryAfter)) return;
     var batch = { id: state.shared.id, revision: state.shared.revision, games: scoredGames(state) };
     sharing = true;
     shareError = '';
@@ -156,6 +162,7 @@
   }
 
   function shareOldResults() {
+    if (!P.isAdmin()) return;
     if (state.shared) { syncResults(true); return; }
     if (!window.confirm('Share these tournament scores with everyone who uses DINK Teams?')) return;
     var changed = update(function (next) {
@@ -363,7 +370,7 @@
         var schedule = next.format !== 'knockout' ? rules.schedule :
           next.elimination === 'double' ? rules.doubleKnockout : rules.knockout;
         next.rounds = schedule(next.teams.length, courtsAvailable);
-        next.shared = newShare();
+        next.shared = P.isAdmin() ? newShare() : null;
       }, 'Tournament started.', 'tp-round-title');
     }, 'primary');
     start.disabled = state.teams.length < 2 || waiting.length > 0;
@@ -652,15 +659,15 @@
   }
   function resetButton(complete) {
     return button(complete ? 'New tournament' : 'Reset tournament', function () {
-      if (needsShare()) {
-        say('Let these scores finish sharing before starting over.', true);
-        syncResults(true);
+      if (sharing) {
+        say('Wait for the current share to finish before starting over.', true);
         return;
       }
       var prompt = complete ? 'Start a new tournament?' : 'Reset this tournament?';
       prompt += state.shared && state.shared.ack ?
         ' This clears the bracket on this device. Already shared scores stay in Stats.' :
         ' This clears the bracket and any scores saved only on this device.';
+      if (needsShare()) prompt += ' Unshared score changes on this device will be lost.';
       if (!window.confirm(prompt)) return;
       openScore = null;
       var changed = update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today');
@@ -856,6 +863,12 @@
       say('');
       syncResults();
       if (focus) document.getElementById('tournament-title').focus({ preventScroll: true });
+    },
+    refreshAccess: function () {
+      var admin = P.isAdmin(), justSignedIn = admin && !sharingAdmin;
+      sharingAdmin = admin;
+      paintShare();
+      if (justSignedIn) { retryAfter = 0; syncResults(); }
     },
     refreshRoster: function () {
       if (!panel.hidden && !state.rounds && !content.contains(document.activeElement)) render();

@@ -1336,6 +1336,7 @@
     var on = P.isAdmin();
     $('adminIn').hidden = on;
     $('adminOut').hidden = !on;
+    if (window.PB.tournament) window.PB.tournament.refreshAccess();
     if (window.PB.tournamentAdmin) window.PB.tournamentAdmin.refreshAccess();
   }
 

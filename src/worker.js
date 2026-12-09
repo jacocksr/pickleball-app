@@ -1,6 +1,7 @@
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
 const MAX_GAMES_PER_HOUR = 60;
+const MAX_SHARED_TOURNAMENTS_PER_HOUR = 12;
 const MAX_ERRORS_PER_HOUR = 120;
 const ERROR_TYPES = ['net', 'out', 'two', 'other'];
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
@@ -16,6 +17,9 @@ const SCHEMA = [
     tournament_id TEXT NOT NULL, match_id TEXT NOT NULL, match_key TEXT NOT NULL, version INTEGER NOT NULL,
     score_a INTEGER NOT NULL, score_b INTEGER NOT NULL, removed INTEGER NOT NULL CHECK(removed IN (0,1)),
     PRIMARY KEY(tournament_id,match_id,match_key))`,
+  `CREATE TABLE IF NOT EXISTS tournament_visibility(
+    tournament_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL,
+    removed INTEGER NOT NULL CHECK (removed IN (0,1)))`,
   `CREATE INDEX IF NOT EXISTS idx_errors_ts ON errors(ts)`,
   `CREATE INDEX IF NOT EXISTS idx_errors_creator ON errors(creator_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_games_ts ON games(ts)`,
@@ -211,7 +215,8 @@ function applyTournamentCorrection(row) {
 
 async function readTournamentGames(db) {
   const rows = (await db.prepare(`SELECT ${TOURNAMENT_FIELDS} ${TOURNAMENT_MATCHES}
-    WHERE COALESCE(o.removed,0)=0
+    WHERE COALESCE(o.removed,0)=0 AND NOT EXISTS
+      (SELECT 1 FROM tournament_visibility WHERE tournament_id=t.id AND removed=1)
     ORDER BY json_extract(g.value, '$.ts') DESC, t.id, g.key DESC LIMIT 3000`).all()).results;
   return rows.map(function (row) {
     const g = applyTournamentCorrection(row);
@@ -227,24 +232,48 @@ async function listTournamentResults(db, url) {
   const id = url.searchParams.get('id');
   if (id !== null) {
     const rows = (await db.prepare(`SELECT ${TOURNAMENT_FIELDS}, ${PLAYED_MATCH_KEY} AS match_key,
-      t.revision AS source_revision ${TOURNAMENT_MATCHES} WHERE t.id=? ORDER BY g.key`).bind(gameId(id)).all()).results;
+      t.revision AS source_revision, COALESCE(v.version,0) AS visibility_version,
+      COALESCE(v.removed,0) AS tournament_removed ${TOURNAMENT_MATCHES}
+      LEFT JOIN tournament_visibility v ON v.tournament_id=t.id WHERE t.id=? ORDER BY g.key`).bind(gameId(id)).all()).results;
     need(rows.length, 'Tournament not found.', 404, 'NOT_FOUND');
-    return { games: rows.map(row => ({
+    return { visibility: { version: rows[0].visibility_version, removed: Boolean(rows[0].tournament_removed),
+      source_revision: rows[0].source_revision }, games: rows.map(row => ({
       ...applyTournamentCorrection(row), match_key: row.match_key, version: row.version || 0,
       source_revision: row.source_revision, removed: Boolean(row.removed)
     })) };
   }
   const offset = Number(url.searchParams.get('offset') || 0);
   need(Number.isInteger(offset) && offset >= 0 && offset <= 1000000, 'Invalid page.');
-  const rows = (await db.prepare(`SELECT id, created_at, json_array_length(games_json) AS games,
-    json_extract(games_json,'$[0].a[0].name') AS first_a,
-    json_extract(games_json,'$[0].b[0].name') AS first_b
-    FROM tournament_results ORDER BY created_at DESC, id DESC LIMIT 21 OFFSET ?`).bind(offset).all()).results;
+  const rows = (await db.prepare(`SELECT t.id, t.created_at, json_array_length(t.games_json) AS games,
+    json_extract(t.games_json,'$[0].a[0].name') AS first_a,
+    json_extract(t.games_json,'$[0].b[0].name') AS first_b, COALESCE(v.removed,0) AS removed
+    FROM tournament_results t LEFT JOIN tournament_visibility v ON v.tournament_id=t.id
+    ORDER BY t.created_at DESC, t.id DESC LIMIT 21 OFFSET ?`).bind(offset).all()).results;
   return { tournaments: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+
+async function setTournamentVisibility(db, b) {
+  const id = gameId(b.id), removed = b.action === 'remove-tournament' ? 1 : 0;
+  need(Number.isSafeInteger(b.version) && b.version >= 0 &&
+    Number.isSafeInteger(b.source_revision) && b.source_revision > 0, 'Invalid tournament version.');
+  // The audit entry commits with the visibility change; game corrections are retained.
+  const result = await db.batch([
+    db.prepare(`INSERT INTO tournament_visibility(tournament_id,version,removed)
+      SELECT t.id,?,? FROM tournament_results t LEFT JOIN tournament_visibility v ON v.tournament_id=t.id
+      WHERE t.id=? AND t.revision=? AND COALESCE(v.version,0)=? AND COALESCE(v.removed,0)<>?
+      ON CONFLICT(tournament_id) DO UPDATE SET version=excluded.version,removed=excluded.removed
+      RETURNING version`).bind(b.version+1, removed, id, b.source_revision, b.version, removed),
+    db.prepare(`INSERT INTO audit(ts,actor,action,game_id,detail)
+      SELECT ?,'admin',?,?,? WHERE changes()=1`).bind(Date.now(), b.action === 'remove-tournament' ?
+      'tournament-remove-all' : 'tournament-restore-all', id, JSON.stringify({ removed: Boolean(removed) }))
+  ]);
+  need(result[0].results.length === 1, 'This tournament changed since you opened it. Refresh and try again.', 409, 'TOURNAMENT_CHANGED');
+  return { ok: true };
 }
 
 async function correctTournamentResult(db, b) {
   need(await tournamentStorageReady(db), 'Shared tournament stats are not set up yet.', 503, 'TOURNAMENT_MIGRATION');
+  if (b.action === 'remove-tournament' || b.action === 'restore-tournament') return setTournamentVisibility(db, b);
   const id = gameId(b.id), match = b.match;
   need(typeof match === 'string' && /^r[0-9]{1,2}-m[0-9]{1,2}$/.test(match), 'Invalid match.');
   const row = await db.prepare(`SELECT ${TOURNAMENT_FIELDS}, ${PLAYED_MATCH_KEY} AS match_key,
@@ -346,10 +375,13 @@ async function saveTournamentResults(db, req, b) {
   });
   need(players.size <= 32, 'A tournament can have at most 32 players.');
   const hash = await sha(JSON.stringify(games));
-  const read = db.prepare('SELECT creator_hash, revision, payload_hash FROM tournament_results WHERE id=?').bind(id);
+  const read = db.prepare(`SELECT t.creator_hash, t.revision, t.payload_hash, COALESCE(v.removed,0) AS removed
+    FROM tournament_results t LEFT JOIN tournament_visibility v ON v.tournament_id=t.id WHERE t.id=?`).bind(id);
   function replay(row) {
     if (!row) return false;
     need(row.creator_hash === me, 'Only the original tournament device can update these scores.', 403, 'TOURNAMENT_OWNER');
+    need(!row.removed, 'This tournament was removed from shared Stats. Restore it in admin tools before sharing changes.',
+      409, 'TOURNAMENT_REMOVED');
     if (row.revision < revision) return false;
     need(row.revision === revision && row.payload_hash === hash,
       'A different version is already shared. Reopen the tournament on the tab that last saved it.', 409, 'TOURNAMENT_REVISION');
@@ -357,12 +389,6 @@ async function saveTournamentResults(db, req, b) {
   }
   const previous = await read.first();
   if (replay(previous)) return { ok: true, revision: revision };
-  if (!previous) {
-    const recent = await db.prepare('SELECT COUNT(*) AS n FROM tournament_results WHERE creator_hash=? AND created_at>?')
-      .bind(me, now - 3600000).first();
-    need(recent.n < 12, 'Too many new tournaments shared from this device in the last hour.', 429, 'RATE_LIMIT');
-  }
-  // Players can be removed from the active roster without erasing historical results.
   const marks = Array.from(players, () => '?').join(',');
   const names = new Map((await db.prepare('SELECT id,name FROM players WHERE id IN (' + marks + ')')
     .bind(...players).all()).results.map(p => [p.id, p.name]));
@@ -372,11 +398,18 @@ async function saveTournamentResults(db, req, b) {
     g.a = withNames(g.a); g.b = withNames(g.b);
   });
   const saved = await db.prepare(`INSERT INTO tournament_results (id,creator_hash,revision,payload_hash,created_at,games_json)
-    VALUES (?,?,?,?,?,?)
+    SELECT ?,?,?,?,?,? WHERE NOT EXISTS
+      (SELECT 1 FROM tournament_visibility WHERE tournament_id=? AND removed=1)
+      AND (EXISTS (SELECT 1 FROM tournament_results WHERE id=?) OR
+        (SELECT COUNT(*) FROM tournament_results WHERE created_at>?) < ?)
     ON CONFLICT(id) DO UPDATE SET revision=excluded.revision, payload_hash=excluded.payload_hash, games_json=excluded.games_json
     WHERE tournament_results.creator_hash=excluded.creator_hash AND tournament_results.revision<excluded.revision`)
-    .bind(id, me, revision, hash, now, JSON.stringify(games)).run();
-  if (!saved.meta.changes) need(replay(await read.first()), 'Could not save tournament results.', 409);
+    .bind(id, me, revision, hash, now, JSON.stringify(games), id, id, now - 3600000, MAX_SHARED_TOURNAMENTS_PER_HOUR).run();
+  if (!saved.meta.changes) {
+    const current = await read.first();
+    need(current, 'Too many new tournaments shared in the last hour. Try again later.', 429, 'RATE_LIMIT');
+    need(replay(current), 'Could not save tournament results.', 409);
+  }
   return { ok: true, revision: revision };
 }
 
@@ -550,7 +583,10 @@ async function api(request, env, url) {
   }
   if (path === '/api/players') return json(await addPlayer(db, b));
   if (path === '/api/games') return json(await createGame(db, request, b));
-  if (path === '/api/tournaments/results') return json(await saveTournamentResults(db, request, b));
+  if (path === '/api/tournaments/results') {
+    need(await isAdmin(request, env), 'Sign in as an administrator to share tournament results.', 401, 'ADMIN_ONLY');
+    return json(await saveTournamentResults(db, request, b));
+  }
   if (path === '/api/errors') return json(await createError(db, request, b));
 
   const admin = await isAdmin(request, env);
