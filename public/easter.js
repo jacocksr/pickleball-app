@@ -84,6 +84,9 @@
     var bowl = [[-89,-174],[-81,-145],[-67,-123],[-49,-109],[-26,-100],
       [26,-100],[49,-109],[67,-123],[81,-145],[89,-174]];
     var unit = Math.min(1.55, W / 244, H / 390);
+    var cupCenter = 90 * unit;
+    // A rotation-proof envelope for the full artwork, including handles and stroke.
+    var cupExitRadius = Math.hypot(124, 100) * unit;
     var cup = trophies ? { x: W / 2, y: -12, vx: 0, vy: 120, a: 0, w: 0,
       landed: false, loose: false, gone: false } : null;
 
@@ -164,13 +167,14 @@
       if (cup.loose) {
         cup.x += cup.vx * h;
         cup.a += cup.w * h;
-        // Keep the tumbling trophy above the floor until the shared exit.
-        var extent = unit * (90 * Math.abs(Math.cos(cup.a)) + 112 * Math.abs(Math.sin(cup.a)));
-        if (floorOn && cup.y - 90 * unit + extent > H && cup.vy > 0) {
-          cup.y = H + 90 * unit - extent;
-          cup.vy *= -0.3;
-          cup.vx *= 0.7;
-          cup.w *= 0.72;
+        // The floor ends at the screen edge. A partly hidden trophy keeps
+        // its momentum instead of repeatedly hitting an invisible floor.
+        if (floorOn && cup.x >= 0 && cup.x <= W && cup.vy > 0) {
+          var extent = unit * (90 * Math.abs(Math.cos(cup.a)) + 112 * Math.abs(Math.sin(cup.a)));
+          if (cup.y - cupCenter + extent > H) {
+            cup.y = H + cupCenter - extent;
+            cup.vy *= -0.3;
+          }
         }
       } else if (floorOn && cup.y >= H) {
         cup.y = H;
@@ -182,7 +186,8 @@
           spawnSet(el + 100);
         }
       }
-      if (cup.y > H + 235 * unit || cup.x < -130 * unit || cup.x > W + 130 * unit) cup.gone = true;
+      if (cup.y - cupCenter - cupExitRadius > H ||
+        cup.x + cupExitRadius < 0 || cup.x - cupExitRadius > W) cup.gone = true;
     }
 
     function cupBounds(b) {
@@ -480,7 +485,7 @@
 
     function drawCup(front) {
       ctx.save();
-      ctx.translate(cup.x, cup.y - 90 * unit);
+      ctx.translate(cup.x, cup.y - cupCenter);
       ctx.rotate(cup.a);
       ctx.scale(unit, unit);
       ctx.translate(0, 90);
@@ -673,7 +678,7 @@
         if (!cup.gone) drawCup(true);
         bombs.forEach(function (o) { if (o.live && !o.gone) drawBomb(o); });
       }
-      if ((alive === 0 && !fxs.length) || el - setAt > HARD_STOP) { finish(); return; }
+      if ((alive === 0 && !fxs.length) || (el - setAt > HARD_STOP && (!cup || cup.gone))) { finish(); return; }
       raf = requestAnimationFrame(frame);
     }
     if (trophies) window.addEventListener('hashchange', finish);
