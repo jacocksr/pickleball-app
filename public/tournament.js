@@ -738,8 +738,13 @@
       views.appendChild(choice);
     });
     content.appendChild(views);
-    var banner = el('div', 'tp-champion');
+    var banner = el('button', 'tp-champion');
+    banner.type = 'button';
     banner.id = 'tp-champion';
+    banner.title = 'Replay trophy celebration';
+    banner.addEventListener('click', function () {
+      if (window.DinkEaster) window.DinkEaster.celebrateChampion();
+    });
     showChampion(banner, rules.champion(state.teams.length, state.rounds, state.format));
     content.appendChild(banner);
     if (activeView === 'bracket') {

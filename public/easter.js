@@ -14,13 +14,17 @@
     { body: '#f58a1f', ink: '#6e3300' },
     { body: '#4cb944', ink: '#1f5a1a' }
   ];
-  var taps = [], show = null;
+  var CHAMPION_COOLDOWN = 5000;
+  var taps = [], show = null, lastChampionAt = -Infinity;
   var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
 
   window.DinkEaster = {
     celebrateChampion: function () {
+      var now = performance.now();
+      if (now - lastChampionAt < CHAMPION_COOLDOWN || (reducedMotion && reducedMotion.matches)) return;
       if (show) show.stop();
       start('trophies');
+      if (show) lastChampionAt = now;
     },
     stopChampion: function () {
       if (show && show.kind === 'trophies') show.stop();

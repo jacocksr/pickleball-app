@@ -35,8 +35,11 @@
 .tp-team[aria-pressed=true] .tp-winner-check{background:#e8fff2;color:#0d5737}
 .tp-final .tp-winner-check{margin-inline:0}
 [data-theme=dark] .tp-final .tp-winner-check{background:var(--brand);color:#04210f}
-.tp-champion{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:10px 0 12px;padding:12px 14px;border:2px solid #ac740e;border-radius:20px;background:linear-gradient(135deg,#ffefbd,#fffbef);color:#412a08;box-shadow:0 6px 18px rgba(151,97,8,.19)}
+.tp-champion{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;width:100%;margin:10px 0 12px;padding:12px 14px;border:2px solid #ac740e;border-radius:20px;background:linear-gradient(135deg,#ffefbd,#fffbef);color:#412a08;box-shadow:0 6px 18px rgba(151,97,8,.19);font:inherit;text-align:start;cursor:pointer;transition:transform .16s,filter .16s}
 .tp-champion[hidden]{display:none}
+.tp-champion:focus-visible{outline:3px solid currentColor;outline-offset:2px}
+@media(hover:hover){.tp-champion:hover{filter:brightness(1.08)}}
+.tp-champion:active{transform:scale(.99)}
 [data-theme=dark] .tp-champion{border-color:#efbf51;background:linear-gradient(135deg,#4e3511,#2a2010);color:#fff3ca;box-shadow:0 4px 22px rgba(239,171,40,.24)}
 .tp-champion-icon{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:50%;border:1px solid currentColor;background:rgba(245,185,49,.19);font-size:1.56rem;line-height:1}
 .tp-champion-body,.tp-champion-label,.tp-champion-name{display:block}
