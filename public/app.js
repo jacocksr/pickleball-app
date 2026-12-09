@@ -4,7 +4,6 @@
   var TABS = ['players', 'stats', 'play', 'tournament', 'more'];
   var TIMES = String.fromCharCode(215);
   var FLIP = String.fromCharCode(0x21C4);
-  var TROPHY = String.fromCodePoint(0x1F3C6);
   var MEDALS = [0x1F947, 0x1F948, 0x1F949].map(function (c) { return String.fromCodePoint(c); });
   var statFilter = 'all', statSource = 'all', statFx = [];
   var seen = {};
@@ -323,6 +322,7 @@
     var eb = $('editTeams');
     eb.style.display = can ? '' : 'none';
     eb.textContent = editing ? 'Done editing' : 'Edit teams';
+    eb.setAttribute('aria-pressed', String(editing));
     $('staleHint').hidden = !P.stale();
     var xb = $('errBtn');
     xb.style.display = r ? '' : 'none';
@@ -660,6 +660,12 @@
     box.innerHTML = '';
     var r = P.state().round;
     if (!r) return;
+    var intro = h('header', 'matchups-head');
+    intro.appendChild(h('h2', null, 'Matchups'));
+    if (r.matches.some(function (m) { return m.type !== 'twoone'; })) {
+      intro.appendChild(h('p', 'muted hint', 'Tap a winner to log it. Tap again to undo.'));
+    }
+    box.appendChild(intro);
     var dn = 0;
     r.matches.forEach(function (m, i) {
       var card = h('article', 'match' + (animate ? ' enter' : ''));
@@ -678,11 +684,13 @@
         var cls = 'side ' + side + (m.winner === side ? ' win' : '') + (m.winner && m.winner !== side ? ' lose' : '');
         var b = h('button', cls);
         b.type = 'button';
+        b.id = 'play-match-' + i + '-' + side;
         b.setAttribute('aria-pressed', m.winner === side ? 'true' : 'false');
         b.setAttribute('aria-label', names(m[side]) + (m.winner === side ? ', winner. Tap to undo.' : '. Tap if they won.'));
         m[side].forEach(function (p) { b.appendChild(h('span', null, p.name)); });
-        if (m.winner === side) b.appendChild(h('span', 'tag', TROPHY + ' Winner'));
-        b.addEventListener('click', function () {
+        if (m.winner === side) b.appendChild(h('span', 'tag', '✓ Winner'));
+        b.addEventListener('click', function (e) {
+          var keyboard = e.detail === 0;
           if (busy) return;
           busy = true;
           P.setWinner(m.id, side).then(function (res) {
@@ -690,7 +698,10 @@
             if (!res.ok) { toast(res.msg, true); return; }
             toast(res.winner ? 'Win logged for ' + names(m[side]) : 'Result cleared');
             if (res.winner) { scoreOpen = m.id; scoreIn = true; } else if (scoreOpen === m.id) scoreOpen = null;
-            renderResults(false); renderStats(); renderHistory();
+            var restoreFocus = keyboard && document.activeElement === b;
+            renderResults(false);
+            if (restoreFocus && $(b.id)) $(b.id).focus({ preventScroll: true });
+            renderStats(); renderHistory();
           });
         });
         sides.appendChild(b);
@@ -713,7 +724,6 @@
       else c.appendChild(h('p', null, 'In line, first up first: ' + r.waiting.map(function (p) { return p.name; }).join(', ') + '.'));
       box.appendChild(c);
     }
-    if (r.matches.some(function (m) { return m.type !== 'twoone'; })) box.insertBefore(h('p', 'muted hint', 'Tap the winning side to log a result. Tap again to undo.'), box.firstChild);
     if (scoreFresh) {
       var fp = scoreFresh;
       scoreFresh = null;

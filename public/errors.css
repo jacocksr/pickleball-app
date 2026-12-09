@@ -14,14 +14,11 @@
 .errsum{display:block;font-size:.72rem;font-weight:500;color:var(--muted);white-space:normal;line-height:1.3;margin-top:2px}
 .game select.errsel{display:block;width:auto;max-width:48%;padding:.35rem .5rem;border-radius:12px;font-size:.85rem;flex:none}
 @keyframes errIn{from{opacity:0;transform:translateY(-8px) scaleY(.85)}to{opacity:1;transform:none}}
-#errBtn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:.55rem 1.15rem .55rem .7rem;border:0;border-radius:999px;background:linear-gradient(135deg,#e5483b,#b3261e);color:#fff;font-weight:700;letter-spacing:.01em;box-shadow:0 6px 16px rgba(179,38,30,.35)}
-#errBtn::before{content:'!';content:'!' / '';display:grid;place-items:center;flex:none;width:22px;height:22px;border-radius:50%;background:rgba(255,255,255,.24);font-size:.85rem;font-weight:800;line-height:1}
-#errBtn:hover:not(:disabled){filter:brightness(1.08)}
+#errBtn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;margin:8px 4px 0;padding:.4rem .85rem;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--danger);font-size:.9rem;font-weight:700}
+#errBtn::before{content:'!';content:'!' / '';display:grid;place-items:center;flex:none;width:17px;height:17px;border:1px solid currentColor;border-radius:50%;font-size:.7rem;font-weight:800;line-height:1}
+#errBtn:hover:not(:disabled),#errBtn[aria-pressed=true]{border-color:var(--danger)}
 #errBtn:focus-visible{outline:3px solid var(--danger);outline-offset:2px}
-#errBtn[aria-pressed=true]{background:var(--card);color:var(--danger);box-shadow:inset 0 0 0 2px var(--danger)}
-#errBtn[aria-pressed=true]::before{background:var(--danger);color:var(--card)}
-[data-theme=dark] #errBtn{box-shadow:0 6px 18px rgba(0,0,0,.55)}
-[data-theme=dark] #errBtn[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--danger)}
+#errBtn[aria-pressed=true]{background:var(--danger);color:var(--card)}
 .plink{display:block;max-width:100%;padding:0;border:0;background:none;color:inherit;font:inherit;font-weight:700;text-align:left;text-overflow:ellipsis;overflow:hidden;white-space:nowrap;text-decoration:none;cursor:pointer}
 .plink:hover{color:var(--brand)}
 .plink:focus-visible{outline:3px solid var(--brand);outline-offset:2px;border-radius:4px}
