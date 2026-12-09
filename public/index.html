@@ -25,7 +25,7 @@
 <meta name="twitter:description" content="Sort pickleball players into doubles and singles matches and track wins.">
 <meta name="twitter:image" content="https://dink-teams.jacocksr.workers.dev/images/og-image.png">
 <link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="sync.css"><link rel="stylesheet" href="errors.css"><link rel="stylesheet" href="tournament.css"><script src="theme.js"></script>
-<script defer src="store.js"></script><script defer src="app.js"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
+<script defer src="store.js"></script><script defer src="app.js"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
 </head><body>
 <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g fill="currentColor" stroke="none"><circle cx="12" cy="7.2" r="1.1"/><circle cx="7.6" cy="10" r="1.1"/><circle cx="16.4" cy="10" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="8.4" cy="15" r="1.1"/><circle cx="15.6" cy="15" r="1.1"/><circle cx="12" cy="16.8" r="1.1"/></g></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4v3h-4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol></svg>
 <header class="top">
@@ -84,6 +84,13 @@
 <h1 class="hero" id="tournament-title" tabindex="-1">Tournament <span class="accent">Mode</span></h1>
 <p class="lede">Fixed doubles teams. Round robin or knockout. Manage the bracket on this device; scored games can count in shared Stats.</p>
 <p id="tournament-status" class="status" role="status"></p>
+<details class="panel tp-admin" id="tp-admin" hidden>
+<summary>Manage shared tournament results</summary>
+<p class="muted hint">Corrections here update shared Stats, not a bracket on someone’s device. To change advancement in a tournament still in play, edit its score on the organizer’s device.</p>
+<div class="field" id="tp-admin-select-wrap" hidden><label for="tp-admin-event">Tournament</label><select id="tp-admin-event"></select></div>
+<div class="row"><button class="btn small" type="button" id="tp-admin-newer" hidden>Newer tournaments</button><button class="btn small" type="button" id="tp-admin-older" hidden>Older tournaments</button><button class="btn small ghost" type="button" id="tp-admin-refresh">Refresh</button></div>
+<p class="muted hint" id="tp-admin-status" role="status"></p><div id="tp-admin-games"></div>
+</details>
 <div id="tournament-content"></div>
 </section>
 

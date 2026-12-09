@@ -550,7 +550,11 @@
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames,
-    shareTournament: shareTournament, newTournamentId: function () { return rid(16); },
+    shareTournament: shareTournament,
+    adminTournaments: function (offset) { return api('/api/admin/tournaments/results?offset=' + offset); },
+    adminTournamentGames: function (id) { return api('/api/admin/tournaments/results?id=' + encodeURIComponent(id)); },
+    adminTournamentChange: function (payload) { return api('/api/admin/tournaments/results', payload); },
+    newTournamentId: function () { return rid(16); },
     winnerPoints: winnerPoints, setScore: setScore, clearScore: clearScore,
     isAdmin: function () { return S.adminOn; }, editMinutes: function () { return S.windowMin; },
     adminLogin: adminLogin, adminLogout: adminLogout, importBackup: importBackup, importLocalOld: importLocalOld, exportJSON: exportJSON

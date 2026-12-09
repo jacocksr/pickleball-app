@@ -83,3 +83,55 @@ test('D1 migration, shared reads, ownership, replay, and atomic bracket correcti
   assert.equal((await req('/api/data'))[1].games.length, 1);
   sqlite.close();
 });
+
+test('admin score corrections, removals and restores survive organizer sync and stay scoped to one contest', async () => {
+  const sqlite = new DatabaseSync(':memory:');
+  const { default: worker } = await import('../src/worker.js?admin');
+  const env = { DB: d1(sqlite), ADMIN_PASSWORD: 'local-test-only' }, origin = 'https://dink.example';
+  let authorization = '';
+  async function req(path, body, admin = false) {
+    const headers = { Origin: origin, 'Content-Type': 'application/json', 'X-Client-Token': 'a'.repeat(48) };
+    if (admin) headers.Authorization = 'Bearer ' + authorization;
+    const r = await worker.fetch(new Request(origin + path, body ? { method: 'POST', headers, body: JSON.stringify(body) } : { headers }), env);
+    return { status: r.status, data: await r.json() };
+  }
+  await req('/api/data');
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0002_tournament_results.sql'), 'utf8'));
+  for (const name of ['Ava', 'Bo', 'Cam', 'Drew', 'Em', 'Finn']) await req('/api/players', { name });
+  const adminPath = '/api/admin/tournaments/results', writePath = '/api/tournaments/results';
+  const id = 'tournament-for-admin', ts = Date.now() - 1000;
+  const match = { id: 'r0-m0', ts, a: [1, 2], b: [3, 4], winner: 'a', score_a: 11, score_b: 8 };
+  const other = { id: 'r0-m1', ts: ts + 1, a: [3, 4], b: [5, 6], winner: 'a', score_a: 11, score_b: 9 };
+  const owner = { id, revision: 1, games: [match, other] };
+  assert.equal((await req(writePath, owner)).status, 200);
+  assert.equal((await req(adminPath)).status, 401);
+  assert.equal((await req(adminPath, { id, match: match.id, action: 'remove' })).status, 401);
+  authorization = (await req('/api/admin/login', { password: env.ADMIN_PASSWORD })).data.token;
+  const results = () => req(adminPath + '?id=' + id, null, true).then(r => r.data.games);
+  const stats = () => req('/api/data').then(r => r.data.tournamentGames);
+  const row = () => results().then(games => games[0]);
+  const change = (r, action, scores = {}) => req(adminPath, {
+    id, match: r.id, match_key: r.match_key, version: r.version, source_revision: r.source_revision, action, ...scores
+  }, true);
+  const initial = await row();
+  assert.equal((await req(adminPath, null, true)).data.tournaments.length, 1);
+  assert.equal((await change(initial, 'score', { score_a: 10, score_b: 11 })).status, 400);
+  assert.equal((await change(initial, 'score', { score_a: 10, score_b: 12 })).status, 200);
+  assert.equal((await change(initial, 'remove')).status, 409);
+  assert.deepEqual((await stats()).map(g => [g.score_a, g.score_b]), [[11,9],[10,12]]);
+  assert.equal((await change(await row(), 'remove')).status, 200);
+  assert.equal((await row()).removed, true);
+  assert.equal((await stats()).length, 1);
+  const newer = { ...owner, revision: 2, games: [{ ...match, score_b: 7 }, other] };
+  assert.equal((await req(writePath, newer)).status, 200);
+  assert.equal((await stats()).length, 1);
+  assert.equal((await change(await row(), 'restore')).status, 200);
+  assert.deepEqual((await stats()).map(g => [g.score_a, g.score_b]), [[11,9],[10,12]]);
+  const replacement = { ...owner, revision: 3, games: [{ ...match, ts: ts + 2, b: [5,6] }, other] };
+  assert.equal((await req(writePath, replacement)).status, 200);
+  assert.equal((await row()).version, 0);
+  assert.deepEqual((await stats()).map(g => [g.score_a, g.score_b]), [[11,8],[11,9]]);
+  assert.deepEqual(sqlite.prepare("SELECT action FROM audit WHERE action LIKE 'tournament-%' ORDER BY id").all().map(r => r.action),
+    ['tournament-score','tournament-remove','tournament-restore']);
+  sqlite.close();
+});

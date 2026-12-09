@@ -12,6 +12,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS game_players(game_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), player_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(game_id, side, player_id))`,
   `CREATE TABLE IF NOT EXISTS audit(id INTEGER PRIMARY KEY AUTOINCREMENT, ts INTEGER NOT NULL, actor TEXT NOT NULL, action TEXT NOT NULL, game_id TEXT, detail TEXT)`,
   `CREATE TABLE IF NOT EXISTS errors(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, player_id INTEGER NOT NULL, name TEXT NOT NULL, type TEXT NOT NULL CHECK(type IN ('net','out','two','other')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER)`,
+  `CREATE TABLE IF NOT EXISTS tournament_game_overrides(
+    tournament_id TEXT NOT NULL, match_id TEXT NOT NULL, match_key TEXT NOT NULL, version INTEGER NOT NULL,
+    score_a INTEGER NOT NULL, score_b INTEGER NOT NULL, removed INTEGER NOT NULL CHECK(removed IN (0,1)),
+    PRIMARY KEY(tournament_id,match_id,match_key))`,
   `CREATE INDEX IF NOT EXISTS idx_errors_ts ON errors(ts)`,
   `CREATE INDEX IF NOT EXISTS idx_errors_creator ON errors(creator_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_games_ts ON games(ts)`,
@@ -185,17 +189,97 @@ async function tournamentStorageReady(db) {
   return Boolean(await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='tournament_results'").first());
 }
 
+// Bind a correction to the played game, not just its slot. A rematch or a
+// new pair in the same bracket slot must not inherit an old correction.
+const PLAYED_MATCH_KEY = `json_array(json_extract(g.value,'$.ts'),
+  json_extract(g.value,'$.a[0].id'),json_extract(g.value,'$.a[1].id'),
+  json_extract(g.value,'$.b[0].id'),json_extract(g.value,'$.b[1].id'))`;
+const TOURNAMENT_MATCHES = `FROM tournament_results t CROSS JOIN json_each(t.games_json) g
+  LEFT JOIN tournament_game_overrides o ON o.tournament_id=t.id
+  AND o.match_id=json_extract(g.value,'$.id') AND o.match_key=${PLAYED_MATCH_KEY}`;
+const TOURNAMENT_FIELDS = 't.id AS tournament_id, g.value AS game, o.score_a, o.score_b, o.removed, o.version';
+
+function applyTournamentCorrection(row) {
+  const g = JSON.parse(row.game);
+  if (row.version != null) {
+    g.score_a = row.score_a;
+    g.score_b = row.score_b;
+    g.winner = g.score_a > g.score_b ? 'a' : 'b';
+  }
+  return g;
+}
+
 async function readTournamentGames(db) {
-  const rows = (await db.prepare(`SELECT t.id AS tournament_id, g.value AS game
-    FROM tournament_results t, json_each(t.games_json) g
+  const rows = (await db.prepare(`SELECT ${TOURNAMENT_FIELDS} ${TOURNAMENT_MATCHES}
+    WHERE COALESCE(o.removed,0)=0
     ORDER BY json_extract(g.value, '$.ts') DESC, t.id, g.key DESC LIMIT 3000`).all()).results;
   return rows.map(function (row) {
-    const g = JSON.parse(row.game);
+    const g = applyTournamentCorrection(row);
     g.id = row.tournament_id + ':' + g.id;
     g.type = 'doubles';
     g.source = 'tournament';
     return g;
   });
+}
+
+async function listTournamentResults(db, url) {
+  need(await tournamentStorageReady(db), 'Shared tournament stats are not set up yet.', 503, 'TOURNAMENT_MIGRATION');
+  const id = url.searchParams.get('id');
+  if (id !== null) {
+    const rows = (await db.prepare(`SELECT ${TOURNAMENT_FIELDS}, ${PLAYED_MATCH_KEY} AS match_key,
+      t.revision AS source_revision ${TOURNAMENT_MATCHES} WHERE t.id=? ORDER BY g.key`).bind(gameId(id)).all()).results;
+    need(rows.length, 'Tournament not found.', 404, 'NOT_FOUND');
+    return { games: rows.map(row => ({
+      ...applyTournamentCorrection(row), match_key: row.match_key, version: row.version || 0,
+      source_revision: row.source_revision, removed: Boolean(row.removed)
+    })) };
+  }
+  const offset = Number(url.searchParams.get('offset') || 0);
+  need(Number.isInteger(offset) && offset >= 0 && offset <= 1000000, 'Invalid page.');
+  const rows = (await db.prepare(`SELECT id, created_at, json_array_length(games_json) AS games,
+    json_extract(games_json,'$[0].a[0].name') AS first_a,
+    json_extract(games_json,'$[0].b[0].name') AS first_b
+    FROM tournament_results ORDER BY created_at DESC, id DESC LIMIT 21 OFFSET ?`).bind(offset).all()).results;
+  return { tournaments: rows.slice(0, 20), hasMore: rows.length > 20 };
+}
+
+async function correctTournamentResult(db, b) {
+  need(await tournamentStorageReady(db), 'Shared tournament stats are not set up yet.', 503, 'TOURNAMENT_MIGRATION');
+  const id = gameId(b.id), match = b.match;
+  need(typeof match === 'string' && /^r[0-9]{1,2}-m[0-9]{1,2}$/.test(match), 'Invalid match.');
+  const row = await db.prepare(`SELECT ${TOURNAMENT_FIELDS}, ${PLAYED_MATCH_KEY} AS match_key,
+    t.revision AS source_revision ${TOURNAMENT_MATCHES}
+    WHERE t.id=? AND json_extract(g.value,'$.id')=?`).bind(id, match).first();
+  const stale = 'This result changed since you opened it. Refresh and try again.';
+  need(row && row.match_key === b.match_key && (row.version || 0) === b.version &&
+    row.source_revision === b.source_revision, stale, 409, 'TOURNAMENT_CHANGED');
+  const before = applyTournamentCorrection(row);
+  const actions = ['score', 'remove', 'restore'];
+  need(actions.includes(b.action), 'Choose a result action.');
+  let a = before.score_a, c = before.score_b;
+  if (b.action === 'score') {
+    need(!row.removed, 'Restore this game before editing it.', 409);
+    const score = scoreOf(b, b.score_a > b.score_b ? 'a' : 'b');
+    need(score && score.a <= 42 && score.b <= 42, 'Enter a valid tournament score.');
+    a = score.a; c = score.b;
+  } else {
+    need(Boolean(row.removed) === (b.action === 'restore'), stale, 409, 'TOURNAMENT_CHANGED');
+  }
+  const removed = b.action === 'remove' ? 1 : 0;
+  const result = await db.batch([
+    db.prepare(`INSERT INTO tournament_game_overrides
+      (tournament_id,match_id,match_key,version,score_a,score_b,removed)
+      SELECT ?,?,?,?,?,?,? FROM tournament_results WHERE id=? AND revision=?
+      ON CONFLICT(tournament_id,match_id,match_key) DO UPDATE SET
+        version=excluded.version, score_a=excluded.score_a, score_b=excluded.score_b, removed=excluded.removed
+      WHERE tournament_game_overrides.version=?
+      RETURNING version`).bind(id, match, row.match_key, b.version + 1, a, c, removed, id, row.source_revision, b.version),
+    db.prepare(`INSERT INTO audit(ts,actor,action,game_id,detail)
+      SELECT ?,'admin',?,?,? WHERE changes()=1`).bind(Date.now(), 'tournament-' + b.action, id + ':' + match,
+      JSON.stringify({ before: [before.score_a, before.score_b], after: [a, c], removed: Boolean(removed) }))
+  ]);
+  need(result[0].results.length === 1, stale, 409, 'TOURNAMENT_CHANGED');
+  return { ok: true };
 }
 
 async function readData(db, req, env) {
@@ -437,6 +521,10 @@ async function api(request, env, url) {
   const db = env.DB, path = url.pathname;
   if (request.method === 'GET') {
     if (path === '/api/data') return json(await readData(db, request, env));
+    if (path === '/api/admin/tournaments/results') {
+      need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
+      return json(await listTournamentResults(db, url));
+    }
     if (path === '/api/admin/audit') {
       need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
       return json({ rows: (await db.prepare('SELECT ts,actor,action,game_id,detail FROM audit ORDER BY id DESC LIMIT 100').all()).results });
@@ -472,6 +560,7 @@ async function api(request, env, url) {
   if (path === '/api/errors/delete') return json(await deleteError(db, env, request, b, admin));
 
   need(admin, 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
+  if (path === '/api/admin/tournaments/results') return json(await correctTournamentResult(db, b));
   if (path === '/api/admin/import') return json(await importData(db, b));
   if (path === '/api/admin/player/rename') {
     const id = Number(b.id), name = cleanName(b.name), key = name.toLowerCase();

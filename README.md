@@ -53,6 +53,10 @@ In **Stats**, choose **Pickup**, **Tournament**, or **All**. The separate Single
 
 Before deploying this version, apply [the tournament-results migration](migrations/0002_tournament_results.sql) to the D1 database that deployment uses. Existing entries in `games` are pickup games and do not need a backfill; tournament results use their own table. To apply the versioned migrations on the live database from a checkout, use `npx wrangler d1 migrations apply dink-teams-db --remote` after confirming any earlier migration has already been recorded. If the score columns were added manually and migration 0001 is not recorded, run only 0002 in the D1 console instead of re-running 0001. Use the preview database for preview testing.
 
+### Administrator corrections
+
+Sign in under **More**, then open **Tournament → Manage shared tournament results**. Pick a saved tournament and use **Edit score** to correct the score or flip the winner. **Remove game** excludes it from shared Stats without deleting the original record, and **Restore game** puts it back. Corrections are audited and survive syncs of the same recorded game. This updates shared Stats, not the organizer’s local bracket. Correct an active bracket from its **Games** view when later matchups need to advance differently. If the tournament-results migration is already applied, no additional manual SQL is needed; the Worker creates the correction table during its normal database setup.
+
 ## Who can do what
 
 | Action | Anyone | The device that logged the game | Administrator |

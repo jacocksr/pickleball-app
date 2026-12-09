@@ -1326,6 +1326,7 @@
     var on = P.isAdmin();
     $('adminIn').hidden = on;
     $('adminOut').hidden = !on;
+    if (window.PB.tournamentAdmin) window.PB.tournamentAdmin.refreshAccess();
   }
 
   function renderAll() { renderPlay(); renderRoster(); renderStats(); renderHistory(); renderAdmin(); }
