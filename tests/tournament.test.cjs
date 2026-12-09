@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { pairPlayers, schedule, knockout, doubleKnockout, isRoundAvailable, champion, syncBracket, winnerOf, scoreFor, standings } = require('../public/tournament-rules.js');
+const { pairPlayers, schedule, knockout, doubleKnockout, isRoundAvailable, champion, redrawKnockout, matchFeeds, matchLabel, resumeRound, syncBracket, winnerOf, scoreFor, standings } = require('../public/tournament-rules.js');
 
 test('solo pairing preserves inputs, avoids duplicate players and returns an odd leftover', () => {
   const ids = [1, 2, 3, 4, 5];
@@ -233,4 +233,55 @@ test('round robin crowns the sole top-ranked team and does not break exact ties'
   const m = rounds.find(r => r.matches[0].a === 0 && r.matches[0].b === 1).matches[0];
   m.score = scoreFor('a', 6);
   assert.equal(champion(3, rounds, 'round-robin'), 0);
+});
+
+test('redrawing keeps entrants, byes and court slots, guarantees a different draw, and refuses scored brackets', () => {
+  for (const double of [false, true]) {
+    for (let count = 2; count <= 16; count++) {
+      const old = (double ? doubleKnockout : knockout)(count, 2, () => 0);
+      const fresh = redrawKnockout(count, 2, double, old, () => 0);
+      const slots = draw => draw[0].matches.flatMap(m => [m.a, m.b]);
+      assert.notDeepEqual(slots(fresh), slots(old));
+      assert.deepEqual(slots(fresh).filter(x => x !== null).sort((a, b) => a - b), Array.from({length:count}, (_, i) => i));
+      const shape = draw => draw.map(r => r.matches.map(m => [m.bye, m.court, m.wave]));
+      assert.deepEqual(shape(fresh), shape(old));
+      fresh[0].matches.find(m => !m.bye).score = scoreFor('a', 0);
+      assert.equal(redrawKnockout(count, 2, double, fresh, () => 0), null);
+    }
+  }
+});
+
+test('each bracket feed points back to a uniquely numbered real match', () => {
+  for (const draw of [knockout, doubleKnockout]) {
+    for (let count = 2; count <= 16; count++) {
+      const rounds = draw(count, 2, () => .4);
+      const labels = new Set();
+      rounds.forEach((r, ri) => r.matches.forEach((m, mi) => {
+        const id = matchLabel(rounds, ri, mi);
+        assert.ok(!labels.has(id));
+        labels.add(id);
+        for (const [source, match, side] of matchFeeds(rounds, ri, mi)) {
+          assert.ok(source < ri && rounds[source].matches[match]);
+          assert.ok(side === 'w' || side === 'l');
+          assert.ok(side !== 'l' || !rounds[source].matches[match].bye);
+        }
+      }));
+    }
+  }
+});
+
+test('resume finds the next playable round and the conditional finals rematch', () => {
+  const rr = schedule(6, 2);
+  rr.slice(0, 3).forEach(r => r.matches.forEach(m => { m.score = scoreFor('a', 5); }));
+  assert.equal(resumeRound(rr), 3);
+  rr.slice(3).forEach(r => r.matches.forEach(m => { m.score = scoreFor('a', 5); }));
+  assert.equal(resumeRound(rr), 4);
+  const de = doubleKnockout(2, 1, () => .5);
+  assert.equal(resumeRound(de), 0);
+  de[0].matches[0].score = scoreFor('a', 5); syncBracket(de);
+  assert.equal(resumeRound(de), 1);
+  de[1].matches[0].score = scoreFor('b', 5); syncBracket(de);
+  assert.equal(resumeRound(de), 2);
+  de[2].matches[0].score = scoreFor('b', 5); syncBracket(de);
+  assert.equal(resumeRound(de), 2);
 });

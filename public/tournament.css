@@ -1,6 +1,6 @@
 /* The router focuses this non-interactive heading for screen readers. Keep
    Safari's focus ring off the heading without changing control focus styles. */
-#tournament-title:focus,#tp-pair-title:focus{outline:none}
+#tournament-title:focus,#tp-pair-title:focus,#tp-bracket-title:focus{outline:none}
 .tp-elimination[hidden]{display:none}
 #view-tournament .hero{margin-top:8px}
 #view-tournament .lede{margin-bottom:8px}
@@ -42,11 +42,36 @@
 .tp-trophy-rain{position:fixed;inset:0;overflow:hidden;z-index:60;pointer-events:none}
 .tp-trophy-rain span{position:absolute;top:0;line-height:1;transform:translateY(-200%)}
 @media(prefers-reduced-motion:reduce){.tp-trophy-rain{display:none}}
-.tp-bracket-round{margin:10px 0 0}
-.tp-bracket-round h4{margin:0;color:var(--muted);font-size:.9rem}
-.tp-bracket-list{margin:4px 0;padding:0;list-style:none}
-.tp-bracket-list li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.87rem;overflow-wrap:anywhere}
-.tp-bracket-score{white-space:nowrap}
+.tp-br-lanes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 .6rem}
+.tp-view-switch{margin:.65rem 0 .85rem}
+.tp-view-switch .btn{flex:1 0 auto}
+#view-tournament .tp-br-lanes .btn[aria-pressed=true]{background:var(--brand-soft);color:var(--ok);border-color:var(--ok);font-weight:750}
+.tp-bracket{min-width:0}
+.tp-br-jump{max-width:260px;margin-top:10px}
+.tp-br-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-inline:contain;padding:5px 3px 9px}
+.tp-br-scroll:focus-visible,.tp-br-card:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.tp-br-board{display:grid;position:relative;grid-auto-flow:column;grid-auto-columns:minmax(210px,1fr);gap:27px}
+.tp-br-column{display:flex;flex-direction:column;min-width:0;position:relative}
+.tp-br-column h4{font-size:.86rem;line-height:1.25;margin:.1rem 0 .35rem;padding:.5rem .6rem;border-radius:10px;background:var(--head);color:var(--text)}
+.tp-br-stack{display:flex;flex-direction:column;justify-content:space-around;gap:12px;flex:1}
+.tp-br-card{display:block;width:100%;min-width:0;padding:0;text-align:left;border:1px solid var(--line);border-radius:11px;background:var(--input);color:var(--text);font:inherit;overflow-wrap:anywhere;position:relative}
+button.tp-br-card{cursor:pointer;transition:border-color .16s,box-shadow .16s}
+@media(hover:hover){button.tp-br-card:hover{border-color:var(--brand);box-shadow:var(--shadow)}}
+.tp-br-card-head{display:flex;justify-content:space-between;gap:8px;padding:5px 8px;border-radius:10px 10px 0 0;background:var(--head);color:var(--muted);font-size:.72rem;font-weight:700}
+.tp-br-ready{color:var(--ok)}
+.tp-br-team{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 8px;border-top:1px solid var(--line);line-height:1.2;font-size:.86rem}
+.tp-br-team:last-child{border-radius:0 0 10px 10px}
+.tp-br-team small{display:block;color:var(--muted);margin-top:3px}
+.tp-br-team.tp-br-win{background:var(--brand-soft);font-weight:750;color:var(--ok)}
+.tp-br-win strong{font-variant-numeric:tabular-nums}
+.tp-br-lines{position:absolute;z-index:0;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
+.tp-br-lines path{stroke:var(--ok);stroke-width:1.5;opacity:.65;fill:none}
+.tp-br-controls{margin:.5rem 0 .75rem}
+.tp-br-controls .btn{margin-bottom:.15rem}
+.tp-records th[scope=row],.tp-records thead th:first-child{text-align:left}
+.tp-records .tp-record-champ{color:var(--ok);font-weight:800}
+.tp-match [id^=tp-winner-]:focus{outline:none}
+@media(prefers-reduced-motion:reduce){button.tp-br-card{transition:none}}
 
 #tournament-content{overflow-anchor:none}
 .tp-match-slot{display:flow-root;margin:12px 0}

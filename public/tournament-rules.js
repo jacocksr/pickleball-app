@@ -135,8 +135,62 @@
     return rounds;
   }
 
+  function redrawKnockout(count, courts, double, previous, random) {
+    if (!previous.length || previous.some(function (round) {
+      return round.matches.some(function (match) { return match.score !== null; });
+    })) return null;
+    var draw = double ? doubleKnockout : knockout;
+    function signature(round) {
+      return round.matches.map(function (match) {
+        return [match.a === null ? -1 : match.a, match.b === null ? -1 : match.b]
+          .sort(function (a, b) { return a - b; }).join(':');
+      }).join('|');
+    }
+    var before = signature(previous[0]), rounds;
+    for (var attempt = 0; attempt < 6; attempt++) {
+      rounds = draw(count, courts, random);
+      if (!rounds.length) return null;
+      if (signature(rounds[0]) !== before) return rounds;
+    }
+    // Guarantee a different draw even if the RNG repeats (or only two teams play).
+    var a = rounds[0].matches[0], b = rounds[0].matches[1] || a;
+    var sideA = a.a === null ? 'b' : 'a', sideB = b === a || b.a === null ? 'b' : 'a';
+    if (a === b) {
+      a.a = previous[0].matches[0].b;
+      a.b = previous[0].matches[0].a;
+    } else {
+      var team = a[sideA]; a[sideA] = b[sideB]; b[sideB] = team;
+    }
+    syncBracket(rounds);
+    return rounds;
+  }
+
+  function matchFeeds(rounds, r, m) {
+    var match = rounds[r].matches[m];
+    if (match.feeds) return match.feeds;
+    return match.from ? match.from.map(function (index) { return [r - 1, index, 'w']; }) : [];
+  }
+
+  function matchLabel(rounds, r, m) {
+    var number = m + 1;
+    for (var i = 0; i < r; i++) number += rounds[i].matches.length;
+    return 'M' + number;
+  }
+
   function isRoundAvailable(round) {
     return round.type !== 'reset' || round.matches[0].a !== null;
+  }
+
+  function resumeRound(rounds) {
+    var latest = 0;
+    for (var i = 0; i < rounds.length; i++) {
+      if (!isRoundAvailable(rounds[i])) continue;
+      latest = i;
+      if (rounds[i].matches.some(function (match) {
+        return !match.bye && !match.score && match.a !== null && match.b !== null;
+      })) return i;
+    }
+    return latest;
   }
 
   function winnerOf(match) {
@@ -212,6 +266,7 @@
 
   var rules = { pairPlayers: pairPlayers, schedule: schedule, knockout: knockout, doubleKnockout: doubleKnockout,
     isRoundAvailable: isRoundAvailable, syncBracket: syncBracket, champion: champion,
+    redrawKnockout: redrawKnockout, matchFeeds: matchFeeds, matchLabel: matchLabel, resumeRound: resumeRound,
     winnerOf: winnerOf, scoreFor: scoreFor, winnerPoints: winnerPoints, MAX_LOSING_SCORE: MAX_LOSING_SCORE, standings: standings };
   if (typeof module !== 'undefined' && module.exports) module.exports = rules;
   else root.DinkTournamentRules = rules;

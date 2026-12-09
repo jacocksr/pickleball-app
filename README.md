@@ -45,7 +45,9 @@ Choose the number of courts and either **Round robin** or **Knockout bracket**. 
 
 Tap the winning team and pick the losing score. For 0–9, the winner scores 11. Tap **10+** for a win-by-two finish (for example, 12–10 or 15–13). You can edit results. In a knockout, changing a winner clears any recorded later result that depends on that match, after confirmation.
 
-The current tournament and its scores stay in this browser, survive a reload, and do not change shared casual stats. Start a new tournament when you are done with the current one. The local setup supports two to sixteen doubles teams.
+Open **Bracket** during knockout play to follow the matchups, swipe between rounds, or tap a match to open scoring. Double elimination has separate Winners, Second chance, and Finals views. **Standings** shows team records and who is still in the running. **Redraw bracket** reshuffles the matchups before the first score without changing the teams or courts.
+
+The current tournament and its scores stay in this browser, survive a reload, and do not change shared casual stats. Reopening starts at the next playable round, or the final round if all games are done. Start a new tournament when you are done with the current one. The local setup supports two to sixteen doubles teams.
 
 ## Who can do what
 

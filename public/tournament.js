@@ -5,8 +5,8 @@
   var panel = document.getElementById('view-tournament');
   var content = document.getElementById('tournament-content');
   var status = document.getElementById('tournament-status');
-  var state = load(), roundIndex = 0, openScore = null, statusTimer = null, statusExit = null;
-  var stopTrophies = null;
+  var state = load(), roundIndex = state.rounds ? rules.resumeRound(state.rounds) : 0, openScore = null, statusTimer = null, statusExit = null;
+  var stopTrophies = null, activeView = 'games', bracketLane = 'upper';
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   var ease = 'cubic-bezier(.22,.68,.24,1)';
 
@@ -452,6 +452,7 @@
     }
     var label = 'Court ' + match.court;
     if (needsWaves) label = 'Wave ' + match.wave + ' · ' + label;
+    if (state.format === 'knockout') label = rules.matchLabel(state.rounds, roundIndex, matchIndex) + ' · ' + label;
     card.appendChild(el('h4', '', label));
     if (match.a === null || match.b === null) {
       card.appendChild(paragraph(matchup(match)));
@@ -473,6 +474,7 @@
       return card;
     }
     var prompt = el('p', 'muted hint', 'Tap the winning team.');
+    prompt.tabIndex = -1;
     prompt.id = 'tp-winner-' + matchIndex;
     card.appendChild(prompt);
     var options = el('div', 'tp-fields');
@@ -536,24 +538,56 @@
       (match.b === null ? 'TBD' : teamName(match.b));
   }
 
-  function bracket() {
+  function teamRecords(complete) {
     var box = el('section', 'panel tp-panel');
-    box.appendChild(el('h3', '', elimination() === 'double' ? 'Double-elimination bracket' : 'Knockout bracket'));
-    state.rounds.forEach(function (round, index) {
-      if (!rules.isRoundAvailable(round)) return;
-      var section = el('div', 'tp-bracket-round');
-      section.appendChild(el('h4', '', roundName(index)));
-      var list = el('ul', 'tp-bracket-list');
-      round.matches.forEach(function (match) {
-        var text = match.bye ? teamName(rules.winnerOf(match)) + ' · Bye' : matchup(match);
-        var li = el('li', '', text);
-        if (match.score) li.appendChild(el('strong', 'tp-bracket-score', match.score.join('–')));
-        list.appendChild(li);
-      });
-      section.appendChild(list);
-      box.appendChild(section);
+    box.appendChild(el('h3', '', complete ? 'Final team records' : 'Team records'));
+    box.appendChild(paragraph('See each team’s wins, losses, and bracket status.'));
+    var table = el('table', 'tp-standings tp-records'), head = el('thead'), row = el('tr');
+    ['Team', 'W', 'L', 'Status'].forEach(function (text, i) {
+      var th = el('th', '', text); th.scope = 'col';
+      if (i === 1 || i === 2) th.setAttribute('aria-label', i === 1 ? 'Wins' : 'Losses');
+      row.appendChild(th);
     });
+    head.appendChild(row); table.appendChild(head);
+    var body = el('tbody'), champion = rules.champion(state.teams.length, state.rounds, state.format);
+    var limit = elimination() === 'double' ? 2 : 1;
+    var entries = rules.standings(state.teams.length, state.rounds);
+    entries.sort(function (a, b) {
+      function group(entry) { return entry.team === champion ? 0 : entry.losses >= limit ? 3 : entry.losses ? 2 : 1; }
+      return group(a) - group(b) || b.wins - a.wins || a.team - b.team;
+    });
+    entries.forEach(function (entry) {
+      var tr = el('tr'), team = el('th', '', teamName(entry.team));
+      team.scope = 'row'; tr.appendChild(team);
+      tr.appendChild(el('td', '', entry.wins)); tr.appendChild(el('td', '', entry.losses));
+      var status = entry.team === champion ? 'Champion' : entry.losses >= limit ? 'Eliminated' :
+        entry.losses ? 'Second chance' : 'Undefeated';
+      tr.appendChild(el('td', entry.team === champion ? 'tp-record-champ' : '', status));
+      body.appendChild(tr);
+    });
+    table.appendChild(body); box.appendChild(table);
     return box;
+  }
+
+  function openBracketMatch(index, matchIndex) {
+    roundIndex = index;
+    activeView = 'games';
+    openScore = null;
+    render('phase');
+    focusTarget(state.rounds[index].matches[matchIndex].score ? 'tp-edit-' + matchIndex : 'tp-winner-' + matchIndex, true);
+  }
+
+  function redrawBracket() {
+    if (totals().scored) return;
+    var proposed = rules.redrawKnockout(state.teams.length, state.courts, elimination() === 'double', state.rounds);
+    if (!proposed) return;
+    update(function (next) { next.rounds = proposed; }, 'Bracket redrawn. Teams and courts stayed the same.', null, true, function () {
+      roundIndex = 0;
+      bracketLane = 'upper';
+      openScore = null;
+      render('phase');
+      focusTarget('tp-redraw', false);
+    });
   }
 
   function totals() {
@@ -586,24 +620,25 @@
   }
 
   function repaintResults(champion) {
-    var count = totals(), complete = count.scored === count.all, isKnockout = state.format === 'knockout';
+    var count = totals(), complete = count.scored === count.all;
     document.getElementById('tp-progress').textContent = count.scored + ' of ' + count.all + ' matches scored.';
     var banner = document.getElementById('tp-champion');
     var wasHidden = banner.hidden;
     showChampion(banner, champion);
     if (wasHidden && !banner.hidden) enter(banner, 8);
-    var summary = document.getElementById('tp-summary');
-    var nextSummary = isKnockout ? bracket() : standings(complete);
-    var positions = {};
-    if (!isKnockout && motionOK()) {
+    var summary = document.getElementById('tp-summary'), positions = {};
+    if (summary && motionOK()) {
       var oldTop = summary.getBoundingClientRect().top;
       Array.prototype.forEach.call(summary.querySelectorAll('[data-team]'), function (row) {
         positions[row.dataset.team] = row.getBoundingClientRect().top - oldTop;
       });
     }
-    nextSummary.id = summary.id;
-    summary.parentNode.replaceChild(nextSummary, summary);
-    if (motionOK() && !isKnockout) {
+    if (summary) {
+      var nextSummary = standings(complete);
+      nextSummary.id = summary.id;
+      summary.parentNode.replaceChild(nextSummary, summary);
+    }
+    if (summary && motionOK()) {
       var newTop = nextSummary.getBoundingClientRect().top;
       Array.prototype.forEach.call(nextSummary.querySelectorAll('[data-team]'), function (row) {
         var distance = positions[row.dataset.team] - (row.getBoundingClientRect().top - newTop);
@@ -618,17 +653,67 @@
     if (reset.classList.contains('tp-reset') === complete) reset.parentNode.replaceChild(resetButton(complete), reset);
   }
 
+  function switchTournamentView(view, focusId) {
+    if (activeView === view) return;
+    activeView = view;
+    if (view === 'bracket') bracketLane = window.DinkBracket.laneFor(state.rounds[roundIndex]);
+    openScore = null;
+    render('phase');
+    focusTarget(focusId || 'tp-view-' + view, Boolean(focusId));
+  }
+
   function active() {
     var count = totals(), complete = count.scored === count.all, isKnockout = state.format === 'knockout';
+    var views = el('div', 'tp-br-lanes tp-view-switch');
+    views.setAttribute('role', 'group');
+    views.setAttribute('aria-label', 'Tournament view');
+    var availableViews = isKnockout ? [['games', 'Games'], ['bracket', 'Bracket'], ['standings', 'Standings']] :
+      [['games', 'Games'], ['standings', 'Standings']];
+    availableViews.forEach(function (entry) {
+      var choice = button(entry[1], function () {
+        switchTournamentView(entry[0]);
+      }, 'small', 'tp-view-' + entry[0]);
+      choice.setAttribute('aria-pressed', String(activeView === entry[0]));
+      views.appendChild(choice);
+    });
+    content.appendChild(views);
+    var banner = el('div', 'tp-champion');
+    banner.id = 'tp-champion';
+    showChampion(banner, rules.champion(state.teams.length, state.rounds, state.format));
+    content.appendChild(banner);
+    if (activeView === 'bracket') {
+      var graphic = window.DinkBracket.render({
+        rounds: state.rounds, round: roundIndex, roundName: roundName, teamName: teamName,
+        double: elimination() === 'double', lane: bracketLane, smooth: motionOK(), openMatch: openBracketMatch,
+        selectLane: function (lane) {
+          if (bracketLane === lane) return;
+          bracketLane = lane;
+          render('phase');
+          focusTarget('tp-br-lane-' + lane, false);
+        }
+      });
+      var controls = el('div', 'tp-br-controls');
+      if (!count.scored && state.teams.length > 2) {
+        controls.appendChild(button('Redraw bracket', redrawBracket, 'small', 'tp-redraw'));
+        controls.appendChild(paragraph('Keeps teams and courts. Available before scoring.'));
+      } else if (count.scored) controls.appendChild(paragraph('The draw locks once a score is entered.'));
+      else controls.appendChild(paragraph('With two teams there’s only one possible matchup.'));
+      graphic.insertBefore(controls, graphic.children[1]);
+      content.appendChild(graphic);
+    } else if (activeView === 'standings') {
+      content.appendChild(isKnockout ? teamRecords(complete) : standings(complete));
+    } else {
+      renderGames(count, complete, isKnockout);
+    }
+    content.appendChild(resetButton(complete));
+  }
+
+  function renderGames(count, complete, isKnockout) {
     var box = el('section', 'panel tp-panel');
     var title = el('h3', '', roundName(roundIndex));
     title.id = 'tp-round-title'; title.tabIndex = -1; box.appendChild(title);
     var progress = paragraph(count.scored + ' of ' + count.all + ' matches scored.');
     progress.id = 'tp-progress';
-    var banner = el('div', 'tp-champion');
-    banner.id = 'tp-champion';
-    showChampion(banner, rules.champion(state.teams.length, state.rounds, state.format));
-    box.appendChild(banner);
     box.appendChild(progress);
     var round = state.rounds[roundIndex];
     if (round.type === 'grand') box.appendChild(paragraph('The undefeated team needs one win. If the second-chance team wins this game, both teams play a deciding rematch.'));
@@ -654,11 +739,16 @@
     var previous = button('Previous round', function () { move(-1); }, 'small');
     var next = button('Next round', function () { move(1); }, 'small', 'tp-next-round');
     previous.disabled = roundIndex === 0; next.disabled = roundIndex >= lastRound();
-    nav.appendChild(previous); nav.appendChild(next); box.appendChild(nav); content.appendChild(box);
-    var summary = isKnockout ? bracket() : standings(complete);
-    summary.id = 'tp-summary';
-    content.appendChild(summary);
-    content.appendChild(resetButton(complete));
+    nav.appendChild(previous); nav.appendChild(next);
+    if (isKnockout) nav.appendChild(button('View bracket', function () {
+      switchTournamentView('bracket', 'tp-bracket-title');
+    }, 'small ghost'));
+    box.appendChild(nav); content.appendChild(box);
+    if (!isKnockout) {
+      var summary = standings(complete);
+      summary.id = 'tp-summary';
+      content.appendChild(summary);
+    }
   }
 
   function render(reason) {
@@ -669,8 +759,10 @@
       });
       Array.prototype.forEach.call(content.querySelectorAll('[data-entry]'), function (row) { oldEntries[row.dataset.entry] = true; });
     }
+    var graphic = content.querySelector('.tp-bracket');
+    if (graphic) graphic.dispose();
     content.textContent = '';
-    if (!state.rounds) { roundIndex = 0; setup(); }
+    if (!state.rounds) { roundIndex = 0; activeView = 'games'; setup(); }
     else active();
     if (reason === 'setup') {
       Array.prototype.forEach.call(content.querySelectorAll('[data-setup]'), function (p) {
@@ -680,7 +772,7 @@
         if (!oldEntries[row.dataset.entry]) enter(row, 4);
       });
     } else if (reason) {
-      enter(content.firstElementChild, reason === 'phase' ? 6 : 0,
+      enter(content.querySelector('.tp-panel'), reason === 'phase' ? 6 : 0,
         reason === 'next' ? 10 : reason === 'previous' ? -10 : 0);
     }
   }
