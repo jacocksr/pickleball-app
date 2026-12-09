@@ -5,7 +5,47 @@
   var panel = document.getElementById('view-tournament');
   var content = document.getElementById('tournament-content');
   var status = document.getElementById('tournament-status');
-  var state = load(), roundIndex = 0, openScore = null;
+  var state = load(), roundIndex = 0, openScore = null, statusTimer = null, statusExit = null;
+  var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+  var ease = 'cubic-bezier(.22,.68,.24,1)';
+
+  function motionOK() { return typeof content.animate === 'function' && !(calm && calm.matches); }
+  function enter(node, y, x) {
+    if (node && motionOK()) node.animate([
+      { opacity: .35, transform: 'translate(' + (x || 0) + 'px,' + y + 'px)' },
+      { opacity: 1, transform: 'none' }
+    ], { duration: 175, easing: ease });
+  }
+  function resizeFrom(node, from) {
+    if (!motionOK()) return;
+    var to = node.getBoundingClientRect().height;
+    if (Math.abs(to - from) < 2) return;
+    node.classList.add('tp-resizing');
+    var effect = node.animate([{ height: from + 'px' }, { height: to + 'px' }], { duration: 210, easing: ease });
+    node.tpResize = effect;
+    effect.onfinish = effect.oncancel = function () {
+      if (node.tpResize !== effect) return;
+      node.tpResize = null;
+      node.classList.remove('tp-resizing');
+    };
+  }
+  function stopResize(node) {
+    if (!node.tpResize) return;
+    node.tpResize.cancel();
+    node.tpResize = null;
+    node.classList.remove('tp-resizing');
+  }
+  function focusTarget(id, reveal) {
+    var target = document.getElementById(id);
+    if (!target || target.disabled) target = document.getElementById('tournament-title');
+    target.focus({ preventScroll: true });
+    if (!reveal) return;
+    var rect = target.getBoundingClientRect();
+    var height = window.visualViewport ? window.visualViewport.height : window.innerHeight;
+    if (rect.top < 80 || rect.bottom > height - 120) {
+      target.scrollIntoView({ block: 'center', behavior: motionOK() ? 'smooth' : 'auto' });
+    }
+  }
 
   function blank() { return { players: [], teams: [], rounds: null, courts: 1, format: 'round-robin' }; }
   function load() {
@@ -16,21 +56,29 @@
     return blank();
   }
   function say(message, error) {
+    clearTimeout(statusTimer);
+    if (statusExit) { statusExit.cancel(); statusExit = null; }
+    var changed = status.textContent !== message;
     status.textContent = message;
     status.className = 'status' + (error ? ' error' : '');
+    if (!message) return;
+    if (changed) enter(status, 5);
+    statusTimer = setTimeout(function () {
+      if (!motionOK()) { status.textContent = ''; return; }
+      statusExit = status.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150 });
+      statusExit.onfinish = function () { status.textContent = ''; statusExit = null; };
+    }, error ? 4800 : 2800);
   }
-  function update(change, message, focusId, keepView) {
+  function update(change, message, focusId, keepView, paint) {
     var next = JSON.parse(JSON.stringify(state));
     change(next);
     try { localStorage.setItem(key, JSON.stringify(next)); }
     catch (e) { say('Could not save on this device. Check browser storage and try again.', true); return false; }
+    var changedPhase = Boolean(state.rounds) !== Boolean(next.rounds);
     state = next;
-    if (!keepView) render();
-    if (focusId) {
-      var target = document.getElementById(focusId);
-      if (target && !target.disabled) target.focus();
-      else document.getElementById('tournament-title').focus();
-    }
+    if (paint) paint();
+    else if (!keepView) render(changedPhase ? 'phase' : 'setup');
+    if (focusId) focusTarget(focusId, changedPhase);
     say(message || '');
     return true;
   }
@@ -82,6 +130,7 @@
 
   function setup() {
     var roster = el('section', 'panel tp-panel');
+    roster.dataset.setup = 'players';
     roster.appendChild(el('h3', '', '1. Pick your players'));
     var fromRoster = selectPlayer('tp-roster-player', 'Add from the roster', P.state().players.filter(function (p) {
       return !state.players.some(function (x) { return x.id === p.id; });
@@ -106,6 +155,7 @@
       roster.appendChild(paragraph(waiting.length + (waiting.length === 1 ? ' player needs a partner.' : ' players need partners.')));
       waiting.forEach(function (p) {
         var li = el('li', 'tp-line', p.name);
+        li.dataset.entry = 'player-' + p.id;
         var remove = button('Remove', function () {
           update(function (next) { next.players = next.players.filter(function (x) { return x.id !== p.id; }); }, p.name + ' removed.', 'tp-add');
         }, 'small ghost');
@@ -118,12 +168,14 @@
     content.appendChild(roster);
 
     var pairBox = el('section', 'panel tp-panel');
+    pairBox.dataset.setup = 'teams';
     pairBox.appendChild(el('h3', '', '2. Set your teams'));
     pairBox.appendChild(paragraph('Add known pairs first, then shuffle the solo players. All teams stay together for the tournament.'));
     if (state.teams.length) {
       var teams = el('ul', 'tp-list');
       state.teams.forEach(function (team, i) {
         var li = el('li', 'tp-line', teamName(i));
+        li.dataset.entry = 'team-' + team.ids.slice().sort().join('-');
         var undo = button('Unpair', function () {
           update(function (next) { next.teams.splice(i, 1); }, 'Pair removed. Both players are available again.', 'tp-first');
         }, 'small ghost');
@@ -178,6 +230,7 @@
     format.addEventListener('change', function () {
       if (!update(function (next) { next.format = format.value; }, '', null, true)) format.value = state.format || 'round-robin';
       describeFormat();
+      enter(formatHint, 3);
     });
     describeFormat();
     startBox.appendChild(formatHint);
@@ -221,12 +274,13 @@
     rules.standings(state.teams.length, state.rounds).forEach(function (entry) {
       var tr = el('tr'), team = el('th', '', teamName(entry.team));
       team.scope = 'row';
+      tr.dataset.team = entry.team;
       tr.appendChild(el('td', '', entry.rank)); tr.appendChild(team);
       tr.appendChild(el('td', '', entry.wins)); tr.appendChild(el('td', '', entry.losses));
       tr.appendChild(el('td', '', (entry.diff > 0 ? '+' : '') + entry.diff));
       body.appendChild(tr);
     });
-    table.appendChild(body); box.appendChild(table); content.appendChild(box);
+    table.appendChild(body); box.appendChild(table); return box;
   }
 
   function saveScore(matchIndex, winner, low) {
@@ -241,7 +295,10 @@
     openScore = null;
     if (!update(function (next) { next.rounds = proposed; },
       'Final: ' + Math.max.apply(null, score) + '–' + low + '.' + (cleared ? ' Dependent results cleared.' : ''),
-      'tp-edit-' + matchIndex)) openScore = editing;
+      'tp-edit-' + matchIndex, true, function () {
+        repaintMatch(matchIndex, 'saved');
+        repaintResults();
+      })) openScore = editing;
   }
 
   function losingScore(match, matchIndex, winner) {
@@ -271,10 +328,16 @@
       b.type = 'button';
       b.addEventListener('click', function () {
         if (n < 10) { saveScore(matchIndex, winner, n); return; }
+        var slot = document.getElementById('tp-match-' + matchIndex);
+        var from = slot.getBoundingClientRect().height;
+        stopResize(slot);
+        var opening = more.hidden;
         more.hidden = false;
         b.setAttribute('aria-expanded', 'true');
         refresh();
-        save.focus();
+        resizeFrom(slot, from);
+        if (opening) enter(more, 5);
+        focusTarget(save.id, true);
       });
       b.setAttribute('aria-pressed', String(n === 10 ? current >= 10 : current === n));
       if (n === 10) {
@@ -287,11 +350,11 @@
     }
     for (var i = 0; i <= 10; i++) chips.appendChild(chip(i));
     box.appendChild(chips);
-    var minus = button('−', function () { low = Math.max(10, low - 1); refresh(); }, 'small');
+    var minus = button('−', function () { low = Math.max(10, low - 1); refresh(); enter(amount, -3); }, 'small');
     minus.setAttribute('aria-label', 'One less');
-    var plus = button('+', function () { low = Math.min(rules.MAX_LOSING_SCORE, low + 1); refresh(); }, 'small');
+    var plus = button('+', function () { low = Math.min(rules.MAX_LOSING_SCORE, low + 1); refresh(); enter(amount, 3); }, 'small');
     plus.setAttribute('aria-label', 'One more');
-    var save = button('Save score', function () { saveScore(matchIndex, winner, low); }, 'small primary');
+    var save = button('Save score', function () { saveScore(matchIndex, winner, low); }, 'small primary', 'tp-save-' + matchIndex);
     more.appendChild(minus); more.appendChild(amount); more.appendChild(plus);
     more.appendChild(save); more.appendChild(note);
     refresh();
@@ -322,9 +385,7 @@
     if (match.score && !opened) {
       card.appendChild(paragraph(matchup(match)));
       card.appendChild(button('Edit score', function () {
-        openScore = { match: matchIndex, winner: match.score[0] > match.score[1] ? 'a' : 'b' };
-        render();
-        document.getElementById('tp-losing-' + matchIndex).focus();
+        setEditor(matchIndex, match.score[0] > match.score[1] ? 'a' : 'b');
       }, 'small', 'tp-edit-' + matchIndex));
       return card;
     }
@@ -337,9 +398,7 @@
     ['a', 'b'].forEach(function (side) {
       var selected = opened && openScore.winner === side;
       var choice = button(teamName(match[side]), function () {
-        openScore = { match: matchIndex, winner: side };
-        render();
-        document.getElementById('tp-losing-' + matchIndex).focus();
+        setEditor(matchIndex, side);
       }, 'tp-team ' + (selected ? 'primary' : ''), 'tp-team-' + matchIndex + '-' + side);
       choice.setAttribute('aria-pressed', String(Boolean(selected)));
       options.appendChild(choice);
@@ -348,12 +407,36 @@
     if (opened) {
       card.appendChild(losingScore(match, matchIndex, openScore.winner));
       card.appendChild(button('Cancel', function () {
+        var winner = openScore.winner;
         openScore = null;
-        render();
-        document.getElementById((match.score ? 'tp-edit-' : 'tp-team-') + matchIndex + (match.score ? '' : '-a')).focus();
+        repaintMatch(matchIndex, 'close');
+        focusTarget((match.score ? 'tp-edit-' : 'tp-team-') + matchIndex + (match.score ? '' : '-' + winner), false);
       }, 'small ghost'));
     }
     return card;
+  }
+
+  function repaintMatch(index, kind) {
+    var round = state.rounds[roundIndex], slot = document.getElementById('tp-match-' + index);
+    var from = slot.getBoundingClientRect().height;
+    stopResize(slot);
+    var card = matchCard(round.matches[index], index, round.matches.some(function (m) { return m.wave > 1; }));
+    slot.replaceChild(card, slot.firstChild);
+    resizeFrom(slot, from);
+    if (kind === 'edit') {
+      enter(card.querySelector('.tp-team[aria-pressed=true]'), 0);
+      enter(card.querySelector('.tp-score-picker'), 5);
+    }
+    if (kind === 'saved') enter(card.querySelector('.tp-final'), 4);
+  }
+
+  function setEditor(index, winner) {
+    var previous = openScore;
+    if (previous && previous.match === index && previous.winner === winner) return;
+    openScore = { match: index, winner: winner };
+    if (previous && previous.match !== index) repaintMatch(previous.match, 'close');
+    repaintMatch(index, 'edit');
+    focusTarget('tp-losing-' + index, true);
   }
 
   function roundName(index) {
@@ -384,45 +467,119 @@
       section.appendChild(list);
       box.appendChild(section);
     });
-    content.appendChild(box);
+    return box;
   }
 
-  function active() {
-    var all = 0, scored = 0, isKnockout = state.format === 'knockout';
+  function totals() {
+    var all = 0, scored = 0;
     state.rounds.forEach(function (round) { round.matches.forEach(function (m) {
       if (!m.bye) { all++; if (m.score) scored++; }
     }); });
+    return { all: all, scored: scored };
+  }
+  function resetButton(complete) {
+    return button(complete ? 'New tournament' : 'Reset tournament', function () {
+      if (!window.confirm('Clear this tournament and its scores from this device?')) return;
+      openScore = null;
+      update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today');
+    }, complete ? 'small ghost' : 'small danger tp-reset', 'tp-reset');
+  }
+  function repaintResults() {
+    var count = totals(), complete = count.scored === count.all, isKnockout = state.format === 'knockout';
+    document.getElementById('tp-progress').textContent = count.scored + ' of ' + count.all + ' matches scored.';
+    var banner = document.getElementById('tp-champion');
+    var champion = isKnockout && complete && rules.winnerOf(state.rounds[state.rounds.length - 1].matches[0]);
+    var wasHidden = banner.hidden;
+    banner.hidden = !isKnockout || !complete;
+    banner.textContent = banner.hidden ? '' : 'Champion: ' + teamName(champion);
+    if (wasHidden && !banner.hidden) { resizeFrom(banner, 0); enter(banner, 3); }
+    var summary = document.getElementById('tp-summary');
+    var nextSummary = isKnockout ? bracket() : standings(complete);
+    var positions = {};
+    if (!isKnockout && motionOK()) {
+      var oldTop = summary.getBoundingClientRect().top;
+      Array.prototype.forEach.call(summary.querySelectorAll('[data-team]'), function (row) {
+        positions[row.dataset.team] = row.getBoundingClientRect().top - oldTop;
+      });
+    }
+    nextSummary.id = summary.id;
+    summary.parentNode.replaceChild(nextSummary, summary);
+    if (motionOK() && !isKnockout) {
+      var newTop = nextSummary.getBoundingClientRect().top;
+      Array.prototype.forEach.call(nextSummary.querySelectorAll('[data-team]'), function (row) {
+        var distance = positions[row.dataset.team] - (row.getBoundingClientRect().top - newTop);
+        if (Math.abs(distance) > 1) row.animate([
+          { transform: 'translateY(' + Math.max(-120, Math.min(120, distance)) + 'px)' },
+          { transform: 'none' }
+        ], { duration: 200, easing: ease });
+      });
+    }
+    var reset = document.getElementById('tp-reset');
+    if (reset.classList.contains('tp-reset') === complete) reset.parentNode.replaceChild(resetButton(complete), reset);
+  }
+
+  function active() {
+    var count = totals(), complete = count.scored === count.all, isKnockout = state.format === 'knockout';
     var box = el('section', 'panel tp-panel');
     var title = el('h3', '', roundName(roundIndex));
     title.id = 'tp-round-title'; title.tabIndex = -1; box.appendChild(title);
-    box.appendChild(paragraph(scored + ' of ' + all + ' matches scored.'));
-    if (isKnockout && scored === all) {
-      var champion = rules.winnerOf(state.rounds[state.rounds.length - 1].matches[0]);
-      box.appendChild(el('p', 'tp-champion', 'Champion: ' + teamName(champion)));
-    }
+    var progress = paragraph(count.scored + ' of ' + count.all + ' matches scored.');
+    progress.id = 'tp-progress';
+    box.appendChild(progress);
+    var banner = el('p', 'tp-champion');
+    banner.id = 'tp-champion';
+    banner.hidden = !isKnockout || !complete;
+    if (!banner.hidden) banner.textContent = 'Champion: ' + teamName(rules.winnerOf(state.rounds[state.rounds.length - 1].matches[0]));
+    box.appendChild(banner);
     var round = state.rounds[roundIndex];
     if (round.bye !== null) box.appendChild(paragraph('Bye this round: ' + teamName(round.bye) + '.'));
     var needsWaves = round.matches.some(function (match) { return match.wave > 1; });
-    round.matches.forEach(function (m, i) { box.appendChild(matchCard(m, i, needsWaves)); });
+    round.matches.forEach(function (m, i) {
+      var slot = el('div', 'tp-match-slot');
+      slot.id = 'tp-match-' + i;
+      slot.appendChild(matchCard(m, i, needsWaves));
+      box.appendChild(slot);
+    });
     var nav = el('div', 'row');
-    function move(by) { roundIndex += by; openScore = null; render(); document.getElementById('tp-round-title').focus(); say(''); }
+    function move(by) {
+      roundIndex += by;
+      openScore = null;
+      render(by > 0 ? 'next' : 'previous');
+      focusTarget('tp-round-title', true);
+      say('');
+    }
     var previous = button('Previous round', function () { move(-1); }, 'small');
     var next = button('Next round', function () { move(1); }, 'small');
     previous.disabled = roundIndex === 0; next.disabled = roundIndex === state.rounds.length - 1;
     nav.appendChild(previous); nav.appendChild(next); box.appendChild(nav); content.appendChild(box);
-    if (isKnockout) bracket();
-    else standings(scored === all);
-    content.appendChild(button(scored === all ? 'New tournament' : 'Reset tournament', function () {
-      if (!window.confirm('Clear this tournament and its scores from this device?')) return;
-      openScore = null;
-      update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today');
-    }, scored === all ? 'small ghost' : 'small danger tp-reset'));
+    var summary = isKnockout ? bracket() : standings(complete);
+    summary.id = 'tp-summary';
+    content.appendChild(summary);
+    content.appendChild(resetButton(complete));
   }
 
-  function render() {
+  function render(reason) {
+    var heights = {}, oldEntries = {};
+    if (reason === 'setup' && motionOK()) {
+      Array.prototype.forEach.call(content.querySelectorAll('[data-setup]'), function (p) {
+        heights[p.dataset.setup] = p.getBoundingClientRect().height;
+      });
+      Array.prototype.forEach.call(content.querySelectorAll('[data-entry]'), function (row) { oldEntries[row.dataset.entry] = true; });
+    }
     content.textContent = '';
     if (!state.rounds) { roundIndex = 0; setup(); }
     else active();
+    if (reason === 'setup') {
+      Array.prototype.forEach.call(content.querySelectorAll('[data-setup]'), function (p) {
+        if (heights[p.dataset.setup]) resizeFrom(p, heights[p.dataset.setup]);
+      });
+      Array.prototype.forEach.call(content.querySelectorAll('[data-entry]'), function (row) {
+        if (!oldEntries[row.dataset.entry]) enter(row, 4);
+      });
+    } else if (reason) {
+      enter(content.firstElementChild, reason === 'phase' ? 6 : 0,
+        reason === 'next' ? 10 : reason === 'previous' ? -10 : 0);
+    }
   }
   window.PB.tournament = {
     open: function (focus) {

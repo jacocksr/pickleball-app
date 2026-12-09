@@ -1,7 +1,7 @@
 #view-tournament .hero{margin-top:8px}
 #view-tournament .lede{margin-bottom:8px}
-#tournament-status{position:sticky;top:5px;z-index:2;margin:0 0 10px;background:var(--page);border-radius:10px;padding:5px 8px}
-#tournament-status:empty{position:absolute;width:1px;height:1px;overflow:hidden;padding:0;margin:0}
+#tournament-status{position:fixed;inset-inline:0;bottom:calc(112px + env(safe-area-inset-bottom,0px));z-index:22;width:fit-content;max-width:calc(100% - 32px);min-height:0;margin:0 auto;background:var(--card);border:1px solid var(--line);border-radius:999px;padding:8px 14px;box-shadow:var(--shadow);pointer-events:none;text-align:center}
+#tournament-status:empty{width:1px;height:1px;overflow:hidden;padding:0;border:0;box-shadow:none}
 #view-tournament .btn{min-height:44px;white-space:normal}
 #view-tournament .btn.primary{background:#126845}
 .tp-panel h3{font-size:1.12rem;margin-bottom:8px}
@@ -30,3 +30,12 @@
 .tp-bracket-list{margin:4px 0;padding:0;list-style:none}
 .tp-bracket-list li{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-bottom:1px solid var(--line);font-size:.87rem;overflow-wrap:anywhere}
 .tp-bracket-score{white-space:nowrap}
+
+#tournament-content{overflow-anchor:none}
+.tp-match-slot{display:flow-root;margin:12px 0}
+.tp-match-slot .tp-match{margin:0}
+.tp-resizing{overflow:hidden}
+#view-tournament select,#view-tournament .btn,#view-tournament .scchips button{transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s,opacity .16s,transform .12s}
+#view-tournament .scchips button:active{transform:scale(.96)}
+#view-tournament .btn:active:not(:disabled){transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){#view-tournament select,#view-tournament .btn,#view-tournament .scchips button{transition:none!important}}
