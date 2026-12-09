@@ -432,7 +432,6 @@
         ctx.lineTo(tx, ty);
         ctx.stroke();
       }
-      if (trophies) { drawTrophy(b); return; }
       var s = b.r / 9;
       ctx.save();
       ctx.translate(b.x, b.y);
