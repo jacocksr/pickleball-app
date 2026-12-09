@@ -198,8 +198,20 @@
     return rows;
   }
 
+  // No winner before the last required score, or if round-robin leaders
+  // still share first after the existing point-differential tiebreaker.
+  function champion(count, rounds, format) {
+    var played = rounds.filter(isRoundAvailable);
+    if (!played.length || played.some(function (round) {
+      return round.matches.some(function (match) { return !match.bye && !match.score; });
+    })) return null;
+    if (format === 'knockout') return winnerOf(played[played.length - 1].matches[0]);
+    var rows = standings(count, played);
+    return rows.length > 1 && rows[1].rank !== 1 ? rows[0].team : null;
+  }
+
   var rules = { pairPlayers: pairPlayers, schedule: schedule, knockout: knockout, doubleKnockout: doubleKnockout,
-    isRoundAvailable: isRoundAvailable, syncBracket: syncBracket,
+    isRoundAvailable: isRoundAvailable, syncBracket: syncBracket, champion: champion,
     winnerOf: winnerOf, scoreFor: scoreFor, winnerPoints: winnerPoints, MAX_LOSING_SCORE: MAX_LOSING_SCORE, standings: standings };
   if (typeof module !== 'undefined' && module.exports) module.exports = rules;
   else root.DinkTournamentRules = rules;

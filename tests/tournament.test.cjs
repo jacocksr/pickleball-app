@@ -1,6 +1,6 @@
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
-const { pairPlayers, schedule, knockout, doubleKnockout, isRoundAvailable, syncBracket, winnerOf, scoreFor, standings } = require('../public/tournament-rules.js');
+const { pairPlayers, schedule, knockout, doubleKnockout, isRoundAvailable, champion, syncBracket, winnerOf, scoreFor, standings } = require('../public/tournament-rules.js');
 
 test('solo pairing preserves inputs, avoids duplicate players and returns an odd leftover', () => {
   const ids = [1, 2, 3, 4, 5];
@@ -203,4 +203,34 @@ test('a grand-final edit can remove a completed reset without affecting other ga
   assert.equal(rematch.score, null);
   assert.deepEqual(opening.score, [11, 4]);
   assert.equal(winnerOf(grand), winnerOf(opening));
+});
+
+test('a champion is only crowned after all required scores, including a double-elimination rematch', () => {
+  const rounds = doubleKnockout(2, 1, () => 0);
+  const [opening, grand, rematch] = rounds.map(r => r.matches[0]);
+  opening.score = scoreFor('a', 6);
+  syncBracket(rounds);
+  assert.equal(champion(2, rounds, 'knockout'), null);
+  grand.score = scoreFor('a', 3);
+  syncBracket(rounds);
+  assert.equal(champion(2, rounds, 'knockout'), grand.a);
+  grand.score = scoreFor('b', 3);
+  syncBracket(rounds);
+  assert.equal(champion(2, rounds, 'knockout'), null);
+  rematch.score = scoreFor('b', 6);
+  assert.equal(champion(2, rounds, 'knockout'), rematch.b);
+});
+
+test('round robin crowns the sole top-ranked team and does not break exact ties', () => {
+  const rounds = schedule(3, 1);
+  const byPair = new Map([[0, 1], [1, 2], [2, 0]]);
+  assert.equal(champion(3, rounds, 'round-robin'), null);
+  for (const r of rounds) {
+    const m = r.matches[0];
+    m.score = scoreFor(byPair.get(m.a) === m.b ? 'a' : 'b', 9);
+  }
+  assert.equal(champion(3, rounds, 'round-robin'), null);
+  const m = rounds.find(r => r.matches[0].a === 0 && r.matches[0].b === 1).matches[0];
+  m.score = scoreFor('a', 6);
+  assert.equal(champion(3, rounds, 'round-robin'), 0);
 });

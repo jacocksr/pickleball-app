@@ -1,6 +1,6 @@
 /* The router focuses this non-interactive heading for screen readers. Keep
    Safari's focus ring off the heading without changing control focus styles. */
-#tournament-title:focus{outline:none}
+#tournament-title:focus,#tp-pair-title:focus{outline:none}
 .tp-elimination[hidden]{display:none}
 #view-tournament .hero{margin-top:8px}
 #view-tournament .lede{margin-bottom:8px}
@@ -27,8 +27,21 @@
 #view-tournament .btn.tp-reset{border-radius:999px;color:var(--danger);border-color:var(--danger);background:#fff2f0}
 [data-theme=dark] #view-tournament .btn.tp-reset{background:#301d1c}
 #view-tournament .tp-reset:focus-visible{outline-color:var(--danger)}
-.tp-final,.tp-champion{font-weight:750;overflow-wrap:anywhere}
-.tp-champion{border-radius:12px;background:var(--brand-soft);padding:10px 12px}
+.tp-final{font-weight:750;overflow-wrap:anywhere}
+.tp-winner-check{display:grid;place-items:center;width:1.65rem;height:1.65rem;margin:.35rem auto 0;border-radius:50%;background:#126845;color:#fff;font-size:1.2rem;font-weight:800;line-height:1}
+.tp-team[aria-pressed=true] .tp-winner-check{background:#e8fff2;color:#0d5737}
+.tp-final .tp-winner-check{margin-inline:0}
+[data-theme=dark] .tp-final .tp-winner-check{background:var(--brand);color:#04210f}
+.tp-champion{display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:12px;margin:10px 0 12px;padding:12px 14px;border:2px solid #ac740e;border-radius:20px;background:linear-gradient(135deg,#ffefbd,#fffbef);color:#412a08;box-shadow:0 6px 18px rgba(151,97,8,.19)}
+.tp-champion[hidden]{display:none}
+[data-theme=dark] .tp-champion{border-color:#efbf51;background:linear-gradient(135deg,#4e3511,#2a2010);color:#fff3ca;box-shadow:0 4px 22px rgba(239,171,40,.24)}
+.tp-champion-icon{display:grid;place-items:center;width:2.75rem;height:2.75rem;border-radius:50%;border:1px solid currentColor;background:rgba(245,185,49,.19);font-size:1.56rem;line-height:1}
+.tp-champion-body,.tp-champion-label,.tp-champion-name{display:block}
+.tp-champion-label{font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
+.tp-champion-name{margin-top:2px;font-size:clamp(1rem,4.5vw,1.32rem);line-height:1.2;overflow-wrap:anywhere}
+.tp-trophy-rain{position:fixed;inset:0;overflow:hidden;z-index:60;pointer-events:none}
+.tp-trophy-rain span{position:absolute;top:0;line-height:1;transform:translateY(-200%)}
+@media(prefers-reduced-motion:reduce){.tp-trophy-rain{display:none}}
 .tp-bracket-round{margin:10px 0 0}
 .tp-bracket-round h4{margin:0;color:var(--muted);font-size:.9rem}
 .tp-bracket-list{margin:4px 0;padding:0;list-style:none}

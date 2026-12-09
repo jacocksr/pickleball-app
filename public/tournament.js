@@ -6,6 +6,7 @@
   var content = document.getElementById('tournament-content');
   var status = document.getElementById('tournament-status');
   var state = load(), roundIndex = 0, openScore = null, statusTimer = null, statusExit = null;
+  var stopTrophies = null;
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   var ease = 'cubic-bezier(.22,.68,.24,1)';
 
@@ -35,6 +36,44 @@
     node.tpResize = null;
     node.classList.remove('tp-resizing');
   }
+  function celebrateChampion() {
+    if (stopTrophies) stopTrophies();
+    if (!motionOK()) return;
+    // A quick, non-interactive nod to Play's pickleball drop.
+    var rain = el('div', 'tp-trophy-rain');
+    rain.setAttribute('aria-hidden', 'true');
+    document.body.appendChild(rain);
+    var height = window.innerHeight, timer;
+    function cleanup() {
+      clearTimeout(timer);
+      window.removeEventListener('hashchange', cleanup);
+      if (calm && calm.removeEventListener) calm.removeEventListener('change', cleanup);
+      rain.remove();
+      stopTrophies = null;
+    }
+    stopTrophies = cleanup;
+    window.addEventListener('hashchange', cleanup);
+    if (calm && calm.addEventListener) calm.addEventListener('change', cleanup);
+    for (var i = 0; i < 20; i++) {
+      var trophy = el('span', '', '🏆');
+      var size = 24 + Math.random() * 20;
+      var drift = (Math.random() - .5) * 64, turn = (Math.random() - .5) * 135;
+      trophy.style.left = (5 + (i * 7 % 20 + Math.random()) * 4.5) + '%';
+      trophy.style.fontSize = size + 'px';
+      rain.appendChild(trophy);
+      var floor = Math.max(0, height - size * 1.25);
+      function pose(x, y, a) { return 'translate(' + x + 'px,' + y + 'px) rotate(' + a + 'deg)'; }
+      trophy.animate([
+        { transform: pose(0, -size * 2, -turn), opacity: 1, easing: 'cubic-bezier(.52,.06,.85,.45)' },
+        { transform: pose(drift, floor, turn), offset: .64, easing: 'ease-out' },
+        { transform: pose(drift * 1.12, floor - 24, turn * 1.08), offset: .76, easing: 'ease-in' },
+        { transform: pose(drift * 1.2, floor, turn * 1.15), opacity: 1, offset: .88 },
+        { transform: pose(drift * 1.25, height + size, turn * 1.2), opacity: 0 }
+      ], { duration: 1350 + Math.random() * 300, delay: i * 35, fill: 'both' });
+    }
+    timer = setTimeout(cleanup, 2400);
+  }
+
   function focusTarget(id, reveal) {
     var target = document.getElementById(id);
     if (!target || target.disabled) target = document.getElementById('tournament-title');
@@ -175,7 +214,8 @@
 
     var pairBox = el('section', 'panel tp-panel');
     pairBox.dataset.setup = 'teams';
-    pairBox.appendChild(el('h3', '', '2. Set your teams'));
+    var pairTitle = el('h3', '', '2. Set your teams');
+    pairTitle.id = 'tp-pair-title'; pairTitle.tabIndex = -1; pairBox.appendChild(pairTitle);
     pairBox.appendChild(paragraph('Add known pairs first, then shuffle the solo players. All teams stay together for the tournament.'));
     if (state.teams.length) {
       var teams = el('ul', 'tp-list');
@@ -199,10 +239,10 @@
     var pairActions = el('div', 'row');
     var manual = button('Add fixed team', function () {
       var a = first.select.value, b = second.select.value;
-      if (!a || !b || a === b) { say('Choose two different players.', true); (!a ? first.select : second.select).focus(); return; }
+      if (!a || !b || a === b) { say('Choose two different players.', true); return; }
       var ids = [a, b].map(function (value) { return waiting.find(function (p) { return String(p.id) === value; }).id; });
-      update(function (next) { next.teams.push({ ids: ids, shuffled: false }); }, 'Fixed team added.', 'tp-first');
-    });
+      update(function (next) { next.teams.push({ ids: ids, shuffled: false }); }, 'Fixed team added.', waiting.length > 2 ? 'tp-add-fixed' : 'tp-pair-title');
+    }, '', 'tp-add-fixed');
     manual.disabled = waiting.length < 2;
     var shuffledTeams = state.teams.filter(function (team) { return team.shuffled; });
     var shuffle = button(shuffledTeams.length ? 'Reshuffle solo players' : 'Shuffle solo players', function () {
@@ -321,13 +361,18 @@
     var cleared = state.format === 'knockout' ? rules.syncBracket(proposed) : 0;
     if (cleared && !window.confirm('Changing the winner will clear ' + cleared +
       (cleared === 1 ? ' later result that depends on this match.' : ' later results that depend on this match.') + ' Continue?')) return;
+    var champion = rules.champion(state.teams.length, proposed, state.format);
+    var crowned = champion !== null && champion !== rules.champion(state.teams.length, state.rounds, state.format);
     var editing = openScore;
     openScore = null;
     if (!update(function (next) { next.rounds = proposed; },
-      'Final: ' + Math.max.apply(null, score) + '–' + low + '.' + (cleared ? ' Dependent results cleared.' : ''),
+      (crowned ? 'Champion: ' + teamName(champion) + '.' : 'Final: ' + Math.max.apply(null, score) + '–' + low + '.') +
+        (cleared ? ' Dependent results cleared.' : ''),
       'tp-edit-' + matchIndex, true, function () {
         repaintMatch(matchIndex, 'saved');
-        repaintResults();
+        repaintResults(champion);
+        if (crowned) celebrateChampion();
+        else if (champion === null && stopTrophies) stopTrophies();
       })) openScore = editing;
   }
 
@@ -392,6 +437,12 @@
     return box;
   }
 
+  function winnerCheck() {
+    var mark = el('span', 'tp-winner-check', '✓');
+    mark.setAttribute('aria-hidden', 'true');
+    return mark;
+  }
+
   function matchCard(match, matchIndex, needsWaves) {
     var card = el('section', 'tp-match');
     if (match.bye) {
@@ -407,11 +458,13 @@
       card.appendChild(paragraph('Waiting for earlier results.'));
       return card;
     }
-    if (match.score) {
-      card.appendChild(el('p', 'tp-final', teamName(rules.winnerOf(match)) + ' win ' +
-        Math.max.apply(null, match.score) + '–' + Math.min.apply(null, match.score)));
-    }
     var opened = openScore && openScore.match === matchIndex;
+    if (match.score) {
+      var final = el('p', 'tp-final', teamName(rules.winnerOf(match)) + ' win ' +
+        Math.max.apply(null, match.score) + '–' + Math.min.apply(null, match.score));
+      if (!opened) final.appendChild(winnerCheck());
+      card.appendChild(final);
+    }
     if (match.score && !opened) {
       card.appendChild(paragraph(matchup(match)));
       card.appendChild(button('Edit score', function () {
@@ -431,6 +484,7 @@
         setEditor(matchIndex, side);
       }, 'tp-team ' + (selected ? 'primary' : ''), 'tp-team-' + matchIndex + '-' + side);
       choice.setAttribute('aria-pressed', String(Boolean(selected)));
+      if (selected) choice.appendChild(winnerCheck());
       options.appendChild(choice);
     });
     card.appendChild(options);
@@ -514,18 +568,30 @@
     return button(complete ? 'New tournament' : 'Reset tournament', function () {
       if (!window.confirm('Clear this tournament and its scores from this device?')) return;
       openScore = null;
+      if (stopTrophies) stopTrophies();
       update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today');
     }, complete ? 'small ghost' : 'small danger tp-reset', 'tp-reset');
   }
-  function repaintResults() {
+  function showChampion(banner, champion) {
+    banner.hidden = champion === null;
+    banner.textContent = '';
+    if (banner.hidden) return;
+    var trophy = el('span', 'tp-champion-icon', '🏆');
+    trophy.setAttribute('aria-hidden', 'true');
+    var words = el('span', 'tp-champion-body');
+    words.appendChild(el('span', 'tp-champion-label', 'Tournament champions'));
+    words.appendChild(el('strong', 'tp-champion-name', teamName(champion)));
+    banner.appendChild(trophy);
+    banner.appendChild(words);
+  }
+
+  function repaintResults(champion) {
     var count = totals(), complete = count.scored === count.all, isKnockout = state.format === 'knockout';
     document.getElementById('tp-progress').textContent = count.scored + ' of ' + count.all + ' matches scored.';
     var banner = document.getElementById('tp-champion');
-    var champion = isKnockout && complete && rules.winnerOf(state.rounds[lastRound()].matches[0]);
     var wasHidden = banner.hidden;
-    banner.hidden = !isKnockout || !complete;
-    banner.textContent = banner.hidden ? '' : 'Champion: ' + teamName(champion);
-    if (wasHidden && !banner.hidden) { resizeFrom(banner, 0); enter(banner, 3); }
+    showChampion(banner, champion);
+    if (wasHidden && !banner.hidden) enter(banner, 8);
     var summary = document.getElementById('tp-summary');
     var nextSummary = isKnockout ? bracket() : standings(complete);
     var positions = {};
@@ -559,12 +625,11 @@
     title.id = 'tp-round-title'; title.tabIndex = -1; box.appendChild(title);
     var progress = paragraph(count.scored + ' of ' + count.all + ' matches scored.');
     progress.id = 'tp-progress';
-    box.appendChild(progress);
-    var banner = el('p', 'tp-champion');
+    var banner = el('div', 'tp-champion');
     banner.id = 'tp-champion';
-    banner.hidden = !isKnockout || !complete;
-    if (!banner.hidden) banner.textContent = 'Champion: ' + teamName(rules.winnerOf(state.rounds[lastRound()].matches[0]));
+    showChampion(banner, rules.champion(state.teams.length, state.rounds, state.format));
     box.appendChild(banner);
+    box.appendChild(progress);
     var round = state.rounds[roundIndex];
     if (round.type === 'grand') box.appendChild(paragraph('The undefeated team needs one win. If the second-chance team wins this game, both teams play a deciding rematch.'));
     if (round.type === 'reset') box.appendChild(paragraph('Both teams now have one loss. The winner of this game is the champion.'));
