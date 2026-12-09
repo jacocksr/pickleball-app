@@ -14,7 +14,18 @@
     { body: '#f58a1f', ink: '#6e3300' },
     { body: '#4cb944', ink: '#1f5a1a' }
   ];
-  var taps = [], running = false, show = null;
+  var taps = [], show = null;
+  var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
+
+  window.DinkEaster = {
+    celebrateChampion: function () {
+      if (show) show.stop();
+      start('trophies');
+    },
+    stopChampion: function () {
+      if (show && show.kind === 'trophies') show.stop();
+    }
+  };
 
   dock.addEventListener('click', function (e) {
     var a = e.target && e.target.closest ? e.target.closest('a[data-tab="play"]') : null;
@@ -24,8 +35,9 @@
     taps = taps.filter(function (t) { return now - t <= WINDOW; });
     if (taps.length >= NEED) {
       taps = [];
-      if (!running) start();
-      else if (show && show.sets < MAX_SETS) show.add();
+      if (show && show.kind === 'trophies') show.stop();
+      if (!show) start('pickleballs');
+      else if (show.sets < MAX_SETS) show.add();
     }
   }, true);
 
@@ -42,18 +54,21 @@
   }
   function stop(a) { if (a) { try { a.cancel(); } catch (e) {} } }
 
-  function start() {
-    if (window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    running = true;
+  // Both triggers run the same simulation and Spike controls. Only the artwork differs.
+  function start(kind) {
+    if (reducedMotion && reducedMotion.matches) return;
+    var trophies = kind === 'trophies';
     var dpr = Math.min(window.devicePixelRatio || 1, 2);
     var W = window.innerWidth, H = window.innerHeight;
     var cv = document.createElement('canvas');
     cv.setAttribute('aria-hidden', 'true');
+    cv.dataset.easter = kind;
     cv.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;pointer-events:none;z-index:60';
     cv.width = Math.round(W * dpr);
     cv.height = Math.round(H * dpr);
-    document.body.appendChild(cv);
     var ctx = cv.getContext('2d');
+    if (!ctx) return;
+    document.body.appendChild(cv);
     var dots = [[12, 7.2], [7.6, 10], [16.4, 10], [12, 12], [8.4, 15], [15.6, 15], [12, 16.8]];
     var prevTouch = document.documentElement.style.touchAction;
     document.documentElement.style.touchAction = 'none';
@@ -76,6 +91,8 @@
     }
     spawnSet(0);
     show = {
+      kind: kind,
+      stop: finish,
       sets: 1,
       add: function () {
         var el = performance.now() - t0;
@@ -311,7 +328,7 @@
         el = document.createElement('button');
         el.type = 'button';
         el.textContent = 'Spike';
-        el.setAttribute('aria-label', 'Spike a pickleball bomb');
+        el.setAttribute('aria-label', trophies ? 'Spike the trophies' : 'Spike a pickleball bomb');
         el.style.cssText = 'flex:none;padding:.6rem 1.05rem;border-radius:999px;border:2px solid #fff;background:#d92d20;color:#fff;font-family:inherit;font-weight:800;font-size:1rem;letter-spacing:.06em;box-shadow:0 6px 18px rgba(217,45,32,.5);cursor:pointer;touch-action:manipulation;pointer-events:auto';
         el.addEventListener('click', pressBtn.bind(null, el));
         el._slot = slot;
@@ -364,7 +381,20 @@
       if (navigator.vibrate) { try { navigator.vibrate(80); } catch (e) {} }
     }
 
+    function drawTrophy(b) {
+      ctx.save();
+      ctx.translate(b.x, b.y);
+      ctx.rotate(b.a);
+      ctx.font = Math.round(b.r * 2) + 'px "Apple Color Emoji", "Segoe UI Emoji", "Noto Color Emoji", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#ffc44d';
+      ctx.fillText('🏆', 0, 0);
+      ctx.restore();
+    }
+
     function draw(b) {
+      if (trophies) { drawTrophy(b); return; }
       var s = b.r / 9;
       ctx.save();
       ctx.translate(b.x, b.y);
@@ -398,6 +428,7 @@
         ctx.lineTo(tx, ty);
         ctx.stroke();
       }
+      if (trophies) { drawTrophy(b); return; }
       var s = b.r / 9;
       ctx.save();
       ctx.translate(b.x, b.y);
@@ -434,8 +465,12 @@
       return true;
     }
 
+    function onMotionChange(e) { if (e.matches) finish(); }
+
     function finish() {
       cancelAnimationFrame(raf);
+      if (trophies) window.removeEventListener('hashchange', finish);
+      if (reducedMotion && reducedMotion.removeEventListener) reducedMotion.removeEventListener('change', onMotionChange);
       window.removeEventListener('pointerdown', onDown);
       window.removeEventListener('pointermove', onMove);
       window.removeEventListener('pointerup', onEnd);
@@ -451,7 +486,6 @@
       leaving = [];
       if (cv.parentNode) cv.parentNode.removeChild(cv);
       show = null;
-      running = false;
     }
 
     function frame(now) {
@@ -499,6 +533,8 @@
       if ((alive === 0 && !fxs.length) || el - setAt > HARD_STOP) { finish(); return; }
       raf = requestAnimationFrame(frame);
     }
+    if (trophies) window.addEventListener('hashchange', finish);
+    if (reducedMotion && reducedMotion.addEventListener) reducedMotion.addEventListener('change', onMotionChange);
     raf = requestAnimationFrame(frame);
   }
 })();

@@ -6,7 +6,7 @@
   var content = document.getElementById('tournament-content');
   var status = document.getElementById('tournament-status');
   var state = load(), roundIndex = state.rounds ? rules.resumeRound(state.rounds) : 0, openScore = null, statusTimer = null, statusExit = null;
-  var stopTrophies = null, activeView = 'games', bracketLane = 'upper';
+  var activeView = 'games', bracketLane = 'upper';
   var calm = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
   var ease = 'cubic-bezier(.22,.68,.24,1)';
 
@@ -36,44 +36,6 @@
     node.tpResize = null;
     node.classList.remove('tp-resizing');
   }
-  function celebrateChampion() {
-    if (stopTrophies) stopTrophies();
-    if (!motionOK()) return;
-    // A quick, non-interactive nod to Play's pickleball drop.
-    var rain = el('div', 'tp-trophy-rain');
-    rain.setAttribute('aria-hidden', 'true');
-    document.body.appendChild(rain);
-    var height = window.innerHeight, timer;
-    function cleanup() {
-      clearTimeout(timer);
-      window.removeEventListener('hashchange', cleanup);
-      if (calm && calm.removeEventListener) calm.removeEventListener('change', cleanup);
-      rain.remove();
-      stopTrophies = null;
-    }
-    stopTrophies = cleanup;
-    window.addEventListener('hashchange', cleanup);
-    if (calm && calm.addEventListener) calm.addEventListener('change', cleanup);
-    for (var i = 0; i < 20; i++) {
-      var trophy = el('span', '', '🏆');
-      var size = 24 + Math.random() * 20;
-      var drift = (Math.random() - .5) * 64, turn = (Math.random() - .5) * 135;
-      trophy.style.left = (5 + (i * 7 % 20 + Math.random()) * 4.5) + '%';
-      trophy.style.fontSize = size + 'px';
-      rain.appendChild(trophy);
-      var floor = Math.max(0, height - size * 1.25);
-      function pose(x, y, a) { return 'translate(' + x + 'px,' + y + 'px) rotate(' + a + 'deg)'; }
-      trophy.animate([
-        { transform: pose(0, -size * 2, -turn), opacity: 1, easing: 'cubic-bezier(.52,.06,.85,.45)' },
-        { transform: pose(drift, floor, turn), offset: .64, easing: 'ease-out' },
-        { transform: pose(drift * 1.12, floor - 24, turn * 1.08), offset: .76, easing: 'ease-in' },
-        { transform: pose(drift * 1.2, floor, turn * 1.15), opacity: 1, offset: .88 },
-        { transform: pose(drift * 1.25, height + size, turn * 1.2), opacity: 0 }
-      ], { duration: 1350 + Math.random() * 300, delay: i * 35, fill: 'both' });
-    }
-    timer = setTimeout(cleanup, 2400);
-  }
-
   function focusTarget(id, reveal) {
     var target = document.getElementById(id);
     if (!target || target.disabled) target = document.getElementById('tournament-title');
@@ -371,8 +333,10 @@
       'tp-edit-' + matchIndex, true, function () {
         repaintMatch(matchIndex, 'saved');
         repaintResults(champion);
-        if (crowned) celebrateChampion();
-        else if (champion === null && stopTrophies) stopTrophies();
+        if (window.DinkEaster) {
+          if (crowned) window.DinkEaster.celebrateChampion();
+          else if (champion === null) window.DinkEaster.stopChampion();
+        }
       })) openScore = editing;
   }
 
@@ -600,11 +564,13 @@
   }
   function resetButton(complete) {
     return button(complete ? 'New tournament' : 'Reset tournament', function () {
-      if (!window.confirm('Clear this tournament and its scores from this device?')) return;
+      var prompt = complete ? 'Start a new tournament? This clears the current tournament and its scores from this device.' :
+        'Clear this tournament and its scores from this device?';
+      if (!window.confirm(prompt)) return;
       openScore = null;
-      if (stopTrophies) stopTrophies();
-      update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today');
-    }, complete ? 'small ghost' : 'small danger tp-reset', 'tp-reset');
+      if (update(function (fresh) { Object.assign(fresh, blank()); }, 'Tournament cleared.', 'tp-today') &&
+          window.DinkEaster) window.DinkEaster.stopChampion();
+    }, complete ? 'small tp-new' : 'small danger tp-reset', 'tp-reset');
   }
   function showChampion(banner, champion) {
     banner.hidden = champion === null;

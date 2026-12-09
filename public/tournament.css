@@ -27,6 +27,9 @@
 #view-tournament .btn.tp-reset{border-radius:999px;color:var(--danger);border-color:var(--danger);background:#fff2f0}
 [data-theme=dark] #view-tournament .btn.tp-reset{background:#301d1c}
 #view-tournament .tp-reset:focus-visible{outline-color:var(--danger)}
+#view-tournament .btn.tp-new{border-radius:999px;color:#7b4800;border-color:#a76b19;background:#fff4db}
+[data-theme=dark] #view-tournament .btn.tp-new{color:#ffce7c;border-color:#dca64e;background:#3b2a18}
+#view-tournament .tp-new:focus-visible{outline-color:var(--warn)}
 .tp-final{font-weight:750;overflow-wrap:anywhere}
 .tp-winner-check{display:grid;place-items:center;width:1.65rem;height:1.65rem;margin:.35rem auto 0;border-radius:50%;background:#126845;color:#fff;font-size:1.2rem;font-weight:800;line-height:1}
 .tp-team[aria-pressed=true] .tp-winner-check{background:#e8fff2;color:#0d5737}
@@ -39,9 +42,6 @@
 .tp-champion-body,.tp-champion-label,.tp-champion-name{display:block}
 .tp-champion-label{font-size:.68rem;font-weight:800;letter-spacing:.12em;text-transform:uppercase}
 .tp-champion-name{margin-top:2px;font-size:clamp(1rem,4.5vw,1.32rem);line-height:1.2;overflow-wrap:anywhere}
-.tp-trophy-rain{position:fixed;inset:0;overflow:hidden;z-index:60;pointer-events:none}
-.tp-trophy-rain span{position:absolute;top:0;line-height:1;transform:translateY(-200%)}
-@media(prefers-reduced-motion:reduce){.tp-trophy-rain{display:none}}
 .tp-br-lanes{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 .6rem}
 .tp-view-switch{margin:.65rem 0 .85rem}
 .tp-view-switch .btn{flex:1 0 auto}
