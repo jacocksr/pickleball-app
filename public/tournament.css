@@ -61,9 +61,10 @@ button.tp-br-card{cursor:pointer;transition:border-color .16s,box-shadow .16s}
 .tp-br-ready{color:var(--ok)}
 .tp-br-team{display:flex;align-items:center;justify-content:space-between;gap:7px;padding:6px 8px;border-top:1px solid var(--line);line-height:1.2;font-size:.86rem}
 .tp-br-team:last-child{border-radius:0 0 10px 10px}
+.tp-br-team-text{min-width:0}
 .tp-br-team small{display:block;color:var(--muted);margin-top:3px}
 .tp-br-team.tp-br-win{background:var(--brand-soft);font-weight:750;color:var(--ok)}
-.tp-br-win strong{font-variant-numeric:tabular-nums}
+.tp-br-team>strong{flex:0 0 auto;min-inline-size:2ch;white-space:nowrap;overflow-wrap:normal;text-align:end;font-variant-numeric:tabular-nums}
 .tp-br-lines{position:absolute;z-index:0;inset:0;width:100%;height:100%;overflow:visible;pointer-events:none}
 .tp-br-lines path{stroke:var(--ok);stroke-width:1.5;opacity:.65;fill:none}
 .tp-br-controls{margin:.5rem 0 .75rem}
