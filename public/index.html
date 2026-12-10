@@ -68,6 +68,10 @@
 <section class="view" id="view-stats" hidden>
 <h1 class="page-title">Win / Loss <span class="accent">Stats</span></h1>
 <div id="statFilters">
+<div class="stat-date-row">
+<div class="field stat-date-field"><label for="statDate">Date</label><span class="stat-date-control"><input type="date" id="statDate" data-empty><span class="stat-date-placeholder" aria-hidden="true">Choose a day</span></span></div>
+<button class="btn small stat-date-clear" type="button" id="statAllTime" aria-pressed="true">All time</button>
+</div>
 <div class="field stat-filter-label" id="statSourceLabel">Game source</div>
 <div class="seg" id="statSource" role="group" aria-labelledby="statSourceLabel"><button type="button" data-f="pickup" aria-pressed="false">Pickup</button><button type="button" data-f="tournament" aria-pressed="false">Tournament</button><button type="button" data-f="all" class="on" aria-pressed="true">All</button></div>
 <div class="field stat-filter-label" id="statTypeLabel">Game type</div>

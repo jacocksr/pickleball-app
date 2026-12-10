@@ -99,6 +99,16 @@ button.side:active{transform:scale(.98)}
 .tile b{display:block;font-size:1.4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile span{font-size:.8rem;color:var(--muted)}
 .stat-filter-label{color:var(--muted);margin-bottom:.15rem}
 #statFilters .seg{margin-top:.15rem}
+.stat-date-row{display:flex;align-items:flex-end;gap:8px;margin:0 0 .65rem}
+.stat-date-field{display:grid;flex:1;max-width:260px;min-width:0;gap:4px;margin:0;color:var(--muted)}
+#statDate{display:block;width:100%;min-width:0;min-height:44px;padding:.5rem .7rem;border:1px solid var(--line);border-radius:12px;background:var(--input);color:var(--text);font:inherit;font-size:1rem;line-height:1.25}
+.stat-date-control{position:relative;min-width:0}
+#statDate::-webkit-date-and-time-value{text-align:start}
+#statDate[data-empty]:not(:focus){color:transparent}
+.stat-date-placeholder{display:none;position:absolute;top:50%;inset-inline-start:.75rem;transform:translateY(-50%);pointer-events:none;color:var(--muted);font-weight:500}
+#statDate[data-empty]:not(:focus)+.stat-date-placeholder{display:block}
+.stat-date-clear{min-height:44px}
+#statAllTime[aria-pressed=true]{background:var(--brand-soft);border-color:var(--ok);color:var(--ok)}
 .seg{position:relative;display:flex;gap:6px;background:var(--head);padding:5px;border-radius:16px;margin:.5rem 0 14px;border:1px solid var(--line)}
 .seg button{flex:1;padding:.6rem .5rem;border-radius:12px;border:0;background:transparent;color:var(--text);font:inherit;font-weight:600;cursor:pointer;transition:background .25s,color .25s,box-shadow .25s}
 .seg button.on{background:var(--card);color:var(--brand);box-shadow:var(--shadow)}

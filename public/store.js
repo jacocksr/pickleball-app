@@ -433,16 +433,34 @@
   }
 
   /* ---------- Stats ---------- */
-  function statsGames(type, source) {
+  // Date input values represent a calendar day on this device, not UTC.
+  function statsDay(value) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    var start = new Date(value + 'T00:00:00');
+    if (isNaN(start.getTime())) return null;
+    var end = new Date(start);
+    end.setDate(end.getDate() + 1);
+    return { start: start.getTime(), end: end.getTime() };
+  }
+
+  function onStatsDay(entry, day) {
+    return !day || (entry.ts >= day.start && entry.ts < day.end);
+  }
+
+  function statsErrors(source, day) {
+    return source === 'tournament' ? [] : S.errors.filter(function (e) { return onStatsDay(e, day); });
+  }
+
+  function statsGames(type, source, day) {
     var games = source === 'tournament' ? S.tournamentGames :
       source === 'all' ? S.games.concat(S.tournamentGames) : S.games;
-    return games.filter(function (g) { return !type || type === 'all' || g.type === type; });
+    return games.filter(function (g) { return (!type || type === 'all' || g.type === type) && onStatsDay(g, day); });
   }
 
   /* Everything the player page shows, worked out from the shared games and errors on this device. */
-  function playerStats(id, type, source) {
+  function playerStats(id, type, source, day) {
     var out = { id: id, name: '', w: 0, l: 0, g: 0, pct: 0, streak: 0, bestWin: 0, last: 0, e: 0, et: {}, epg: 0, sc: 0, pf: 0, pa: 0, recent: [], byType: { doubles: { w: 0, l: 0 }, singles: { w: 0, l: 0 } } };
-    var games = statsGames(type, source).sort(function (x, y) { return x.ts - y.ts; });
+    var games = statsGames(type, source, day).sort(function (x, y) { return x.ts - y.ts; });
     games.forEach(function (g) {
       var side = null;
       ['a', 'b'].forEach(function (k) { g[k].forEach(function (p) { if (p.id === id) { side = k; out.name = p.name; } }); });
@@ -459,7 +477,7 @@
     });
     out.recent = out.recent.slice(0, 5);
     out.pct = out.g ? out.w / out.g : 0;
-    if (source !== 'tournament') S.errors.forEach(function (e) {
+    statsErrors(source, day).forEach(function (e) {
       if (e.player_id !== id) return;
       out.e++; out.et[e.type] = (out.et[e.type] || 0) + 1;
       if (!out.name) out.name = e.name;
@@ -470,9 +488,9 @@
     return out;
   }
 
-  function stats(filter, source) {
+  function stats(filter, source, day) {
     var map = {};
-    var games = statsGames(filter, source).sort(function (x, y) { return x.ts - y.ts; });
+    var games = statsGames(filter, source, day).sort(function (x, y) { return x.ts - y.ts; });
     games.forEach(function (g) {
       ['a', 'b'].forEach(function (side) {
         var won = g.winner === side;
@@ -483,10 +501,10 @@
         });
       });
     });
-    /* Errors are not tied to a game type, so every filter shows each player's full error count.
+    /* Errors are not tied to a game type, so game type does not change the error count for the selected period.
        Players with errors but no games only show up under All. */
     var errs = {};
-    if (source !== 'tournament') S.errors.forEach(function (e) {
+    statsErrors(source, day).forEach(function (e) {
       var o = errs[e.player_id] || (errs[e.player_id] = { n: e.name, e: 0, et: {} });
       o.e++; o.et[e.type] = (o.et[e.type] || 0) + 1;
     });
@@ -549,7 +567,7 @@
     plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
-    setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames,
+    setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsDay: statsDay, statsErrors: statsErrors,
     shareTournament: shareTournament,
     adminTournaments: function (offset) { return api('/api/admin/tournaments/results?offset=' + offset); },
     adminTournamentGames: function (id) { return api('/api/admin/tournaments/results?id=' + encodeURIComponent(id)); },
