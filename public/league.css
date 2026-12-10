@@ -1,5 +1,32 @@
 .league-nav {
+  --segment-inset: 5px;
+  --segment-gap: 6px;
+  position: relative;
+  isolation: isolate;
+  gap: var(--segment-gap);
+  padding: var(--segment-inset);
   margin-bottom: 1rem;
+}
+.league-nav::before {
+  content: '';
+  position: absolute;
+  inset: var(--segment-inset) auto var(--segment-inset) var(--segment-inset);
+  width: calc((100% - var(--segment-inset) - var(--segment-inset) - var(--segment-gap)) / 2);
+  border-radius: .85rem;
+  background: var(--card);
+  box-shadow: var(--shadow);
+  pointer-events: none;
+  z-index: -1;
+  transform: translateX(0);
+}
+.league-tournament-active .league-nav::before { transform: translateX(calc(100% + var(--segment-gap))); }
+.league-switch .league-nav::before { transition: transform .28s var(--ease); }
+.league-switch > :is(#league-standings, #view-tournament):not([hidden]) { animation: leaguePanelIn .22s var(--ease) both; }
+#league-standings { --league-shift: -7px; }
+#view-tournament { --league-shift: 7px; }
+@keyframes leaguePanelIn {
+  from { opacity: .45; transform: translateX(var(--league-shift)); }
+  to { opacity: 1; transform: none; }
 }
 .league-nav a {
   flex: 1;
@@ -10,9 +37,9 @@
   text-decoration: none;
   color: var(--text);
   font-weight: 750;
-  transition: color .18s ease, background .18s ease;
+  transition: color .18s ease;
 }
-.league-nav a[aria-current="page"] { color: var(--brand); background: var(--card); }
+.league-nav a[aria-current="page"] { color: var(--brand); }
 .league-nav a:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .league-board h2, .league-tournament-title { margin: 0; }
 .league-tournament-title { font-size: clamp(1.4rem, 4vw, 1.9rem); }
@@ -73,7 +100,8 @@
 .league-review-game input { margin: .25rem; accent-color: var(--brand); }
 .league-review-actions { margin-top: .6rem; }
 @media (prefers-reduced-motion: reduce) {
-  .league-nav a, .league-player summary::after { transition: none; }
+  .league-nav a, .league-switch .league-nav::before, .league-player summary::after { transition: none; }
+  .league-switch > :is(#league-standings, #view-tournament):not([hidden]) { animation: none; }
 }
 .league-board h2 .accent, .league-tournament-title .accent { color: var(--brand); }
 .league-review-form .field { margin: 0; }

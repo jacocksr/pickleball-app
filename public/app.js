@@ -1426,6 +1426,7 @@
     if (TABS.indexOf(tab) < 0) tab = 'play';
     $('more-home').hidden = history;
     $('more-history').hidden = !history;
+    var leagueSwitch = animate && current === 'league' && tab === 'league' && $('view-tournament').hidden === tournament;
     current = tab;
     if (tab !== 'stats') statPlayer = null;
     if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
@@ -1441,13 +1442,15 @@
       $('more-history-link').focus({ preventScroll: true });
     }
     if (tab === 'league') {
+      $('view-league').classList.toggle('league-switch', leagueSwitch);
+      $('view-league').classList.toggle('league-tournament-active', tournament);
       $('league-standings').hidden = tournament;
       $('view-tournament').hidden = !tournament;
       ['league-standings-link', 'league-tournament-link'].forEach(function (id, i) {
         if ((i === 1) === tournament) $(id).setAttribute('aria-current', 'page');
         else $(id).removeAttribute('aria-current');
       });
-      if (tournament && window.PB.tournament) window.PB.tournament.open(animate);
+      if (tournament && window.PB.tournament) window.PB.tournament.open(animate && !leagueSwitch);
       if (!tournament && window.PB.league) window.PB.league.open(animate);
     } else $('view-tournament').hidden = true;
     if (tab === 'players') renderRoster();
