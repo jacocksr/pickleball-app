@@ -68,10 +68,20 @@
 <section class="view" id="view-stats" hidden>
 <h1 class="page-title">Win / Loss <span class="accent">Stats</span></h1>
 <div id="statFilters">
-<div class="stat-date-row">
-<div class="field stat-date-field"><label for="statDate">Date</label><span class="stat-date-control"><input type="date" id="statDate" data-empty><span class="stat-date-placeholder" aria-hidden="true">Choose a day</span></span></div>
-<button class="btn small stat-date-clear" type="button" id="statAllTime" aria-pressed="true">All time</button>
+<div class="stat-period-actions">
+<button class="btn small stat-period-toggle" type="button" id="statPeriodToggle" aria-controls="statPeriodForm" aria-expanded="false" aria-label="Dates: All time">
+<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="16" rx="3"/><path d="M8 3v4m8-4v4M3 10h18"/></svg><span id="statPeriodText">All time</span>
+</button>
+<button class="btn small stat-report-open" type="button" id="statReportOpen" aria-haspopup="dialog"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg>Quick report</button>
 </div>
+<form id="statPeriodForm" class="stat-period-form" hidden>
+<div class="stat-period-fields">
+<label class="field" for="statFrom">From<input type="date" id="statFrom" required aria-describedby="statPeriodHelp"></label>
+<label class="field" for="statThrough">Through <span class="muted">(optional)</span><input type="date" id="statThrough" aria-describedby="statPeriodHelp"></label>
+</div>
+<p class="muted hint" id="statPeriodHelp">Leave Through blank for one day. Both dates are included.</p>
+<div class="stat-period-buttons"><button class="btn small primary" type="submit">Apply</button><button class="btn small" type="button" id="statAllTime">All time</button></div>
+</form>
 <div class="field stat-filter-label" id="statSourceLabel">Game source</div>
 <div class="seg" id="statSource" role="group" aria-labelledby="statSourceLabel"><button type="button" data-f="pickup" aria-pressed="false">Pickup</button><button type="button" data-f="tournament" aria-pressed="false">Tournament</button><button type="button" data-f="all" class="on" aria-pressed="true">All</button></div>
 <div class="field stat-filter-label" id="statTypeLabel">Game type</div>
@@ -132,6 +142,13 @@
 </section>
 </section>
 </main>
+<dialog class="stat-report" id="statReport" aria-labelledby="statReportTitle">
+<header class="stat-report-head">
+<div><p class="stat-report-kicker">Dink Teams</p><h2 id="statReportTitle">Quick report</h2></div>
+<form method="dialog"><button class="btn small" type="submit" autofocus>Close</button></form>
+</header>
+<div id="statReportContent"></div>
+</dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <nav class="dock" aria-label="Main"><span id="dockInd" class="dock-ind" aria-hidden="true"></span>
 <a href="#players" data-tab="players"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg><span class="lbl">Players</span></a>

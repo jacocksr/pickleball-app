@@ -433,14 +433,21 @@
   }
 
   /* ---------- Stats ---------- */
-  // Date input values represent a calendar day on this device, not UTC.
-  function statsDay(value) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-    var start = new Date(value + 'T00:00:00');
-    if (isNaN(start.getTime())) return null;
-    var end = new Date(start);
-    end.setDate(end.getDate() + 1);
-    return { start: start.getTime(), end: end.getTime() };
+  // Native date input values are calendar dates on this device, not UTC.
+  function localStatsDate(value) {
+    var parts = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+    if (!parts) return null;
+    var d = new Date(value + 'T00:00:00');
+    return d.getFullYear() === Number(parts[1]) && d.getMonth() + 1 === Number(parts[2]) &&
+      d.getDate() === Number(parts[3]) ? d : null;
+  }
+
+  function statsRange(from, through) {
+    var start = localStatsDate(from), last = localStatsDate(through || from);
+    if (!start || !last || last < start) return null;
+    var end = new Date(last);
+    end.setHours(24, 0, 0, 0);
+    return { start: start.getTime(), last: last.getTime(), end: end.getTime(), from: from, through: through || '' };
   }
 
   function onStatsDay(entry, day) {
@@ -567,7 +574,7 @@
     plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
-    setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsDay: statsDay, statsErrors: statsErrors,
+    setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsRange: statsRange, statsErrors: statsErrors,
     shareTournament: shareTournament,
     adminTournaments: function (offset) { return api('/api/admin/tournaments/results?offset=' + offset); },
     adminTournamentGames: function (id) { return api('/api/admin/tournaments/results?id=' + encodeURIComponent(id)); },
