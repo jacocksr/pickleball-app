@@ -171,7 +171,6 @@ td.name{font-weight:700;max-width:30vw;overflow:hidden;text-overflow:ellipsis;wh
 .dock-ind.anim{transition:transform .34s var(--ease),width .34s var(--ease),height .34s var(--ease),opacity .2s}
 .dock a{display:flex;flex-direction:column;align-items:center;gap:3px;padding:7px 4px;margin:0 3px;border-radius:20px;color:var(--muted);text-decoration:none;font-size:.72rem;font-weight:700;transition:color .25s}
 
-.dock a[data-tab=tournament]{padding-inline:0;margin-inline:1px;font-size:clamp(.58rem,3.05vw,.72rem)}
 .more-link{display:flex;align-items:center;gap:12px;color:var(--text);text-decoration:none;min-height:64px}
 .more-link-copy{flex:1;min-width:0;display:grid;gap:2px}
 .more-link-copy .muted{font-size:.86rem}

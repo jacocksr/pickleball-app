@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var P = window.PB.store;
-  var TABS = ['players', 'stats', 'play', 'tournament', 'more'];
+  var TABS = ['players', 'stats', 'play', 'league', 'more'];
   var TIMES = String.fromCharCode(215);
   var FLIP = String.fromCharCode(0x21C4);
   var MEDALS = [0x1F947, 0x1F948, 0x1F949].map(function (c) { return String.fromCodePoint(c); });
@@ -1398,6 +1398,7 @@
     $('adminOut').hidden = !on;
     if (window.PB.tournament) window.PB.tournament.refreshAccess();
     if (window.PB.tournamentAdmin) window.PB.tournamentAdmin.refreshAccess();
+    if (window.PB.league) window.PB.league.refreshAccess();
   }
 
   function renderAll() { renderPlay(); renderRoster(); renderStats(); renderHistory(); renderAdmin(); }
@@ -1420,6 +1421,8 @@
     // Keep old History bookmarks working, but show the page under More.
     var history = tab === 'history', wasHistory = current === 'more' && !$('more-history').hidden;
     if (history) tab = 'more';
+    var tournament = tab === 'tournament';
+    if (tournament) tab = 'league';
     if (TABS.indexOf(tab) < 0) tab = 'play';
     $('more-home').hidden = history;
     $('more-history').hidden = !history;
@@ -1437,7 +1440,16 @@
     } else if (tab === 'more' && wasHistory && animate) {
       $('more-history-link').focus({ preventScroll: true });
     }
-    if (tab === 'tournament' && window.PB.tournament) window.PB.tournament.open(animate);
+    if (tab === 'league') {
+      $('league-standings').hidden = tournament;
+      $('view-tournament').hidden = !tournament;
+      ['league-standings-link', 'league-tournament-link'].forEach(function (id, i) {
+        if ((i === 1) === tournament) $(id).setAttribute('aria-current', 'page');
+        else $(id).removeAttribute('aria-current');
+      });
+      if (tournament && window.PB.tournament) window.PB.tournament.open(animate);
+      if (!tournament && window.PB.league) window.PB.league.open(animate);
+    } else $('view-tournament').hidden = true;
     if (tab === 'players') renderRoster();
     moveInd(animate);
     window.scrollTo(0, 0);
@@ -1645,6 +1657,7 @@
       if (res.first) toast("Can't reach the server. Showing the last saved stats.", true);
       return;
     }
+    if (current === 'league' && !$('league-standings').hidden && window.PB.league) window.PB.league.refresh();
     var s = P.sig();
     if (s !== lastSig) {
       lastSig = s;

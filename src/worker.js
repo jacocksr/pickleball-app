@@ -1,3 +1,5 @@
+import { leagueStandings } from './league.js';
+
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
 const MAX_GAMES_PER_HOUR = 60;
@@ -20,6 +22,11 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tournament_visibility(
     tournament_id TEXT PRIMARY KEY NOT NULL, version INTEGER NOT NULL,
     removed INTEGER NOT NULL CHECK (removed IN (0,1)))`,
+  `CREATE TABLE IF NOT EXISTS league_rated_games(game_id TEXT PRIMARY KEY NOT NULL, approved_at INTEGER NOT NULL)`,
+  `CREATE TRIGGER IF NOT EXISTS lock_rated_pickup BEFORE UPDATE ON games
+    WHEN COALESCE(NEW.edited_by, '') <> 'admin'
+      AND EXISTS (SELECT 1 FROM league_rated_games WHERE game_id=OLD.id)
+    BEGIN SELECT RAISE(ABORT, 'LEAGUE_LOCKED'); END`,
   `CREATE INDEX IF NOT EXISTS idx_errors_ts ON errors(ts)`,
   `CREATE INDEX IF NOT EXISTS idx_errors_creator ON errors(creator_hash, created_at)`,
   `CREATE INDEX IF NOT EXISTS idx_games_ts ON games(ts)`,
@@ -151,6 +158,8 @@ async function latestBy(db, me) {
 }
 async function mayEdit(db, env, req, game, admin) {
   if (admin) return 'admin';
+  need(!await db.prepare('SELECT 1 FROM league_rated_games WHERE game_id=?').bind(game.id).first(),
+    'Ask an administrator to change this rated game.', 403, 'LEAGUE_LOCKED');
   const me = await creatorOf(req);
   const msg = 'Only an administrator can change this result.';
   need(me && game.creator_hash === me, msg, 403, 'ADMIN_ONLY');
@@ -332,11 +341,78 @@ async function readData(db, req, env) {
   const me = await creatorOf(req);
   if (me) {
     const last = await latestBy(db, me);
-    if (last && Date.now() - last.created_at <= editWindow(env)) canEdit = last.id;
+    if (last && Date.now() - last.created_at <= editWindow(env) &&
+        !await db.prepare('SELECT 1 FROM league_rated_games WHERE game_id=?').bind(last.id).first()) canEdit = last.id;
   }
   const tournamentAvailable = await tournamentStorageReady(db);
   const tournamentGames = tournamentAvailable ? await readTournamentGames(db) : [];
   return { players: res[0].results, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
+}
+
+/* ---------- League standings ---------- */
+const SCORED_DOUBLES = `g.type='doubles' AND g.deleted_at IS NULL AND g.score_a IS NOT NULL AND g.score_b IS NOT NULL
+  AND ((g.winner='a' AND g.score_a>g.score_b) OR (g.winner='b' AND g.score_b>g.score_a))
+  AND ((max(g.score_a,g.score_b)=11 AND min(g.score_a,g.score_b) BETWEEN 0 AND 9)
+    OR (max(g.score_a,g.score_b) BETWEEN 12 AND 99 AND abs(g.score_a-g.score_b)=2))`;
+const LEAGUE_GAME_COLUMNS = 'g.id,g.ts,g.winner,g.score_a,g.score_b,COALESCE(g.updated_at,g.created_at) AS revision';
+function assembleLeagueGames(rows, sides) {
+  const games = new Map(rows.map(r => [r.id, { ...r, a: [], b: [] }]));
+  for (const p of sides) games.get(p.game_id)[p.side].push({ id: p.player_id, name: p.name });
+  return Array.from(games.values());
+}
+async function readLeague(db) {
+  const scope = 'FROM games g JOIN league_rated_games r ON g.id=r.game_id WHERE ' + SCORED_DOUBLES;
+  const [players, games, sides] = await db.batch([
+    db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL'),
+    db.prepare('SELECT ' + LEAGUE_GAME_COLUMNS + ' ' + scope),
+    db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT g.id ' + scope + ')')
+  ]);
+  return leagueStandings(assembleLeagueGames(games.results, sides.results), new Map(players.results.map(p => [p.id, p.name])));
+}
+async function leagueReview(db, url) {
+  const start = Number(url.searchParams.get('start')), end = Number(url.searchParams.get('end'));
+  need(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start > 0 && end > start &&
+    end - start <= 25 * 3600000, 'Choose one date to review.');
+  const scope = `FROM games g LEFT JOIN league_rated_games r ON g.id=r.game_id
+    WHERE g.ts>=? AND g.ts<? AND g.deleted_at IS NULL AND ((${SCORED_DOUBLES}) OR r.game_id IS NOT NULL)
+    ORDER BY g.ts DESC, g.id DESC LIMIT 100`;
+  const [rows, sides] = await db.batch([
+    db.prepare('SELECT ' + LEAGUE_GAME_COLUMNS + ', r.game_id IS NOT NULL AS rated ' + scope).bind(start, end),
+    db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT g.id ' + scope + ')').bind(start, end)
+  ]);
+  return { games: assembleLeagueGames(rows.results, sides.results), limited: rows.results.length === 100 };
+}
+async function changeLeague(db, b) {
+  need(typeof b.include === 'boolean' && Array.isArray(b.games) && b.games.length > 0 && b.games.length <= 100,
+    'Select up to 100 games.');
+  const items = b.games.map(item => {
+    need(item && Number.isSafeInteger(item.revision), 'Review the latest results first.');
+    return { id: gameId(item.id), revision: item.revision };
+  });
+  need(new Set(items.map(item => item.id)).size === items.length, 'Select each game only once.');
+  const now = Date.now(), packed = JSON.stringify(items), action = b.include ? 'league-approve' : 'league-remove';
+  const selection = `WITH requested AS (
+      SELECT json_extract(value,'$.id') AS id, json_extract(value,'$.revision') AS rev FROM json_each(?)
+    ), eligible AS (
+      SELECT g.id FROM games g JOIN requested q ON q.id=g.id
+      LEFT JOIN league_rated_games r ON r.game_id=g.id
+      WHERE COALESCE(g.updated_at,g.created_at)=q.rev AND `;
+  const change = b.include
+    ? db.prepare(selection + SCORED_DOUBLES + ` AND r.game_id IS NULL
+        AND 4=(SELECT count(DISTINCT player_id) FROM game_players WHERE game_id=g.id)
+        AND 2=(SELECT count(*) FROM game_players WHERE game_id=g.id AND side='a')
+        AND 2=(SELECT count(*) FROM game_players WHERE game_id=g.id AND side='b'))
+      INSERT INTO league_rated_games(game_id, approved_at) SELECT id, ? FROM eligible
+      WHERE (SELECT count(*) FROM eligible)=(SELECT count(*) FROM requested) RETURNING game_id`).bind(packed, now)
+    : db.prepare(selection + `r.game_id IS NOT NULL)
+      DELETE FROM league_rated_games WHERE game_id IN (SELECT id FROM eligible
+        WHERE (SELECT count(*) FROM eligible)=(SELECT count(*) FROM requested)) RETURNING game_id`).bind(packed);
+  const result = await db.batch([change,
+    db.prepare(`INSERT INTO audit(ts,actor,action,detail) SELECT ?, 'admin', ?, ? WHERE changes()>0`)
+      .bind(now, action, JSON.stringify({ ids: items.map(item => item.id) }))
+  ]);
+  need(result[0].results.length === items.length, 'One of those results changed. Reload the games and try again.', 409, 'LEAGUE_CHANGED');
+  return { ok: true, count: items.length };
 }
 
 /* ---------- Writes ---------- */
@@ -503,6 +579,7 @@ async function deleteGame(db, env, req, b, admin) {
   const old = await gameJson(db, id);
   await db.batch([
     db.prepare('UPDATE games SET deleted_at=?, edited_by=? WHERE id=?').bind(Date.now(), actor, id),
+    db.prepare('DELETE FROM league_rated_games WHERE game_id=?').bind(id),
     audit(db, actor, 'delete', id, { type: old.type, winner: old.winner, score_a: old.score_a, score_b: old.score_b, a: old.a.map(function (p) { return p.name; }), b: old.b.map(function (p) { return p.name; }) })
   ]);
   return { ok: true };
@@ -554,6 +631,11 @@ async function api(request, env, url) {
   const db = env.DB, path = url.pathname;
   if (request.method === 'GET') {
     if (path === '/api/data') return json(await readData(db, request, env));
+    if (path === '/api/league') return json(await readLeague(db));
+    if (path === '/api/admin/league') {
+      need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
+      return json(await leagueReview(db, url));
+    }
     if (path === '/api/admin/tournaments/results') {
       need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
       return json(await listTournamentResults(db, url));
@@ -596,6 +678,7 @@ async function api(request, env, url) {
   if (path === '/api/errors/delete') return json(await deleteError(db, env, request, b, admin));
 
   need(admin, 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
+  if (path === '/api/admin/league') return json(await changeLeague(db, b));
   if (path === '/api/admin/tournaments/results') return json(await correctTournamentResult(db, b));
   if (path === '/api/admin/import') return json(await importData(db, b));
   if (path === '/api/admin/player/rename') {
@@ -638,6 +721,9 @@ export default {
       return await api(request, env, url);
     } catch (e) {
       if (e instanceof HttpError) return json({ error: e.message, code: e.code }, e.status);
+      if (String(e.message || '').includes('LEAGUE_LOCKED')) {
+        return json({ error: 'Ask an administrator to change this rated game.', code: 'LEAGUE_LOCKED' }, 403);
+      }
       console.error(e);
       return json({ error: 'Something went wrong on the server.', code: 'SERVER_ERROR' }, 500);
     }
