@@ -103,7 +103,23 @@
 <section id="league-standings" aria-labelledby="league-board-title">
 <div class="panel league-board">
 <header><h2 id="league-board-title">Doubles <span class="accent">Elo</span></h2>
-<p class="muted hint">Your rating within Dink Teams. Only approved, scored doubles games count.</p></header>
+<p class="muted hint">Your rating within Dink Teams. Only approved, scored pickup doubles count.</p></header>
+<details class="league-elo-guide">
+<summary>How Elo works</summary>
+<div class="league-elo-guide-body">
+<dl>
+<div><dt>Everyone starts at 1,000</dt>
+<dd>It’s a starting point, not a skill level. Elo compares results within Dink Teams. It isn’t an official DUPR rating.</dd></div>
+<div><dt>Who you beat matters</dt>
+<dd>The app averages the two partners’ ratings and compares the teams. An upset moves ratings more than an expected win. Both partners get the same change for that game.</dd></div>
+<div><dt>The margin doesn’t matter</dt>
+<dd>With the same teams and ratings, winning 11–2 counts the same as winning 11–9. Singles and tournaments don’t count.</dd></div>
+<div><dt>Provisional means early</dt>
+<dd>You’ll see a rating right away, but not a rank until you’ve played 10 rated games across at least 3 play dates with at least 3 different partners. Small gaps are easy to overread, especially early on.</dd></div>
+</dl>
+<p class="league-elo-example"><strong>Example:</strong> When both teams are rated 1,000, each winner gains 12 points and each loser drops 12.</p>
+</div>
+</details>
 <div id="league-summary" class="league-summary" hidden></div>
 <p id="league-status" class="muted" role="status">Loading standings…</p>
 <button id="league-retry" class="btn small" type="button" hidden>Try again</button>
