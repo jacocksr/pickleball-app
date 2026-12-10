@@ -19,8 +19,10 @@
     return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   }
 
+  function blankRotation() { return { singles: {}, lastSingles: [], lastPartners: {} }; }
+
   function blank() {
-    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, courts: 0, twoOne: false, round: null, players: [], games: [], tournamentGames: [], tournamentAvailable: false, errors: [], errorsOpen: true, admin: null, adminOn: false, editId: null, windowMin: 120 };
+    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, rotation: blankRotation(), courts: 0, twoOne: false, round: null, players: [], games: [], tournamentGames: [], tournamentAvailable: false, errors: [], errorsOpen: true, admin: null, adminOn: false, editId: null, windowMin: 120 };
   }
 
   function load() {
@@ -34,6 +36,11 @@
         s.streak = d.streak || {};
         s.rank = d.rank || {};
         s.snap = d.snap || null;
+        if (d.rotation) {
+          s.rotation.singles = d.rotation.singles || {};
+          s.rotation.lastSingles = Array.isArray(d.rotation.lastSingles) ? d.rotation.lastSingles : [];
+          s.rotation.lastPartners = d.rotation.lastPartners || {};
+        }
         s.courts = d.courts >= 0 && d.courts <= MAX_COURTS ? Math.floor(d.courts) : 0;
         s.twoOne = !!d.twoOne;
         s.round = d.round || null;
@@ -55,7 +62,7 @@
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, courts: S.courts, twoOne: S.twoOne, round: S.round, players: S.players, games: S.games, tournamentGames: S.tournamentGames, tournamentAvailable: S.tournamentAvailable, errors: S.errors, admin: S.admin }));
+      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, rotation: S.rotation, courts: S.courts, twoOne: S.twoOne, round: S.round, players: S.players, games: S.games, tournamentGames: S.tournamentGames, tournamentAvailable: S.tournamentAvailable, errors: S.errors, admin: S.admin }));
     } catch (e) {}
   }
 
@@ -145,7 +152,7 @@
     applyHere(); save();
     return { ok: true, msg: '' };
   }
-  function clearWaits() { S.sits = {}; S.streak = {}; S.rank = {}; S.snap = null; }
+  function clearWaits() { S.sits = {}; S.streak = {}; S.rank = {}; S.snap = null; S.rotation = blankRotation(); }
   /* Clearing the lineup also drops the shuffle on screen, so an old round can never be re-dealt later. */
   function clearToday() { S.here = {}; S.round = null; clearWaits(); applyHere(); save(); }
   function resetLocal() { S.here = {}; S.round = null; clearWaits(); applyHere(); save(); }
@@ -230,25 +237,73 @@
     return keyed.map(function (k) { return k.p; });
   }
 
-  function deal(playing, three) {
-    var pool = shuffle(playing), matches = [], f;
+  /* Count the final lineup only when the organizer advances, not when re-dealing an unplayed round. */
+  function recordRotation(round) {
+    var rot = S.rotation;
+    rot.lastSingles = [];
+    rot.lastPartners = {};
+    if (!round) return;
+    round.matches.forEach(function (m) {
+      if (m.type === 'singles') {
+        m.a.concat(m.b).forEach(function (p) {
+          rot.singles[p.id] = (rot.singles[p.id] || 0) + 1;
+          rot.lastSingles.push(p.id);
+        });
+      }
+      [m.a, m.b].forEach(function (side) {
+        if (side.length !== 2) return;
+        rot.lastPartners[side[0].id] = side[1].id;
+        rot.lastPartners[side[1].id] = side[0].id;
+      });
+    });
+  }
+
+  function pickSingles(all, required) {
+    var rot = S.rotation;
+    var pool = shuffle(all).filter(function (p) { return p !== required; });
+    pool.sort(function (a, b) {
+      return (rot.singles[a.id] || 0) - (rot.singles[b.id] || 0) ||
+        Number(rot.lastSingles.indexOf(a.id) !== -1) - Number(rot.lastSingles.indexOf(b.id) !== -1);
+    });
+    return required ? [required, pool[0]] : pool.slice(0, 2);
+  }
+
+  function deal(playing, three, singles) {
+    var pool = shuffle(playing.filter(function (p) { return singles.indexOf(p) === -1; }));
+    var paired = pool.length - (three ? 1 : 0), last = S.rotation.lastPartners;
+    for (var i = 0; i < paired; i += 2) {
+      if (last[pool[i].id] !== pool[i + 1].id) continue;
+      // Previous pairs are disjoint. Swapping an endpoint of a repeat with another pair
+      // (or the spare player in 2 vs 1) guarantees neither new pair repeats.
+      var j = paired > 2 ? (i + 2) % paired : (three ? 2 : -1);
+      if (j !== -1) {
+        var t = pool[i + 1]; pool[i + 1] = pool[j]; pool[j] = t;
+      }
+    }
+    var matches = [], f;
     while (pool.length >= 4) {
       f = pool.splice(0, 4);
       matches.push({ id: rid(12), type: 'doubles', a: [f[0], f[1]], b: [f[2], f[3]], winner: null });
     }
-    if (pool.length === 3 && three) matches.push({ id: rid(12), type: 'twoone', a: [pool[0], pool[1]], b: [pool[2]], winner: null });
-    else if (pool.length === 2) matches.push({ id: rid(12), type: 'singles', a: [pool[0]], b: [pool[1]], winner: null });
+    if (three) matches.push({ id: rid(12), type: 'twoone', a: [pool[0], pool[1]], b: [pool[2]], winner: null });
+    if (singles.length) matches.push({ id: rid(12), type: 'singles', a: [singles[0]], b: [singles[1]], winner: null });
     return matches;
   }
 
-  function nextRound() {
+  function nextRound(redo) {
     var all = here().map(function (p) { return { id: p.id, name: p.name }; });
     if (all.length < MIN) return null;
+    if (redo !== true && !(S.round && stale())) recordRotation(S.round);
     S.snap = { sits: copy(S.sits), streak: copy(S.streak), rank: copy(S.rank) };
     var pl = plan(all.length, S.courts);
     var sorted = order(all);
-    var playing = sorted.slice(0, pl.play);
-    var waiting = sorted.slice(pl.play);
+    // With just three players, prioritize the person who waited last round in the only match.
+    var required = pl.play === 2 && S.streak[sorted[0].id] > 0 ? sorted[0] : null;
+    var singles = pl.singles ? pickSingles(sorted, required) : [];
+    var others = sorted.filter(function (p) { return singles.indexOf(p) === -1; });
+    var otherSlots = pl.play - singles.length;
+    var playing = others.slice(0, otherSlots).concat(singles);
+    var waiting = others.slice(otherSlots);
     playing.forEach(function (p) { S.streak[p.id] = 0; delete S.rank[p.id]; });
     waiting.forEach(function (p) {
       S.sits[p.id] = (S.sits[p.id] || 0) + 1;
@@ -256,7 +311,7 @@
     });
     waiting = order(waiting);
     waiting.forEach(function (p, i) { S.rank[p.id] = i; });
-    S.round = { id: rid(12), courts: S.courts, matches: deal(playing, pl.twoOne > 0), waiting: waiting };
+    S.round = { id: rid(12), courts: S.courts, matches: deal(playing, pl.twoOne > 0, singles), waiting: waiting };
     save();
     return S.round;
   }
@@ -283,13 +338,14 @@
     if (!r || hasResults()) return nextRound();
     if (S.snap) {
       S.sits = copy(S.snap.sits); S.streak = copy(S.snap.streak); S.rank = copy(S.snap.rank);
-      return nextRound();
+      return nextRound(true);
     }
     /* No saved counts and the lineup has changed: the old round is stale, so start from who is here now. */
-    if (!sameLineup(r)) return nextRound();
+    if (!sameLineup(r)) return nextRound(true);
     var playing = [], had = r.matches.some(function (m) { return m.type === 'twoone'; });
     r.matches.forEach(function (m) { m.a.concat(m.b).forEach(function (p) { playing.push(p); }); });
-    r.matches = deal(playing, had);
+    var singles = !had && playing.length % 4 === 2 ? pickSingles(playing, null) : [];
+    r.matches = deal(playing, had, singles);
     r.edited = false;
     save();
     return r;

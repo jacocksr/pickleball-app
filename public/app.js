@@ -275,7 +275,7 @@
     b.type = 'button';
     b.id = 'skipRound';
     b.style.display = 'none';
-    b.setAttribute('aria-label', 'Skip ahead to the next round and bring in the players who are waiting');
+    b.setAttribute('aria-label', 'Next round without logging a result');
     b.addEventListener('click', function () { runRound('next'); });
     $('shuffle').parentNode.appendChild(b);
     var e = h('button', 'btn small ghost', 'Edit teams');
@@ -318,7 +318,7 @@
     var lbl = 'Shuffle teams';
     if (r) lbl = P.hasResults() ? 'Next round' : 'Re-deal teams';
     $('shuffleLbl').textContent = lbl;
-    $('skipRound').style.display = can && r.waiting.length > 0 ? '' : 'none';
+    $('skipRound').style.display = can && !P.stale() ? '' : 'none';
     var eb = $('editTeams');
     eb.style.display = can ? '' : 'none';
     eb.textContent = editing ? 'Done editing' : 'Edit teams';
