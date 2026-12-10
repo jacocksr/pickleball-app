@@ -1,0 +1,169 @@
+(function () {
+  'use strict';
+  var P = window.PB.store;
+  var $ = function (id) { return document.getElementById(id); };
+  var status = $('league-status'), summary = $('league-summary'), list = $('league-rows'), retry = $('league-retry');
+  var admin = $('league-admin'), date = $('league-review-date'), reviewStatus = $('league-review-status');
+  var selections = $('league-review-list'), actions = $('league-review-actions');
+  var games = [], reviewRun = 0, busy = false, request, last = '';
+  function node(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text != null) e.textContent = text;
+    return e;
+  }
+  function stat(label, value) {
+    var e = node('span');
+    e.append(node('strong', '', value), document.createTextNode(' ' + label));
+    return e;
+  }
+  function fmt(n) { return n.toLocaleString(); }
+  function count(n, unit) { return stat(unit + (n === 1 ? '' : 's'), fmt(n)); }
+  function render(data) {
+    status.hidden = data.rows.length > 0;
+    status.textContent = data.ratedGames
+      ? 'No active players in the standings.'
+      : 'No rated games yet. Standings will appear once the first league results are approved.';
+    summary.hidden = !data.rows.length;
+    $('league-provisional-note').hidden = !data.rows.some(function (p) { return p.provisional; });
+    summary.replaceChildren(count(data.ratedGames, 'rated game'), count(data.rows.length, 'player'));
+    var key = JSON.stringify(data.rows);
+    if (key === last) return;
+    last = key;
+    var open = new Set(Array.from(list.querySelectorAll('details[open]'), function (el) { return el.dataset.player; }));
+    var active = document.activeElement.closest && document.activeElement.closest('summary');
+    var activeId = active && active.parentElement.dataset.player;
+    var rank = 0, prev = null, frag = document.createDocumentFragment();
+    data.rows.forEach(function (p, i) {
+      var card = node('details', 'league-player');
+      card.dataset.player = p.id;
+      card.open = open.has(String(p.id));
+      if (!p.provisional && p.elo !== prev) { rank = i + 1; prev = p.elo; }
+      var bar = node('summary');
+      var name = node('span', 'league-name', (p.provisional ? '' : rank + '. ') + p.name);
+      name.append(node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
+      var elo = node('span', 'league-elo');
+      elo.append(node('strong', '', fmt(p.elo)), node('span', '', p.provisional ? 'Provisional' : 'Elo'));
+      bar.append(name, elo);
+      var detail = node('div', 'league-player-content');
+      detail.append(stat('win rate', Math.round(100 * p.wins / p.games) + '%'),
+        count(p.games, 'rated game'), count(p.sessions, 'play date'), count(p.partners, 'partner'));
+      card.append(bar, detail);
+      frag.append(card);
+    });
+    list.replaceChildren(frag);
+    if (activeId) {
+      var previous = list.querySelector('[data-player="' + activeId + '"] summary');
+      if (previous) previous.focus({ preventScroll: true });
+    }
+  }
+  function refresh() {
+    if (request) return request;
+    request = P.league().then(function (data) {
+      retry.hidden = true;
+      render(data);
+    }).catch(function () {
+      status.hidden = false;
+      status.textContent = list.children.length ? 'Couldn’t refresh. Showing the last loaded standings.' : 'Couldn’t load the league standings.';
+      retry.hidden = false;
+    }).finally(function () { request = null; });
+    return request;
+  }
+  function refreshAccess() {
+    if (P.isAdmin()) { admin.hidden = false; return; }
+    if (!admin.hidden) {
+      admin.hidden = true;
+      admin.open = false;
+      clearReview();
+      reviewStatus.textContent = '';
+    }
+  }
+
+  function dayKey(d) {
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function names(side) { return side.map(function (p) { return p.name; }).join(' + '); }
+  function picked() {
+    return Array.from(selections.querySelectorAll('input:checked'), function (x) { return games[Number(x.value)]; }).filter(Boolean);
+  }
+  function updateActions() {
+    var chosen = picked();
+    $('league-check-new').disabled = busy || !games.some(function (g) { return !g.rated; });
+    $('league-approve').disabled = busy || !chosen.some(function (g) { return !g.rated; });
+    $('league-remove').disabled = busy || !chosen.some(function (g) { return !!g.rated; });
+  }
+  function clearReview() {
+    ++reviewRun;
+    games = [];
+    actions.hidden = true;
+    selections.replaceChildren();
+  }
+  function loadReview(doneMessage) {
+    var range = P.statsRange(date.value);
+    if (!range || !P.isAdmin()) return Promise.resolve();
+    clearReview();
+    var run = reviewRun;
+    reviewStatus.textContent = 'Finding games…';
+    return P.leagueReview(range).then(function (data) {
+      if (run !== reviewRun || !P.isAdmin()) return;
+      games = data.games;
+      var label = games.length ? games.length + ' games found.' : 'No eligible pickup doubles on this date.';
+      reviewStatus.textContent = (doneMessage ? doneMessage + ' ' : '') + label + (data.limited ? ' Showing up to 100 games.' : '');
+      var rows = node('div', 'league-review-games');
+      games.forEach(function (g, i) {
+        var row = node('label', 'league-review-game');
+        var check = node('input');
+        check.type = 'checkbox';
+        check.value = i;
+        var text = node('span', '', names(g.a) + ' vs ' + names(g.b));
+        text.append(node('span', 'league-sub', (g.score_a == null || g.score_b == null ? 'No final score' : g.score_a + '–' + g.score_b) +
+          ' · ' + (g.rated ? 'Approved' : 'Not rated')));
+        row.append(check, text);
+        rows.append(row);
+      });
+      selections.replaceChildren(rows);
+      actions.hidden = !games.length;
+      updateActions();
+    }).catch(function (err) {
+      if (run === reviewRun) reviewStatus.textContent = err.message || 'Couldn’t find games.';
+    });
+  }
+  function change(include) {
+    if (busy || !P.isAdmin()) return;
+    var selected = picked().filter(function (g) { return include !== Boolean(g.rated); });
+    if (!selected.length) return;
+    var n = selected.length, gamesLabel = n + (n === 1 ? ' game' : ' games');
+    if (!window.confirm((include ? 'Add ' + gamesLabel + ' to' : 'Remove ' + gamesLabel + ' from') + ' the public League ratings?')) return;
+    var run = reviewRun;
+    busy = true;
+    updateActions();
+    P.leagueChange({
+      include: include,
+      games: selected.map(function (g) { return { id: g.id, revision: g.revision }; })
+    }).then(function () {
+      refresh();
+      if (window.PB.refreshStats) window.PB.refreshStats();
+      if (run === reviewRun) return loadReview(gamesLabel + (include ? ' added.' : ' removed.'));
+    }).catch(function (err) {
+      if (run === reviewRun) reviewStatus.textContent = err.message || 'Couldn’t update ratings.';
+    }).finally(function () {
+      busy = false;
+      updateActions();
+    });
+  }
+
+  retry.addEventListener('click', refresh);
+  date.value = dayKey(new Date());
+  date.addEventListener('change', function () { clearReview(); reviewStatus.textContent = ''; });
+  $('league-review-form').addEventListener('submit', function (e) { e.preventDefault(); loadReview(); });
+  selections.addEventListener('change', updateActions);
+  $('league-check-new').addEventListener('click', function () {
+    Array.from(selections.querySelectorAll('input')).forEach(function (x) { x.checked = !games[Number(x.value)].rated; });
+    updateActions();
+  });
+  $('league-approve').addEventListener('click', function () { change(true); });
+  $('league-remove').addEventListener('click', function () { change(false); });
+  window.PB.league = { refresh: refresh, refreshAccess: refreshAccess, open: function () { refreshAccess(); refresh(); } };
+  refreshAccess();
+  if (!$('view-league').hidden && !$('league-standings').hidden) refresh();
+})();
