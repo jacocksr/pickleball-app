@@ -5,7 +5,7 @@
   var TIMES = String.fromCharCode(215);
   var FLIP = String.fromCharCode(0x21C4);
   var MEDALS = [0x1F947, 0x1F948, 0x1F949].map(function (c) { return String.fromCodePoint(c); });
-  var statFilter = 'all', statSource = 'all', statFx = [];
+  var statFilter = 'all', statSource = 'all', statPeriod = null, statFx = [];
   var seen = {};
   var current = 'play';
   var toastTimer;
@@ -895,7 +895,7 @@
   }
 
   /* The error bars for one player. The list of individual errors only shows while the name is being edited. */
-  function fillErrs(c, d, id, showLog) {
+  function fillErrs(c, d, id, showLog, day) {
     c.innerHTML = '';
     c.appendChild(h('div', 'dsec', 'Errors'));
     if (!d.e) {
@@ -916,7 +916,7 @@
     c.appendChild(dline('Errors per game', d.g ? d.epg.toFixed(2) : '-'));
     var log = h('div', 'dlog');
     log.hidden = !showLog;
-    var mine = P.errors().filter(function (e) { return e.player_id === id; }).sort(function (x, y) { return y.ts - x.ts; });
+    var mine = P.statsErrors(null, day).filter(function (e) { return e.player_id === id; }).sort(function (x, y) { return y.ts - x.ts; });
     var shown = mine.slice(0, 10);
     log.appendChild(h('div', 'dsec', 'Logged errors'));
     shown.forEach(function (e) { log.appendChild(errRow(e, true)); });
@@ -929,11 +929,12 @@
   function renderDetail(box, id, onBack, force) {
     var scoped = box.id === 'board';
     var showErrors = !scoped || statSource !== 'tournament';
-    var d = P.playerStats(id, scoped ? statFilter : null, scoped ? statSource : null);
+    var day = scoped ? statPeriod : null;
+    var d = P.playerStats(id, scoped ? statFilter : null, scoped ? statSource : null, day);
     if (!d.has && !force) return false;
     if (box.querySelector('.dform')) {
       var live = box.querySelector('.derrs');
-      if (live) fillErrs(live, d, id, true);
+      if (live) fillErrs(live, d, id, true, day);
       return true;
     }
     box.innerHTML = '';
@@ -953,6 +954,7 @@
     ed.addEventListener('click', function () { editName(head, ed, d); });
     head.appendChild(ed);
     box.appendChild(head);
+    if (day) box.appendChild(h('p', 'muted hint', statsPeriodLabel(day)));
 
     var tiles = h('div', 'tiles');
     tiles.appendChild(detailTile(d.w + ' - ' + d.l, 'Record'));
@@ -979,7 +981,7 @@
 
     if (showErrors) {
       var errBox = h('div', 'derrs');
-      fillErrs(errBox, d, id, false);
+      fillErrs(errBox, d, id, false, day);
       box.appendChild(errBox);
     }
 
@@ -1109,6 +1111,60 @@
     }
   }
 
+  function statsPeriodLabel(period, compact) {
+    if (!period) return 'All time';
+    var from = new Date(period.start), through = new Date(period.last);
+    var options = { month: 'short', day: 'numeric' };
+    if (!compact || from.getFullYear() !== through.getFullYear() ||
+        from.getFullYear() !== new Date().getFullYear()) options.year = 'numeric';
+    var fmt = new Intl.DateTimeFormat(undefined, options);
+    if (period.start === period.last) return fmt.format(from);
+    return fmt.formatRange ? fmt.formatRange(from, through) : fmt.format(from) + ' – ' + fmt.format(through);
+  }
+
+  function openStatsReport() {
+    var dialog = $('statReport'), content = $('statReportContent');
+    var games = P.statsGames(statFilter, statSource, statPeriod);
+    var players = P.stats(statFilter, statSource, statPeriod).filter(function (p) { return p.g > 0; });
+    var source = statSource === 'all' ? 'All sources' : statSource === 'pickup' ? 'Pickup' : 'Tournament';
+    var type = statFilter === 'all' ? 'All game types' : statFilter === 'doubles' ? 'Doubles' : 'Singles';
+    content.textContent = '';
+    var intro = h('div');
+    intro.appendChild(h('p', 'stat-report-period', statsPeriodLabel(statPeriod)));
+    intro.appendChild(h('p', 'muted hint stat-report-filters', source + ' · ' + type));
+    content.appendChild(intro);
+
+    var metrics = h('div', 'tiles');
+    metrics.appendChild(detailTile(String(games.length), 'Games'));
+    metrics.appendChild(detailTile(String(players.length), 'Players'));
+    if (statSource !== 'tournament') metrics.appendChild(detailTile(String(P.statsErrors(statSource, statPeriod).length), 'Logged errors'));
+    content.appendChild(metrics);
+
+    if (games.length) {
+      if (statSource === 'all') {
+        var tournament = games.filter(function (g) { return g.source === 'tournament'; }).length;
+        content.appendChild(h('p', 'muted hint stat-report-note', (games.length - tournament) + ' pickup · ' + tournament + ' tournament'));
+      }
+      var leaders = h('section');
+      leaders.appendChild(h('h3', null, 'Most wins'));
+      var list = h('ul', 'stat-report-list');
+      players.sort(function (a, b) { return b.w - a.w || b.pct - a.pct || a.name.localeCompare(b.name); });
+      players.filter(function (p) { return p.w > 0; }).slice(0, 3).forEach(function (p) {
+        var item = h('li', 'stat-report-entry');
+        item.appendChild(h('strong', null, p.name));
+        item.appendChild(h('span', null, p.w + ' W · ' + p.l + ' L'));
+        list.appendChild(item);
+      });
+      leaders.appendChild(list);
+      content.appendChild(leaders);
+    } else {
+      content.appendChild(h('p', 'muted stat-report-note', 'No games match this period and these filters.'));
+    }
+    if (statSource !== 'tournament') content.appendChild(h('p', 'muted hint stat-report-note', 'Errors are counted separately from games.'));
+    dialog.showModal();
+    dialog.scrollTop = 0;
+  }
+
   function renderStats() {
     if (statPlayer != null) {
       if (renderDetail($('board'), statPlayer, closePlayer, false)) { setStatsChrome(false); return; }
@@ -1117,14 +1173,15 @@
     setStatsChrome(true);
     $('board').className = 'scroll';
     var isTournament = statSource === 'tournament';
-    var rows = P.stats(statFilter, statSource);
+    var rows = P.stats(statFilter, statSource, statPeriod);
     var sort = $('sortBy');
     sort.querySelector('[value=errmost]').disabled = isTournament;
     sort.querySelector('[value=errfew]').disabled = isTournament;
     if (isTournament && /^(errmost|errfew)$/.test(sort.value)) sort.value = 'wins';
     var by = sort.value;
     $('statHint').textContent = isTournament ? 'Shared tournament results. Doubles wins count for both partners.' :
-      'Doubles wins count for both partners. Err is the overall error log, not linked to individual games.';
+      'Doubles wins count for both partners. Err is not linked to individual games.';
+    if (statPeriod) $('statHint').textContent = statsPeriodLabel(statPeriod) + ' · ' + $('statHint').textContent;
     rows.sort(function (a, b) {
       if (by === 'pct') return b.pct - a.pct || b.w - a.w || b.g - a.g;
       if (by === 'games') return b.g - a.g || b.w - a.w;
@@ -1132,7 +1189,7 @@
       if (by === 'errfew') return a.e - b.e || b.g - a.g;
       return b.w - a.w || b.pct - a.pct || a.g - b.g;
     });
-    var games = P.statsGames(statFilter, statSource);
+    var games = P.statsGames(statFilter, statSource, statPeriod);
     $('tGames').textContent = games.length;
     $('tPlayers').textContent = rows.length;
     $('tLeader').textContent = rows.length ? shortName(rows[0]) : '-';
@@ -1146,6 +1203,9 @@
         (statFilter === 'singles' ? 'Tournament games are doubles only.' :
           !P.state().tournamentAvailable ? 'Shared tournament stats aren’t set up yet.' : 'No shared tournament scores yet.') :
         statSource === 'pickup' ? 'No pickup results yet. Log a winner on the Play tab.' : 'No results for these filters yet.';
+      if (statPeriod && !(isTournament && (statFilter === 'singles' || !P.state().tournamentAvailable))) {
+        empty = 'No results for these filters ' + (statPeriod.start === statPeriod.last ? 'on ' : 'from ') + statsPeriodLabel(statPeriod) + '.';
+      }
       box.appendChild(h('p', 'muted empty', empty));
       return;
     }
@@ -1461,17 +1521,59 @@
         x.classList.toggle('on', x === b);
         x.setAttribute('aria-pressed', String(x === b));
       });
-      statFx.forEach(function (a) { a.cancel(); });
-      statFx = [];
-      renderStats();
-      if (calm && calm.matches) return;
-      [document.querySelector('#view-stats .tiles'), $('board')].forEach(function (node) {
-        if (node.animate) statFx.push(node.animate([
-          { opacity: .6, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }
-        ], { duration: 180, easing: 'cubic-bezier(.22,.61,.36,1)' }));
-      });
+      refreshStatFilters();
     });
   }
+
+  function refreshStatFilters() {
+    statFx.forEach(function (a) { a.cancel(); });
+    statFx = [];
+    renderStats();
+    if (calm && calm.matches) return;
+    [document.querySelector('#view-stats .tiles'), $('board')].forEach(function (node) {
+      if (node.animate) statFx.push(node.animate([
+        { opacity: .6, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }
+      ], { duration: 180, easing: 'cubic-bezier(.22,.61,.36,1)' }));
+    });
+  }
+
+  function applyStatPeriod(period) {
+    statPeriod = period;
+    $('statPeriodText').textContent = statsPeriodLabel(period, true);
+    var toggle = $('statPeriodToggle');
+    toggle.setAttribute('aria-label', 'Dates: ' + statsPeriodLabel(period));
+    toggle.setAttribute('aria-expanded', 'false');
+    $('statPeriodForm').hidden = true;
+    toggle.focus({ preventScroll: true });
+    refreshStatFilters();
+  }
+
+  $('statPeriodToggle').addEventListener('click', function () {
+    var form = $('statPeriodForm'), open = form.hidden;
+    if (open) {
+      $('statFrom').value = statPeriod ? statPeriod.from : '';
+      $('statThrough').value = statPeriod ? statPeriod.through : '';
+      $('statThrough').setCustomValidity('');
+    }
+    form.hidden = !open;
+    this.setAttribute('aria-expanded', String(open));
+  });
+  ['statFrom', 'statThrough'].forEach(function (id) {
+    $(id).addEventListener('input', function () { $('statThrough').setCustomValidity(''); });
+    $(id).addEventListener('change', function () { $('statThrough').setCustomValidity(''); });
+  });
+  $('statPeriodForm').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var end = $('statThrough'), period = P.statsRange($('statFrom').value, end.value);
+    if (!period) {
+      end.setCustomValidity('Choose an end date on or after the start date.');
+      end.reportValidity();
+      return;
+    }
+    applyStatPeriod(period);
+  });
+  $('statAllTime').addEventListener('click', function () { applyStatPeriod(null); });
+  $('statReportOpen').addEventListener('click', openStatsReport);
   bindStatSegment('statSeg', function (value) { statFilter = value; });
   bindStatSegment('statSource', function (value) { statSource = value; });
   $('sortBy').addEventListener('change', renderStats);
