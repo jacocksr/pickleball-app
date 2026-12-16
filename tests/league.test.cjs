@@ -37,7 +37,7 @@ test('league only rates approved, valid doubles; public results replay edits and
   const { default: worker } = await import('../src/worker.js');
   const env = { DB: d1(sqlite), ADMIN_PASSWORD: 'test-only' }, origin = 'https://dink.example';
   const admin = '/api/admin/league';
-  const date = Date.now(), day = admin + '?start=' + (date - 600000) + '&end=' + (date + 600000);
+  const date = Date.now() - 7 * 86400000, day = admin + '?start=' + (date - 600000) + '&end=' + (date + 600000);
   let token;
   async function req(path, body, signedIn = true) {
     const headers = { Origin: origin, 'Content-Type': 'application/json', 'X-Client-Token': '1'.repeat(48) };
@@ -58,9 +58,18 @@ test('league only rates approved, valid doubles; public results replay edits and
     { ...scored, id: 'singles-test', a: [1], b: [3] },
     scored
   ]) assert.equal((await req('/api/games', g, false))[0], 200);
-  const game = (await req(day))[1].games[0];
-  assert.equal(game.id, scored.id);
-  assert.equal((await req(day))[1].games.length, 1);
+  sqlite.prepare('UPDATE games SET ts=?').run(date);
+  const history = async (signedIn = true) => (await req('/api/data', null, signedIn))[1].games;
+  const historyGame = async () => (await history()).find(g => g.id === scored.id);
+  const game = await historyGame();
+  assert.equal(game.canRate, true);
+  assert.equal(game.rated, false);
+  assert.ok((await history()).filter(g => g.id !== scored.id).every(g => !g.canRate && !g.rated));
+  assert.ok((await history(false)).every(g => !('revision' in g) && !('canRate' in g) && !('rated' in g)));
+  const review = (await req(day))[1].games;
+  assert.equal(review.length, 1);
+  assert.equal(review[0].id, game.id);
+  assert.equal(review[0].revision, game.revision);
   const approval = { include: true, games: [{ id: game.id, revision: game.revision }] };
   assert.equal((await req(admin, approval, false))[0], 401);
   assert.equal((await req(admin, { include: true, games: [approval.games[0], { id: 'singles-test', revision: game.revision }] }))[0], 409);
@@ -71,16 +80,19 @@ test('league only rates approved, valid doubles; public results replay edits and
   const elo = async () => (await ratings()).rows.find(p => p.id === 1).elo;
   assert.equal((await ratings()).ratedGames, 1);
   assert.equal(await elo(), 1012);
+  assert.deepEqual((await ratings()).rows.map(p => p.elo), [1012, 1012, 988, 988]);
+  assert.equal((await historyGame()).rated, true);
   assert.ok((await ratings()).rows.every(p => p.provisional && p.games === 1));
   assert.equal((await req('/api/data', null, false))[1].canEdit, null);
   assert.equal((await req('/api/games/update', { id: game.id, winner: 'b' }, false))[0], 403);
   assert.equal((await req('/api/games/delete', { id: game.id }, false))[0], 403);
   assert.equal((await req('/api/games/update', { id: game.id, winner: 'b' }))[0], 200);
   assert.equal(await elo(), 988);
-  const revised = (await req(day))[1].games[0];
+  const revised = await historyGame();
   assert.equal((await req(admin, { ...approval, include: false }))[0], 409);
   assert.equal((await req(admin, { include: false, games: [{ id: revised.id, revision: revised.revision }] }))[0], 200);
   assert.equal((await ratings()).ratedGames, 0);
+  assert.equal((await historyGame()).rated, false);
   assert.equal((await req(admin, { include: true, games: [{ id: revised.id, revision: revised.revision }] }))[0], 200);
   assert.equal(await elo(), 988);
   assert.equal((await req('/api/games/delete', { id: game.id }))[0], 200);

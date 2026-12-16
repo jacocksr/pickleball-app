@@ -163,7 +163,14 @@
   });
   $('league-approve').addEventListener('click', function () { change(true); });
   $('league-remove').addEventListener('click', function () { change(false); });
-  window.PB.league = { refresh: refresh, refreshAccess: refreshAccess, open: function () { refreshAccess(); refresh(); } };
+  function ratingsChanged() {
+    // A request started before the approval may still return the previous ratings.
+    if (request) request.then(refresh);
+    else refresh();
+    if (admin.open && P.isAdmin() && (games.length || reviewStatus.textContent)) loadReview();
+  }
+
+  window.PB.league = { ratingsChanged: ratingsChanged, refresh: refresh, refreshAccess: refreshAccess, open: function () { refreshAccess(); refresh(); } };
   refreshAccess();
   if (!$('view-league').hidden && !$('league-standings').hidden) refresh();
 })();

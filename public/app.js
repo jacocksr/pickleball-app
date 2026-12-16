@@ -1248,13 +1248,34 @@
   }
 
   /* ---------- History ---------- */
+  function rateHistoryGame(g, button) {
+    if (busy || !P.isAdmin()) return;
+    var include = !g.rated;
+    var matchup = names(g.a) + ' vs ' + names(g.b);
+    if (!window.confirm((include ? 'Add' : 'Remove') + ' ' + matchup +
+        (include ? ' to' : ' from') + ' the public League ratings? Elo is recalculated for all four players and subsequent rated games.')) return;
+    busy = true;
+    button.disabled = true;
+    P.leagueChange({ include: include, games: [{ id: g.id, revision: g.revision }] }).then(function () {
+      toast(include ? 'Game added to League Elo' : 'Game removed from League Elo');
+      if (window.PB.league) window.PB.league.ratingsChanged();
+      return sync();
+    }, function (err) {
+      toast(err.message || 'Couldn’t update ratings.', true);
+      return sync();
+    }).finally(function () {
+      busy = false;
+      button.disabled = false;
+    });
+  }
+
   function renderHistory() {
     var games = P.state().games.slice().sort(function (a, b) { return b.ts - a.ts; });
     var box = $('histList');
     box.innerHTML = '';
     $('histEmpty').hidden = games.length > 0;
     $('histHint').textContent = P.isAdmin()
-      ? 'Administrator mode: you can switch or delete any result.'
+      ? 'Administrator mode: edit results or add scored pickup doubles to League Elo.'
       : 'You can switch or delete your most recent game for ' + P.editMinutes() + ' minutes. Older results need an administrator.';
     var lastDay = '';
     games.forEach(function (g) {
@@ -1268,6 +1289,16 @@
       txt.appendChild(h('span', 'w', names(g[win])));
       txt.appendChild(document.createTextNode(' beat ' + names(g[lose])));
       txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (scored ? ' \u00b7 ' + ws + '\u2013' + ls : '')));
+      if (P.isAdmin() && Number.isSafeInteger(g.revision) && (g.canRate || g.rated)) {
+        var rating = h('div', 'history-rating');
+        if (g.rated) rating.appendChild(h('span', 'history-rated', '✓ Rated'));
+        var rate = h('button', 'history-rate', g.rated ? 'Remove from Elo' : 'Add to Elo');
+        rate.type = 'button';
+        rate.setAttribute('aria-label', rate.textContent + ': ' + names(g.a) + ' vs ' + names(g.b));
+        rate.addEventListener('click', function () { rateHistoryGame(g, rate); });
+        rating.appendChild(rate);
+        txt.appendChild(rating);
+      }
       row.appendChild(txt);
       if (P.canEdit(g.id)) {
         var scb = h('button', 'scbtn', scored ? 'Score' : '+ Score');

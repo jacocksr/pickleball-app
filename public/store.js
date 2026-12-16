@@ -132,7 +132,8 @@
 
   function sig() {
     function gameKey(g) { return g.id + ':' + g.winner + ':' + g.score_a + '-' + g.score_b + ':' +
-      g.a.concat(g.b).map(function (p) { return p.id + ':' + p.name; }).join(','); }
+      g.a.concat(g.b).map(function (p) { return p.id + ':' + p.name; }).join(',') +
+      ':' + g.revision + ':' + g.rated + ':' + g.canRate; }
     return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' +
       S.games.map(gameKey).join('|') + '|' + S.tournamentGames.map(gameKey).join('|') + '|' +
       S.tournamentAvailable + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') +
@@ -620,7 +621,9 @@
     return sendImport(d);
   }
   function exportJSON() {
-    return JSON.stringify({ app: 'dink-teams', version: 3, exported: new Date().toISOString(), players: S.players.map(function (p) { return { id: p.id, name: p.name }; }), games: S.games, errors: S.errors }, null, 2);
+    return JSON.stringify({ app: 'dink-teams', version: 3, exported: new Date().toISOString(), players: S.players.map(function (p) { return { id: p.id, name: p.name }; }), games: S.games.map(function (g) {
+      return { id: g.id, ts: g.ts, type: g.type, winner: g.winner, score_a: g.score_a, score_b: g.score_b, a: g.a, b: g.b };
+    }), errors: S.errors }, null, 2);
   }
 
   window.PB = { store: {
