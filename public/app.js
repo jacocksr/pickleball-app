@@ -954,24 +954,7 @@
     ed.addEventListener('click', function () { editName(head, ed, d); });
     head.appendChild(ed);
     box.appendChild(head);
-    var report = h('button', 'elo-report-open');
-    var reportIcon = h('span', 'elo-report-icon', '📈');
-    var reportLabel = h('span', 'elo-report-open-label');
-    var reportScope = h('small', 'elo-report-scope', 'All-time doubles');
-    var reportArrow = h('span', 'elo-report-arrow');
-    report.type = 'button';
-    reportIcon.setAttribute('aria-hidden', 'true');
-    reportArrow.setAttribute('aria-hidden', 'true');
-    reportScope.id = 'elo-report-scope-' + box.id;
-    report.setAttribute('aria-label', 'View Elo report');
-    report.setAttribute('aria-describedby', reportScope.id);
-    report.setAttribute('aria-haspopup', 'dialog');
-    reportLabel.append(h('strong', null, 'View Elo report'), reportScope);
-    report.append(reportIcon, reportLabel, reportArrow);
-    report.addEventListener('click', function () {
-      if (window.PB.eloReport) window.PB.eloReport.open(id, d.name, report);
-    });
-    box.appendChild(report);
+    box.appendChild(window.PB.eloReport.button(id, d.name, box.id));
     if (day) box.appendChild(h('p', 'muted hint', statsPeriodLabel(day)));
 
     var tiles = h('div', 'tiles');

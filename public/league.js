@@ -31,8 +31,10 @@
     if (key === last) return;
     last = key;
     var open = new Set(Array.from(list.querySelectorAll('details[open]'), function (el) { return el.dataset.player; }));
-    var active = document.activeElement.closest && document.activeElement.closest('summary');
-    var activeId = active && active.parentElement.dataset.player;
+    var active = document.activeElement;
+    var activeCard = active.closest && active.closest('.league-player');
+    var activeId = activeCard && list.contains(activeCard) ? activeCard.dataset.player : null;
+    var focusTarget = active.classList.contains('elo-report-open') ? '.elo-report-open' : 'summary';
     var rank = 0, prev = null, frag = document.createDocumentFragment();
     data.rows.forEach(function (p, i) {
       var card = node('details', 'league-player');
@@ -40,6 +42,9 @@
       card.open = open.has(String(p.id));
       if (!p.provisional && p.elo !== prev) { rank = i + 1; prev = p.elo; }
       var bar = node('summary');
+      bar.addEventListener('click', function () {
+        card.classList.toggle('league-reveal', !card.open);
+      });
       var name = node('span', 'league-name', (p.provisional ? '' : rank + '. ') + p.name);
       name.append(node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
       var elo = node('span', 'league-elo');
@@ -48,12 +53,17 @@
       var detail = node('div', 'league-player-content');
       detail.append(stat('win rate', Math.round(100 * p.wins / p.games) + '%'),
         count(p.games, 'rated game'), count(p.sessions, 'play date'), count(p.partners, 'partner'));
-      card.append(bar, detail);
+      var expanded = node('div', 'league-player-expanded');
+      var report = window.PB.eloReport.button(p.id, p.name, 'league');
+      // Include the player in the button name when several standings cards are open.
+      report.setAttribute('aria-label', 'View Elo report for ' + p.name);
+      expanded.append(detail, report);
+      card.append(bar, expanded);
       frag.append(card);
     });
     list.replaceChildren(frag);
     if (activeId) {
-      var previous = list.querySelector('[data-player="' + activeId + '"] summary');
+      var previous = list.querySelector('[data-player="' + activeId + '"] ' + focusTarget);
       if (previous) previous.focus({ preventScroll: true });
     }
   }

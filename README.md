@@ -42,7 +42,7 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 
 **League → Standings** shows each player’s Dink Teams doubles Elo, rated win/loss record, and expanded stats. Ratings start at 1,000 and use team-average Elo with a 24-point update factor; score margins do not change the update. Ratings are provisional until 10 games across three Eastern-time play dates and three different partners. Provisional ratings are visible but not ranked. Singles, unscored games, and tournaments are not rated.
 
-In **Players** or **Stats**, open a player and choose **View Elo report** for their current rating, rated record, peak, trend and game-by-game changes. Reports replay the current approved results, so a correction or removal appears the next time you open the report.
+In **Players**, **Stats**, or **League → Standings**, open a player and choose **View Elo report** for their current rating, rated record, peak, trend and game-by-game changes. Reports replay the current approved results, so a correction or removal appears the next time you open the report.
 
 After signing in, an administrator can go to **More → History** and choose **Add to Elo** or **Remove from Elo** on an eligible result. The game counts once for all four players, and removing it from Elo keeps it in normal pickup stats. For several games at once, use **League → Standings → Manage rated games** to review and select results by date. Nothing is backfilled automatically. Once approved, only administrators can edit or remove a game as a pickup result. League recalculates from the approved games, so edits and removals are reflected without a second entry. The Worker creates the league approval table automatically; no SQL to run.
 

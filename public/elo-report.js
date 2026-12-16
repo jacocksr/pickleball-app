@@ -6,7 +6,7 @@
   var status = document.getElementById('eloReportStatus');
   var content = document.getElementById('eloReportContent');
   var date = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
-  var serial = 0, launchButton, launchPanel, reportPageSize = 10;
+  var serial = 0, launchButton, reportPageSize = 10;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -175,18 +175,37 @@
     });
   }
 
+  function reportButton(id, name, source) {
+    var button = el('button', 'elo-report-open');
+    var icon = el('span', 'elo-report-icon', '📈');
+    var label = el('span', 'elo-report-open-label');
+    var scope = el('small', 'elo-report-scope', 'All-time doubles');
+    var arrow = el('span', 'elo-report-arrow');
+    button.id = 'elo-report-entry-' + source + '-' + id;
+    scope.id = button.id + '-scope';
+    button.type = 'button';
+    icon.setAttribute('aria-hidden', 'true');
+    arrow.setAttribute('aria-hidden', 'true');
+    button.setAttribute('aria-label', 'View Elo report');
+    button.setAttribute('aria-describedby', scope.id);
+    button.setAttribute('aria-haspopup', 'dialog');
+    label.append(el('strong', null, 'View Elo report'), scope);
+    button.append(icon, label, arrow);
+    button.addEventListener('click', function () {
+      launchButton = button.id;
+      title.textContent = name;
+      dialog.showModal();
+      dialog.scrollTop = 0;
+      load(id);
+    });
+    return button;
+  }
+
   dialog.addEventListener('close', function () {
     ++serial;
-    var target = launchButton && launchButton.isConnected ? launchButton : (launchPanel && launchPanel.querySelector('.elo-report-open'));
+    var target = document.getElementById(launchButton);
     if (target) target.focus({ preventScroll: true });
-    launchButton = launchPanel = null;
+    launchButton = null;
   });
-  window.PB.eloReport = { open: function (id, name, button) {
-    launchButton = button;
-    launchPanel = button.closest('.detail');
-    title.textContent = name;
-    dialog.showModal();
-    dialog.scrollTop = 0;
-    load(id);
-  } };
+  window.PB.eloReport = { button: reportButton };
 })();
