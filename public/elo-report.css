@@ -1,4 +1,32 @@
-.elo-report-open{margin:.15rem 0 .7rem;background:var(--brand-soft);border-color:var(--brand);color:var(--ok);min-height:44px}
+/* The gold entry point echoes New tournament without competing with its champion banner. */
+.elo-report-open{
+  --elo-pill-bg:linear-gradient(105deg,#ffedbb,#fff8e7);
+  --elo-pill-ink:#583401;
+  --elo-pill-border:#a76b19;
+  --elo-pill-icon:rgba(255,251,236,.72);
+  --elo-pill-shadow:0 3px 9px rgba(123,72,0,.09);
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.65rem;
+  width:100%;min-height:54px;margin:.15rem 0 .7rem;padding:6px 14px 6px 8px;
+  border:1px solid var(--elo-pill-border);border-radius:999px;background:var(--elo-pill-bg);color:var(--elo-pill-ink);
+  box-shadow:var(--elo-pill-shadow);text-align:start;font:inherit;cursor:pointer;
+  transition:transform .2s var(--ease),filter .2s var(--ease),box-shadow .2s var(--ease);
+}
+[data-theme=dark] .elo-report-open{
+  --elo-pill-bg:linear-gradient(105deg,#493016,#302313);
+  --elo-pill-ink:#ffdf99;
+  --elo-pill-border:#dca64e;
+  --elo-pill-icon:rgba(255,219,139,.12);
+  --elo-pill-shadow:0 3px 9px rgba(0,0,0,.22);
+}
+.elo-report-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--elo-pill-icon);font-size:1.05rem;line-height:1}
+.elo-report-open-label{display:grid;gap:.14rem;line-height:1.15}
+.elo-report-open-label strong{font-size:.94rem;font-weight:800}
+.elo-report-scope{font-size:.72rem;font-weight:600}
+.elo-report-arrow{width:8px;height:8px;margin-inline-end:3px;border-block-start:2px solid currentColor;border-inline-end:2px solid currentColor;transform:rotate(45deg);transition:transform .2s var(--ease)}
+.elo-report-open:focus-visible{outline:2px solid var(--elo-pill-border);outline-offset:3px}
+@media(hover:hover){.elo-report-open:hover{filter:brightness(1.035);box-shadow:0 4px 12px rgba(152,96,14,.18)}.elo-report-open:hover .elo-report-arrow{transform:translateX(2px) rotate(45deg)}}
+.elo-report-open:active{filter:brightness(.97);transform:scale(.988)}
+@media(prefers-reduced-motion:reduce){.elo-report-open:active{transform:none}.elo-report-open:hover .elo-report-arrow{transform:rotate(45deg)}}
 .stat-report.elo-report{width:min(40rem,calc(100% - 24px));max-height:min(52rem,calc(100% - 28px - var(--safe-top) - env(safe-area-inset-bottom,0px)))}
 .elo-report-header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px clamp(14px,4vw,24px);background:var(--card);border-bottom:1px solid var(--line)}
 .elo-report-brand{display:flex;align-items:center;gap:.55rem;color:var(--brand)}

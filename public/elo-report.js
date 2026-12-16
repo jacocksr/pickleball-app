@@ -6,7 +6,7 @@
   var status = document.getElementById('eloReportStatus');
   var content = document.getElementById('eloReportContent');
   var date = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', month: 'short', day: 'numeric', year: 'numeric' });
-  var serial = 0, launchButton, reportPageSize = 10;
+  var serial = 0, launchButton, launchPanel, reportPageSize = 10;
 
   function el(tag, cls, text) {
     var e = document.createElement(tag);
@@ -177,11 +177,13 @@
 
   dialog.addEventListener('close', function () {
     ++serial;
-    var target = launchButton && launchButton.isConnected ? launchButton : document.querySelector('#pcard .elo-report-open');
+    var target = launchButton && launchButton.isConnected ? launchButton : (launchPanel && launchPanel.querySelector('.elo-report-open'));
     if (target) target.focus({ preventScroll: true });
+    launchButton = launchPanel = null;
   });
   window.PB.eloReport = { open: function (id, name, button) {
     launchButton = button;
+    launchPanel = button.closest('.detail');
     title.textContent = name;
     dialog.showModal();
     dialog.scrollTop = 0;
