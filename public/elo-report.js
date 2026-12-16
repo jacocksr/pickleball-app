@@ -134,7 +134,8 @@
     var latest = data.history[data.history.length - 1];
     var peak = data.history.reduce(function (best, g) { return Math.max(best, g.elo); }, data.history[0].elo);
     var net = p.elo - data.startingElo;
-    var hero = el('section', 'elo-scorecard');
+    var hero = el('section', 'elo-scorecard elo-gold');
+    hero.id = 'elo-current-scorecard';
     var summary = el('div', 'elo-score-main');
     var rating = el('div', null);
     rating.append(el('p', 'stat-report-kicker', 'Current Elo'), el('strong', 'elo-score', fmt(p.elo)));
@@ -154,6 +155,7 @@
     var notes = el('footer', 'elo-report-note');
     notes.append(el('p', null, note), el('p', null, 'Approved pickup doubles only. This is a Dink Teams rating, not DUPR.'));
     content.append(hero, trend(data, latest), gameLog(data.history), notes);
+    watchGold(hero, true);
   }
 
   function load(id) {
@@ -175,77 +177,126 @@
     });
   }
 
-  // A single sweep after the pill has stayed in view, not a persistent pulse.
-  var sweepMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var sweepTargets = new Map();
-  var sweepThreshold = .6;
-  var sweepObserver = window.IntersectionObserver && new IntersectionObserver(function (entries) {
+  // Watch real viewport visibility, including rows expanded below the fold.
+  var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var gold = new Map(), starTimer = null, activeStar = null, activeTarget = null;
+  var threshold = .6;
+  var goldObserver = window.IntersectionObserver && new IntersectionObserver(function (entries) {
     entries.forEach(function (entry) {
-      var target = sweepTargets.get(entry.target.id);
-      if (!target || target.button !== entry.target) return;
-      target.visible = entry.isIntersecting && entry.intersectionRatio >= sweepThreshold;
-      if (!entry.isIntersecting || entry.intersectionRatio < .2) target.played = false;
+      var target = gold.get(entry.target.id);
+      if (!target || target.el !== entry.target) return;
+      target.visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
+      if (!entry.isIntersecting || entry.intersectionRatio < .2) target.swept = false;
       scheduleSweep(target);
     });
-  }, { threshold: [0, .2, sweepThreshold], rootMargin: '0px 0px -66px 0px' }); // Leave room for the dock.
+    scheduleStar();
+  }, { threshold: [0, .2, threshold], rootMargin: '0px 0px -66px 0px' }); // Leave room for the dock.
 
-  function canSweep(target) {
-    return target.visible && !target.played && target.button.isConnected &&
-      !document.hidden && !sweepMotion.matches && !document.querySelector('dialog[open]');
+  function canGlint(target) {
+    return target.visible && target.el.isConnected && !document.hidden && !motion.matches &&
+      (target.card ? dialog.open : !document.querySelector('dialog[open]'));
   }
 
   function scheduleSweep(target) {
-    if (!canSweep(target)) {
+    if (target.card) return;
+    if (!canGlint(target)) {
       clearTimeout(target.timer);
       target.timer = null;
-      if (!target.visible || document.hidden || sweepMotion.matches || dialog.open) {
-        target.button.classList.remove('elo-sweeping');
-      }
-      return;
+      target.el.classList.remove('elo-sweeping');
+    } else if (!target.swept && target.timer === null) {
+      target.timer = setTimeout(function () {
+        target.timer = null;
+        if (!canGlint(target)) return;
+        target.swept = true;
+        target.el.classList.add('elo-sweeping');
+      }, 500);
     }
-    if (target.timer !== null) return;
-    target.timer = setTimeout(function () {
-      target.timer = null;
-      if (!canSweep(target)) return;
-      target.played = true;
-      target.button.classList.add('elo-sweeping');
-    }, 1000);
   }
 
-  function watchSweep(button) {
-    if (!sweepObserver) return;
-    var target = sweepTargets.get(button.id);
-    if (target) {
-      // A stats refresh can replace the element without revealing a new pill.
-      sweepObserver.unobserve(target.button);
-      target.button = button;
-    } else {
-      target = { button: button, visible: false, played: false, timer: null };
-      sweepTargets.set(button.id, target);
+  function removeStar() {
+    if (activeStar) activeStar.remove();
+    activeStar = activeTarget = null;
+  }
+
+  // Share one timer across visible gold surfaces, so several open rows never twinkle together.
+  function scheduleStar(afterGlint) {
+    if (activeStar && (!activeStar.isConnected || !canGlint(activeTarget))) removeStar();
+    if (!Array.from(gold.values()).some(canGlint)) {
+      clearTimeout(starTimer);
+      starTimer = null;
+      return;
     }
-    sweepObserver.observe(button);
-    button.addEventListener('animationend', function (event) {
-      if (event.animationName === 'eloMetalSweep') button.classList.remove('elo-sweeping');
+    if (activeStar || starTimer !== null) return;
+    var delay = (afterGlint ? 4300 : 2500) + Math.random() * (afterGlint ? 3000 : 1600);
+    starTimer = setTimeout(function () {
+      starTimer = null;
+      var candidates = Array.from(gold.values()).filter(canGlint);
+      if (!candidates.length) return;
+      // Prefer a newly visible or least recently used surface if several are on screen.
+      var oldest = Math.min.apply(null, candidates.map(function (target) { return target.starAt; }));
+      var choices = candidates.filter(function (target) { return target.starAt === oldest; });
+      var target = choices[Math.floor(Math.random() * choices.length)];
+      target.starAt = Date.now();
+      var side = Math.floor(Math.random() * 4);
+      var along = (19 + Math.random() * 62).toFixed(1) + '%';
+      var star = svg('svg', { viewBox: '0 0 20 20', class: 'elo-edge-star', 'aria-hidden': 'true', focusable: 'false' });
+      star.style.left = side < 2 ? along : side === 2 ? '2px' : 'calc(100% - 2px)';
+      star.style.top = side > 1 ? along : side === 0 ? '2px' : 'calc(100% - 2px)';
+      star.style.setProperty('--elo-star-size', (10 + Math.random() * 3).toFixed(1) + 'px');
+      svg('path', { d: 'M10 0.8 12.2 7.8 19.2 10 12.2 12.2 10 19.2 7.8 12.2 0.8 10 7.8 7.8Z' }, star);
+      activeStar = star;
+      activeTarget = target;
+      star.addEventListener('animationend', function () {
+        if (activeStar !== star) return;
+        removeStar();
+        scheduleStar(true);
+      }, { once: true });
+      target.el.appendChild(star);
+    }, delay);
+  }
+
+  function watchGold(el, card) {
+    if (!goldObserver) return;
+    var target = gold.get(el.id);
+    if (target) {
+      // A stats refresh can replace an element without revealing a new pill.
+      goldObserver.unobserve(target.el);
+      target.el = el;
+    } else {
+      target = { el: el, card: card, visible: false, swept: false, timer: null, starAt: 0 };
+      gold.set(el.id, target);
+    }
+    goldObserver.observe(el);
+    if (!card) el.addEventListener('animationend', function (event) {
+      if (event.animationName === 'eloMetalSweep') el.classList.remove('elo-sweeping');
     });
   }
 
-  function syncSweeps() { sweepTargets.forEach(scheduleSweep); }
-  if (sweepObserver) {
-    new MutationObserver(function () {
-      sweepTargets.forEach(function (target, id) {
-        if (target.button.isConnected) return;
+  function syncGold() {
+    gold.forEach(scheduleSweep);
+    scheduleStar();
+  }
+  if (goldObserver) {
+    var cleanup = new MutationObserver(function () {
+      gold.forEach(function (target, id) {
+        if (target.el.isConnected) return;
         clearTimeout(target.timer);
-        sweepObserver.unobserve(target.button);
-        sweepTargets.delete(id);
+        goldObserver.unobserve(target.el);
+        gold.delete(id);
       });
-    }).observe(document.querySelector('main'), { childList: true, subtree: true });
-    document.addEventListener('visibilitychange', syncSweeps);
-    document.addEventListener('close', syncSweeps, true);
-    if (sweepMotion.addEventListener) sweepMotion.addEventListener('change', syncSweeps);
+      scheduleStar();
+    });
+    cleanup.observe(document.querySelector('main'), { childList: true, subtree: true });
+    cleanup.observe(content, { childList: true, subtree: true });
+    document.addEventListener('visibilitychange', syncGold);
+    document.addEventListener('close', syncGold, true);
+    if (motion.addEventListener) motion.addEventListener('change', syncGold);
   }
 
   function reportButton(id, name, source) {
-    var button = el('button', 'elo-report-open');
+    var button = el('button', 'elo-report-open elo-gold');
+    var foil = el('span', 'elo-foil');
+    foil.setAttribute('aria-hidden', 'true');
     var icon = el('span', 'elo-report-icon', '📈');
     var label = el('span', 'elo-report-open-label');
     var scope = el('small', 'elo-report-scope', 'All-time doubles');
@@ -259,16 +310,16 @@
     button.setAttribute('aria-describedby', scope.id);
     button.setAttribute('aria-haspopup', 'dialog');
     label.append(el('strong', null, 'View Elo report'), scope);
-    button.append(icon, label, arrow);
+    button.append(foil, icon, label, arrow);
     button.addEventListener('click', function () {
       launchButton = button.id;
       title.textContent = name;
       dialog.showModal();
-      syncSweeps();
+      syncGold();
       dialog.scrollTop = 0;
       load(id);
     });
-    watchSweep(button);
+    watchGold(button, false);
     return button;
   }
 
