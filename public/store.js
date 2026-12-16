@@ -636,6 +636,7 @@
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsRange: statsRange, statsErrors: statsErrors,
     shareTournament: shareTournament,
     league: function () { return api('/api/league'); },
+    leagueReport: function (id) { return api('/api/league/report?player=' + encodeURIComponent(id)); },
     leagueReview: function (range) { return api('/api/admin/league?start=' + range.start + '&end=' + range.end); },
     leagueChange: function (body) { return api('/api/admin/league', body); },
     adminTournaments: function (offset) { return api('/api/admin/tournaments/results?offset=' + offset); },

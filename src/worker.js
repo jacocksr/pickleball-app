@@ -371,14 +371,16 @@ function assembleLeagueGames(rows, sides) {
   for (const p of sides) games.get(p.game_id)[p.side].push({ id: p.player_id, name: p.name });
   return Array.from(games.values());
 }
-async function readLeague(db) {
+async function readLeague(db, reportId = null) {
   const scope = 'FROM games g JOIN league_rated_games r ON g.id=r.game_id WHERE ' + SCORED_DOUBLES;
   const [players, games, sides] = await db.batch([
     db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL'),
     db.prepare('SELECT ' + LEAGUE_GAME_COLUMNS + ' ' + scope),
     db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT g.id ' + scope + ')')
   ]);
-  return leagueStandings(assembleLeagueGames(games.results, sides.results), new Map(players.results.map(p => [p.id, p.name])));
+  const active = new Map(players.results.map(p => [p.id, p.name]));
+  need(reportId === null || active.has(reportId), 'Player not found.', 404);
+  return leagueStandings(assembleLeagueGames(games.results, sides.results), active, reportId);
 }
 async function leagueReview(db, url) {
   const start = Number(url.searchParams.get('start')), end = Number(url.searchParams.get('end'));
@@ -640,6 +642,11 @@ async function api(request, env, url) {
   if (request.method === 'GET') {
     if (path === '/api/data') return json(await readData(db, request, env));
     if (path === '/api/league') return json(await readLeague(db));
+    if (path === '/api/league/report') {
+      const raw = url.searchParams.get('player'), id = Number(raw);
+      need(typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) && Number.isSafeInteger(id), 'Choose a player.');
+      return json(await readLeague(db, id));
+    }
     if (path === '/api/admin/league') {
       need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
       return json(await leagueReview(db, url));

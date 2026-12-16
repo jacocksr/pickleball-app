@@ -954,6 +954,15 @@
     ed.addEventListener('click', function () { editName(head, ed, d); });
     head.appendChild(ed);
     box.appendChild(head);
+    if (box.id === 'pcard') {
+      var report = h('button', 'btn small elo-report-open', 'View Elo report');
+      report.type = 'button';
+      report.setAttribute('aria-haspopup', 'dialog');
+      report.addEventListener('click', function () {
+        if (window.PB.eloReport) window.PB.eloReport.open(id, d.name, report);
+      });
+      box.appendChild(report);
+    }
     if (day) box.appendChild(h('p', 'muted hint', statsPeriodLabel(day)));
 
     var tiles = h('div', 'tiles');
