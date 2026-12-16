@@ -148,7 +148,7 @@
     metric(metrics, 'Rated record', p.wins + ' W · ' + p.losses + ' L');
     metric(metrics, 'Win rate', Math.round(100 * p.wins / p.games) + '%');
     metric(metrics, 'Peak Elo', fmt(peak));
-    hero.append(summary, metrics);
+    hero.append(makeFoil(), summary, metrics);
     var note = p.provisional
       ? 'Provisional until 10 rated games across 3 play dates with 3 partners. So far: ' + p.games + ' games, ' + p.sessions + ' dates, ' + p.partners + ' partners.'
       : p.sessions + ' play dates · ' + p.partners + ' different partners.';
@@ -186,7 +186,7 @@
       var target = gold.get(entry.target.id);
       if (!target || target.el !== entry.target) return;
       target.visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
-      if (!entry.isIntersecting || entry.intersectionRatio < .2) target.swept = false;
+      if (!target.card && (!entry.isIntersecting || entry.intersectionRatio < .2)) target.swept = false;
       scheduleSweep(target);
       scheduleStar(target);
     });
@@ -198,19 +198,38 @@
   }
 
   function scheduleSweep(target) {
-    if (target.card) return;
     if (!canGlint(target)) {
       clearTimeout(target.timer);
       target.timer = null;
       target.el.classList.remove('elo-sweeping');
-    } else if (!target.swept && target.timer === null) {
-      target.timer = setTimeout(function () {
-        target.timer = null;
-        if (!canGlint(target)) return;
-        target.swept = true;
-        target.el.classList.add('elo-sweeping');
-      }, 500);
+      if (motion.matches || document.hidden) target.replayUntil = 0;
+      return;
     }
+    var replay = performance.now() < target.replayUntil;
+    if (target.timer !== null || (!replay && (target.swept || target.summary))) return;
+    target.timer = setTimeout(function () {
+      target.timer = null;
+      target.replayUntil = 0;
+      if (!canGlint(target)) return;
+      target.swept = true;
+      target.el.classList.add('elo-sweeping');
+    }, replay || target.card ? 90 : 500);
+  }
+
+  function cancelSweep(target) {
+    clearTimeout(target.timer);
+    target.timer = null;
+    target.replayUntil = 0;
+    target.el.classList.remove('elo-sweeping');
+  }
+
+  function replaySweep(el) {
+    var target = el && gold.get(el.id);
+    if (!target || target.el !== el || motion.matches) return;
+    // Allow newly revealed content a moment to reach the observer's visible threshold.
+    cancelSweep(target);
+    target.replayUntil = performance.now() + 450;
+    scheduleSweep(target);
   }
 
   function stopStar(target) {
@@ -222,7 +241,7 @@
 
   // Every visible surface gets an independent, randomized cadence.
   function scheduleStar(target, afterGlint) {
-    if (!canGlint(target)) { stopStar(target); return; }
+    if (target.summary || !canGlint(target)) { stopStar(target); return; }
     if (target.star || target.starTimer !== null) return;
     var delay = (afterGlint ? 2100 : 1400) + Math.random() * (afterGlint ? 1600 : 1200);
     target.starTimer = setTimeout(function () {
@@ -245,20 +264,25 @@
     }, delay);
   }
 
-  function watchGold(el, card) {
+  function watchGold(el, card, summary) {
     if (!goldObserver) return;
     var target = gold.get(el.id);
     if (target) {
       // A stats refresh can replace an element without revealing a new pill.
       goldObserver.unobserve(target.el);
-      if (target.star) stopStar(target);
+      clearTimeout(target.timer);
+      target.timer = null;
+      target.replayUntil = 0;
+      stopStar(target);
       target.el = el;
+      if (card) target.swept = false;
     } else {
-      target = { el: el, card: card, visible: false, swept: false, timer: null, starTimer: null, star: null };
+      target = { el: el, card: card, summary: summary, visible: false, swept: false,
+        replayUntil: 0, timer: null, starTimer: null, star: null };
       gold.set(el.id, target);
     }
     goldObserver.observe(el);
-    if (!card) el.addEventListener('animationend', function (event) {
+    el.addEventListener('animationend', function (event) {
       if (event.animationName === 'eloMetalSweep') el.classList.remove('elo-sweeping');
     });
   }
@@ -286,10 +310,29 @@
     if (motion.addEventListener) motion.addEventListener('change', syncGold);
   }
 
-  function reportButton(id, name, source) {
-    var button = el('button', 'elo-report-open elo-gold');
+  function makeFoil() {
     var foil = el('span', 'elo-foil');
     foil.setAttribute('aria-hidden', 'true');
+    return foil;
+  }
+
+  function bindDisclosure(details, summary, button) {
+    summary.id = button.id + '-summary';
+    summary.classList.add('elo-disclosure-glint');
+    summary.prepend(makeFoil());
+    watchGold(summary, false, true);
+    var open = details.open;
+    details.addEventListener('toggle', function () {
+      if (details.open === open) return;
+      open = details.open;
+      var leaving = gold.get((open ? summary : button).id);
+      if (leaving) cancelSweep(leaving);
+      replaySweep(open ? button : summary);
+    });
+  }
+
+  function reportButton(id, name, source) {
+    var button = el('button', 'elo-report-open elo-gold');
     var icon = el('span', 'elo-report-icon', '📈');
     var label = el('span', 'elo-report-open-label');
     var scope = el('small', 'elo-report-scope', 'All-time doubles');
@@ -303,7 +346,7 @@
     button.setAttribute('aria-describedby', scope.id);
     button.setAttribute('aria-haspopup', 'dialog');
     label.append(el('strong', null, 'View Elo report'), scope);
-    button.append(foil, icon, label, arrow);
+    button.append(makeFoil(), icon, label, arrow);
     button.addEventListener('click', function () {
       launchButton = button.id;
       title.textContent = name;
@@ -319,8 +362,11 @@
   dialog.addEventListener('close', function () {
     ++serial;
     var target = document.getElementById(launchButton);
-    if (target) target.focus({ preventScroll: true });
+    if (target) {
+      target.focus({ preventScroll: true });
+      replaySweep(target);
+    }
     launchButton = null;
   });
-  window.PB.eloReport = { button: reportButton };
+  window.PB.eloReport = { button: reportButton, bindDisclosure: bindDisclosure };
 })();
