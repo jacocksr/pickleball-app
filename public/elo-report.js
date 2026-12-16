@@ -175,6 +175,75 @@
     });
   }
 
+  // A single sweep after the pill has stayed in view, not a persistent pulse.
+  var sweepMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var sweepTargets = new Map();
+  var sweepThreshold = .6;
+  var sweepObserver = window.IntersectionObserver && new IntersectionObserver(function (entries) {
+    entries.forEach(function (entry) {
+      var target = sweepTargets.get(entry.target.id);
+      if (!target || target.button !== entry.target) return;
+      target.visible = entry.isIntersecting && entry.intersectionRatio >= sweepThreshold;
+      if (!entry.isIntersecting || entry.intersectionRatio < .2) target.played = false;
+      scheduleSweep(target);
+    });
+  }, { threshold: [0, .2, sweepThreshold], rootMargin: '0px 0px -66px 0px' }); // Leave room for the dock.
+
+  function canSweep(target) {
+    return target.visible && !target.played && target.button.isConnected &&
+      !document.hidden && !sweepMotion.matches && !document.querySelector('dialog[open]');
+  }
+
+  function scheduleSweep(target) {
+    if (!canSweep(target)) {
+      clearTimeout(target.timer);
+      target.timer = null;
+      if (!target.visible || document.hidden || sweepMotion.matches || dialog.open) {
+        target.button.classList.remove('elo-sweeping');
+      }
+      return;
+    }
+    if (target.timer !== null) return;
+    target.timer = setTimeout(function () {
+      target.timer = null;
+      if (!canSweep(target)) return;
+      target.played = true;
+      target.button.classList.add('elo-sweeping');
+    }, 1000);
+  }
+
+  function watchSweep(button) {
+    if (!sweepObserver) return;
+    var target = sweepTargets.get(button.id);
+    if (target) {
+      // A stats refresh can replace the element without revealing a new pill.
+      sweepObserver.unobserve(target.button);
+      target.button = button;
+    } else {
+      target = { button: button, visible: false, played: false, timer: null };
+      sweepTargets.set(button.id, target);
+    }
+    sweepObserver.observe(button);
+    button.addEventListener('animationend', function (event) {
+      if (event.animationName === 'eloMetalSweep') button.classList.remove('elo-sweeping');
+    });
+  }
+
+  function syncSweeps() { sweepTargets.forEach(scheduleSweep); }
+  if (sweepObserver) {
+    new MutationObserver(function () {
+      sweepTargets.forEach(function (target, id) {
+        if (target.button.isConnected) return;
+        clearTimeout(target.timer);
+        sweepObserver.unobserve(target.button);
+        sweepTargets.delete(id);
+      });
+    }).observe(document.querySelector('main'), { childList: true, subtree: true });
+    document.addEventListener('visibilitychange', syncSweeps);
+    document.addEventListener('close', syncSweeps, true);
+    if (sweepMotion.addEventListener) sweepMotion.addEventListener('change', syncSweeps);
+  }
+
   function reportButton(id, name, source) {
     var button = el('button', 'elo-report-open');
     var icon = el('span', 'elo-report-icon', '📈');
@@ -195,9 +264,11 @@
       launchButton = button.id;
       title.textContent = name;
       dialog.showModal();
+      syncSweeps();
       dialog.scrollTop = 0;
       load(id);
     });
+    watchSweep(button);
     return button;
   }
 

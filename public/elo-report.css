@@ -5,6 +5,9 @@
   --elo-pill-border:#a76b19;
   --elo-pill-icon:rgba(255,251,236,.72);
   --elo-pill-shadow:0 3px 9px rgba(123,72,0,.09);
+  --elo-gleam-edge:rgba(255,252,227,.14);
+  --elo-gleam-center:rgba(255,253,236,.67);
+  position:relative;isolation:isolate;overflow:hidden;
   display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.65rem;
   width:100%;min-height:54px;margin:.15rem 0 .7rem;padding:6px 14px 6px 8px;
   border:1px solid var(--elo-pill-border);border-radius:999px;background:var(--elo-pill-bg);color:var(--elo-pill-ink);
@@ -17,6 +20,20 @@
   --elo-pill-border:#dca64e;
   --elo-pill-icon:rgba(255,219,139,.12);
   --elo-pill-shadow:0 3px 9px rgba(0,0,0,.22);
+  --elo-gleam-edge:rgba(255,213,133,.08);
+  --elo-gleam-center:rgba(255,228,167,.29);
+}
+@media (prefers-reduced-motion:no-preference){
+  .elo-report-open.elo-sweeping::before{
+    content:'';position:absolute;z-index:-1;inset:0 auto 0 0;width:48%;pointer-events:none;
+    background:linear-gradient(110deg,transparent 15%,var(--elo-gleam-edge) 39%,var(--elo-gleam-center) 53%,var(--elo-gleam-edge) 65%,transparent 85%);
+    animation:eloMetalSweep .86s cubic-bezier(.32,.12,.47,1) both;
+  }
+  @keyframes eloMetalSweep{
+    from{transform:translateX(-106%);opacity:0}
+    22%,78%{opacity:1}
+    to{transform:translateX(218%);opacity:0}
+  }
 }
 .elo-report-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--elo-pill-icon);font-size:1.05rem;line-height:1}
 .elo-report-open-label{display:grid;gap:.14rem;line-height:1.15}
