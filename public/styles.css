@@ -166,6 +166,29 @@ td.name{font-weight:700;max-width:30vw;overflow:hidden;text-overflow:ellipsis;wh
 .game .w{font-weight:700;color:var(--ok)}
 .game button{width:34px;height:34px;border-radius:50%;border:1px solid var(--line);background:var(--card);color:var(--muted);cursor:pointer;font-size:1.1rem;flex:none;transition:color .2s,border-color .2s}
 .game button:hover{color:var(--danger);border-color:var(--danger)}
+.history-elo-game{display:grid;grid-template-columns:minmax(0,1fr) repeat(3,auto);row-gap:5px}
+.history-rating{grid-column:1/-1;display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;font-size:.78rem}
+.history-rated{color:var(--ok);font-weight:700}
+.game .history-rate{width:auto;min-height:34px;height:auto;padding:4px 9px;border-radius:999px;color:var(--ok);font-size:inherit;font-weight:700;white-space:nowrap}
+.game .history-rate:hover,.game .history-rate:focus-visible,.confirming>.history-rate{color:var(--ok);border-color:var(--ok)}
+.game .is-rated>.history-rate,.game .history-elo-confirm .history-elo-cancel{color:var(--muted)}
+.game .is-rated>.history-rate:hover,.game .is-rated.confirming>.history-rate{color:var(--danger);border-color:var(--danger)}
+.history-elo-confirm{display:flex;gap:4px;opacity:0;visibility:hidden;pointer-events:none;transform:translateX(-8px);transition:opacity .18s ease,transform .24s var(--ease),visibility 0s .24s}
+.confirming .history-elo-confirm{opacity:1;visibility:visible;pointer-events:auto;transform:translateX(0);transition-delay:0s}
+.game .history-elo-apply{background:var(--brand-soft);border-color:var(--ok)}
+.game .is-rated .history-elo-apply{background:var(--card);background:color-mix(in srgb,var(--danger) 9%,var(--card));color:var(--danger);border-color:var(--danger)}
+.game .history-elo-cancel:hover,.game .history-elo-cancel:focus-visible{color:var(--text);border-color:var(--muted)}
+.history-elo-cancel-icon{display:none}
+@media(max-width:380px){
+  .history-elo-game{grid-template-columns:repeat(3,max-content) 1fr}
+  .history-elo-game .txt{grid-column:1/-1}
+  .history-rating,.history-elo-confirm{gap:4px}
+  .game .history-rate{padding-inline:5px}
+  .game .history-elo-cancel{width:34px;padding:0}
+  .history-elo-cancel-label{display:none}
+  .history-elo-cancel-icon{display:inline;font-size:1rem}
+}
+.game .history-rate:disabled{opacity:.55;cursor:wait}
 .toast{position:fixed;left:50%;bottom:112px;transform:translateX(-50%) translateY(8px);max-width:min(520px,92vw);background:var(--navy);color:var(--page);padding:.7rem 1rem;border-radius:14px;font-weight:600;opacity:0;pointer-events:none;transition:opacity .25s,transform .25s var(--ease);z-index:40}
 .toast.show{opacity:1;transform:translateX(-50%)}.toast.error{background:var(--danger);color:#fff}
 .dock{position:fixed;left:50%;bottom:calc(10px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(580px,calc(100% - 20px));display:grid;grid-template-columns:repeat(5,minmax(0,1fr));align-items:end;background:var(--dock);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border:1px solid var(--line);border-radius:30px;box-shadow:var(--shadow);padding:8px 6px;z-index:20}

@@ -66,7 +66,9 @@
   padding: .45rem 0;
   cursor: pointer;
   list-style: none;
+  border-radius: .7rem;
 }
+.league-player summary:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
 .league-player summary::-webkit-details-marker { display: none; }
 .league-player summary::after { content: '›'; color: var(--muted); font-weight: 800; text-align: center; transition: transform .18s ease; }
 .league-player[open] summary::after { transform: rotate(90deg); }
@@ -78,11 +80,31 @@
   display: flex;
   flex-wrap: wrap;
   gap: .4rem 1rem;
-  padding: .25rem 0 .7rem;
+  padding: .25rem 0 0;
   color: var(--muted);
   font-size: .85rem;
 }
 .league-player-content strong { color: var(--text); }
+.league-player-expanded { display: grid; gap: .55rem; padding: 0 5px .8rem; }
+.league-player-expanded .elo-report-open { margin: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .league-player.league-reveal[open] .league-player-expanded { animation: leaguePlayerIn .22s var(--ease) both; }
+  @keyframes leaguePlayerIn {
+    from { opacity: .35; transform: translateY(-4px); }
+    to { opacity: 1; transform: none; }
+  }
+  @supports (interpolate-size: allow-keywords) and selector(details::details-content) {
+    .league-player::details-content {
+      interpolate-size: allow-keywords;
+      block-size: 0;
+      overflow: clip;
+      opacity: 0;
+      transition: block-size .26s var(--ease), opacity .18s ease, content-visibility .26s allow-discrete;
+    }
+    .league-player[open]::details-content { block-size: auto; opacity: 1; }
+    .league-player.league-reveal[open] .league-player-expanded { animation: none; }
+  }
+}
 .league-review-form { display: flex; flex-wrap: wrap; align-items: end; gap: .65rem; }
 .league-review-form .field { flex: 1 1 11rem; min-width: 0; max-width: 15rem; }
 .league-review-form input[type="date"] { width: 100%; min-width: 0; box-sizing: border-box; }

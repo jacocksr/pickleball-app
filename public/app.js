@@ -954,6 +954,7 @@
     ed.addEventListener('click', function () { editName(head, ed, d); });
     head.appendChild(ed);
     box.appendChild(head);
+    box.appendChild(window.PB.eloReport.button(id, d.name, box.id));
     if (day) box.appendChild(h('p', 'muted hint', statsPeriodLabel(day)));
 
     var tiles = h('div', 'tiles');
@@ -1248,13 +1249,94 @@
   }
 
   /* ---------- History ---------- */
+  var closeHistoryElo = null;
+  function rateHistoryGame(g) {
+    var include = !g.rated;
+    return P.leagueChange({ include: include, games: [{ id: g.id, revision: g.revision }] }).then(function () {
+      toast(include ? 'Game added to League Elo' : 'Game removed from League Elo');
+      if (window.PB.league) window.PB.league.ratingsChanged();
+      return sync();
+    }, function (err) {
+      toast(err.message || 'Couldn’t update ratings.', true);
+      return sync();
+    });
+  }
+
+  function historyEloControls(g) {
+    var rating = h('div', 'history-rating');
+    var rate = h('button', 'history-rate', g.rated ? 'Remove from Elo' : 'Add to Elo');
+    var panel = h('div', 'history-elo-confirm');
+    var confirm = h('button', 'history-rate history-elo-apply', 'Confirm');
+    var cancel = h('button', 'history-rate history-elo-cancel');
+    var cancelIcon = h('span', 'history-elo-cancel-icon', TIMES);
+    cancelIcon.setAttribute('aria-hidden', 'true');
+    cancel.setAttribute('aria-label', 'Cancel');
+    cancel.append(h('span', 'history-elo-cancel-label', 'Cancel'), cancelIcon);
+    var matchup = names(g.a) + ' vs ' + names(g.b);
+    var pending = false;
+    panel.id = 'history-elo-' + g.id;
+    panel.inert = true;
+    if (g.rated) rating.classList.add('is-rated');
+    rate.type = confirm.type = cancel.type = 'button';
+    rate.dataset.eloGame = g.id;
+    rate.setAttribute('aria-label', rate.textContent + ': ' + matchup);
+    rate.setAttribute('aria-controls', panel.id);
+    rate.setAttribute('aria-expanded', 'false');
+    confirm.setAttribute('aria-label', (g.rated ? 'Confirm removing from Elo: ' : 'Confirm adding to Elo: ') + matchup);
+    panel.append(confirm, cancel);
+    rating.append(rate, panel);
+
+    function close(restoreFocus) {
+      if (restoreFocus) rate.focus({ preventScroll: true });
+      rating.classList.remove('confirming');
+      rate.setAttribute('aria-expanded', 'false');
+      panel.inert = true;
+      if (closeHistoryElo === close) closeHistoryElo = null;
+    }
+    rate.addEventListener('click', function () {
+      if (busy || !P.isAdmin()) return;
+      if (closeHistoryElo === close) { close(true); return; }
+      if (closeHistoryElo) closeHistoryElo(false);
+      closeHistoryElo = close;
+      rating.classList.add('confirming');
+      rate.setAttribute('aria-expanded', 'true');
+      panel.inert = false;
+      confirm.focus({ preventScroll: true });
+    });
+    cancel.addEventListener('click', function () { if (!pending) close(true); });
+    rating.addEventListener('keydown', function (ev) {
+      if (ev.key !== 'Escape' || closeHistoryElo !== close || pending) return;
+      ev.preventDefault();
+      close(true);
+    });
+    confirm.addEventListener('click', function () {
+      if (busy || !P.isAdmin() || closeHistoryElo !== close) return;
+      var restoreFocus = document.activeElement === confirm;
+      pending = busy = true;
+      confirm.textContent = 'Saving…';
+      confirm.disabled = cancel.disabled = rate.disabled = true;
+      rateHistoryGame(g).finally(function () {
+        pending = busy = false;
+        confirm.textContent = 'Confirm';
+        confirm.disabled = cancel.disabled = rate.disabled = false;
+        close(false);
+        if (restoreFocus && !$('more-history').hidden && (document.activeElement === document.body || rating.contains(document.activeElement))) {
+          var next = $('histList').querySelector('[data-elo-game="' + CSS.escape(g.id) + '"]');
+          if (next) next.focus({ preventScroll: true });
+        }
+      });
+    });
+    return rating;
+  }
+
   function renderHistory() {
     var games = P.state().games.slice().sort(function (a, b) { return b.ts - a.ts; });
     var box = $('histList');
+    if (closeHistoryElo) closeHistoryElo(false);
     box.innerHTML = '';
     $('histEmpty').hidden = games.length > 0;
     $('histHint').textContent = P.isAdmin()
-      ? 'Administrator mode: you can switch or delete any result.'
+      ? 'Administrator mode: edit results or add scored pickup doubles to League Elo.'
       : 'You can switch or delete your most recent game for ' + P.editMinutes() + ' minutes. Older results need an administrator.';
     var lastDay = '';
     games.forEach(function (g) {
@@ -1267,7 +1349,10 @@
       var txt = h('div', 'txt');
       txt.appendChild(h('span', 'w', names(g[win])));
       txt.appendChild(document.createTextNode(' beat ' + names(g[lose])));
-      txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (scored ? ' \u00b7 ' + ws + '\u2013' + ls : '')));
+      var meta = h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (scored ? ' \u00b7 ' + ws + '\u2013' + ls : ''));
+      var canRate = P.isAdmin() && Number.isSafeInteger(g.revision) && (g.canRate || g.rated);
+      if (canRate && g.rated) meta.append(document.createTextNode(' · '), h('span', 'history-rated', '✓ Rated'));
+      txt.appendChild(meta);
       row.appendChild(txt);
       if (P.canEdit(g.id)) {
         var scb = h('button', 'scbtn', scored ? 'Score' : '+ Score');
@@ -1305,6 +1390,10 @@
           });
         });
         row.appendChild(del);
+      }
+      if (canRate) {
+        row.classList.add('history-elo-game');
+        row.appendChild(historyEloControls(g));
       }
       box.appendChild(row);
       if (histScore === g.id) {
@@ -1425,6 +1514,7 @@
     if (tournament) tab = 'league';
     if (TABS.indexOf(tab) < 0) tab = 'play';
     $('more-home').hidden = history;
+    if (wasHistory && !history && closeHistoryElo) closeHistoryElo(false);
     $('more-history').hidden = !history;
     var leagueSwitch = animate && current === 'league' && tab === 'league' && $('view-tournament').hidden === tournament;
     current = tab;

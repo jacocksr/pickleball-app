@@ -1,0 +1,120 @@
+/* The pill and scorecard share the same warm metal finish. */
+.elo-gold{
+  --elo-pill-bg:linear-gradient(105deg,#ffedbb,#fff8e7);
+  --elo-pill-ink:#583401;
+  --elo-pill-border:#a76b19;
+  --elo-pill-icon:rgba(255,251,236,.72);
+  --elo-pill-shadow:0 3px 9px rgba(123,72,0,.09);
+  --elo-gleam-edge:rgba(255,252,227,.14);
+  --elo-gleam-center:rgba(255,253,236,.67);
+  --elo-star-fill:#fff2ba;
+  --elo-star-line:#b27522;
+  --elo-star-halo:rgba(196,129,35,.55);
+  position:relative;isolation:isolate;
+  border:1px solid var(--elo-pill-border);background:var(--elo-pill-bg);color:var(--elo-pill-ink);
+  box-shadow:var(--elo-pill-shadow);
+}
+.elo-report-open{
+  display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:.65rem;
+  width:100%;min-height:54px;margin:.15rem 0 .7rem;padding:6px 14px 6px 8px;
+  border-radius:999px;text-align:start;font:inherit;cursor:pointer;
+  transition:transform .2s var(--ease),filter .2s var(--ease),box-shadow .2s var(--ease);
+}
+[data-theme=dark] .elo-gold{
+  --elo-pill-bg:linear-gradient(105deg,#493016,#302313);
+  --elo-pill-ink:#ffdf99;
+  --elo-pill-border:#dca64e;
+  --elo-pill-icon:rgba(255,219,139,.12);
+  --elo-pill-shadow:0 3px 9px rgba(0,0,0,.22);
+  --elo-gleam-edge:rgba(255,213,133,.08);
+  --elo-gleam-center:rgba(255,228,167,.29);
+  --elo-star-fill:#fff1ba;
+  --elo-star-line:#ffd477;
+  --elo-star-halo:rgba(255,202,103,.52);
+}
+.elo-foil{position:absolute;z-index:-1;inset:0;overflow:hidden;border-radius:inherit;pointer-events:none}
+.elo-edge-star{display:none}
+@media (prefers-reduced-motion:no-preference){
+  .elo-sweeping .elo-foil::before{
+    content:'';position:absolute;inset:0 auto 0 0;width:48%;
+    background:linear-gradient(110deg,transparent 15%,var(--elo-gleam-edge) 39%,var(--elo-gleam-center) 53%,var(--elo-gleam-edge) 65%,transparent 85%);
+    animation:eloMetalSweep .86s cubic-bezier(.32,.12,.47,1) both;
+  }
+  @keyframes eloMetalSweep{
+    from{transform:translateX(-106%);opacity:0}
+    22%,78%{opacity:1}
+    to{transform:translateX(218%);opacity:0}
+  }
+  .elo-edge-star{
+    display:block;position:absolute;z-index:1;width:var(--elo-star-size);height:var(--elo-star-size);
+    overflow:visible;pointer-events:none;fill:var(--elo-star-fill);stroke:var(--elo-star-line);stroke-width:.65;
+    filter:drop-shadow(0 0 2px var(--elo-star-halo));
+    animation:eloEdgeGlint .82s ease-in-out both;
+  }
+  @keyframes eloEdgeGlint{
+    from{opacity:0;transform:translate(-50%,-50%) rotate(-24deg) scale(.26)}
+    40%{opacity:1;transform:translate(-50%,-50%) rotate(8deg) scale(1)}
+    to{opacity:0;transform:translate(-50%,-50%) rotate(36deg) scale(.55)}
+  }
+
+}
+.elo-report-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:50%;background:var(--elo-pill-icon);font-size:1.05rem;line-height:1}
+.elo-report-open-label{display:grid;gap:.14rem;line-height:1.15}
+.elo-report-open-label strong{font-size:.94rem;font-weight:800}
+.elo-report-scope{font-size:.72rem;font-weight:600}
+.elo-report-arrow{width:8px;height:8px;margin-inline-end:3px;border-block-start:2px solid currentColor;border-inline-end:2px solid currentColor;transform:rotate(45deg);transition:transform .2s var(--ease)}
+.elo-report-open:focus-visible{outline:2px solid var(--elo-pill-border);outline-offset:3px}
+@media(hover:hover){.elo-report-open:hover{filter:brightness(1.035);box-shadow:0 4px 12px rgba(152,96,14,.18)}.elo-report-open:hover .elo-report-arrow{transform:translateX(2px) rotate(45deg)}}
+.elo-report-open:active{filter:brightness(.97);transform:scale(.988)}
+@media(prefers-reduced-motion:reduce){.elo-report-open:active{transform:none}.elo-report-open:hover .elo-report-arrow{transform:rotate(45deg)}}
+.stat-report.elo-report{width:min(40rem,calc(100% - 24px));max-height:min(52rem,calc(100% - 28px - var(--safe-top) - env(safe-area-inset-bottom,0px)))}
+.elo-report-header{position:sticky;top:0;z-index:1;display:flex;justify-content:space-between;align-items:center;gap:10px;padding:12px clamp(14px,4vw,24px);background:var(--card);border-bottom:1px solid var(--line)}
+.elo-report-brand{display:flex;align-items:center;gap:.55rem;color:var(--brand)}
+.elo-report-brand .logo{width:29px;height:29px}
+.elo-report-brand .brand-text{font-size:clamp(1rem,4vw,1.35rem);white-space:nowrap}
+.elo-report-close{width:44px;height:44px;box-shadow:none;border-radius:50%;font:500 1.35rem system-ui;color:var(--muted)}
+.elo-report-body{padding:clamp(14px,4vw,24px)}
+.elo-report-body h2{font-size:clamp(1.65rem,6vw,2.4rem);font-weight:850;line-height:1.12;letter-spacing:-.035em;overflow-wrap:anywhere;margin:0 0 .85rem}
+.elo-report-status:empty{display:none}
+#eloReportContent{display:grid;gap:14px}
+.elo-no-games{margin:0;padding:1rem;border-radius:16px;background:var(--head);color:var(--muted);line-height:1.55}
+.elo-scorecard{border-radius:18px;padding:clamp(12px,3vw,18px)}
+.elo-scorecard .stat-report-kicker{color:inherit}
+.elo-score-main{display:flex;align-items:end;justify-content:space-between;gap:8px;margin-bottom:.75rem}
+.elo-score-main>div:first-child{flex:none}
+.elo-score{display:block;color:inherit;font-size:clamp(2.3rem,10vw,3.75rem);font-weight:850;letter-spacing:-.055em;line-height:1;font-variant-numeric:tabular-nums}
+.elo-tags{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
+.elo-tag{padding:.22rem .52rem;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);font-size:.7rem;font-weight:750;white-space:nowrap}
+.elo-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,6rem),1fr));gap:6px;margin:0}
+.elo-metric{display:flex;flex-direction:column-reverse;padding:.55rem .45rem;border-radius:11px;border:1px solid var(--line);background:var(--card);min-width:0}
+.elo-metric dt{color:var(--muted);font-size:.72rem;line-height:1.2}
+.elo-metric dd{margin:0;color:var(--text);font-weight:800;font-size:clamp(.92rem,3vw,1.12rem);font-variant-numeric:tabular-nums}
+.elo-up{color:var(--ok)}.elo-down{color:var(--danger)}
+.elo-trend{margin:0;padding:clamp(12px,3vw,18px);border:1px solid var(--line);border-radius:18px}
+.elo-trend-cap h3{font-size:1.05rem;font-weight:800}
+.elo-trend-cap p{font-size:.76rem;margin:2px 0 13px}
+.elo-chart{display:grid;grid-template-columns:3.15rem minmax(0,1fr);column-gap:.4rem;height:clamp(106px,31vw,160px);margin-block:12px 8px}
+.elo-chart-axis{position:relative;color:var(--muted);font-size:.73rem;font-variant-numeric:tabular-nums}
+.elo-chart-axis span{position:absolute;right:0;transform:translateY(-50%)}
+.elo-plot{position:relative}
+.elo-plot svg{display:block;height:100%;width:100%;overflow:visible}
+.elo-gridline,.elo-baseline,.elo-trend-line{vector-effect:non-scaling-stroke}
+.elo-gridline{stroke:var(--line);stroke-width:1}
+.elo-baseline{stroke:var(--muted);stroke-opacity:.65;stroke-dasharray:4 4}
+.elo-trend-line{stroke:var(--brand);stroke-width:2.5;stroke-linecap:round;stroke-linejoin:round;fill:none}
+.elo-shade{stop-color:var(--brand);stop-opacity:.22}.elo-shade-end{stop-opacity:.025}
+.elo-latest-dot{position:absolute;left:99%;transform:translate(-50%,-50%);width:9px;height:9px;border-radius:50%;border:2px solid var(--brand);background:var(--card);pointer-events:none}
+.elo-chart-labels{display:flex;justify-content:space-between;margin-left:3.55rem;color:var(--muted);font-size:.73rem}
+.elo-chart-key{display:flex;align-items:center;justify-content:center;gap:.35rem;color:var(--muted);font-size:.72rem;margin:.65rem 0 0}
+.elo-chart-key::before{content:'';width:14px;border-top:1px dashed currentColor}
+.elo-game-log{border:1px solid var(--line);border-radius:14px;padding:0 .7rem}
+.elo-game-log summary{display:list-item;padding:.7rem .1rem;color:var(--ok);font-size:.85rem;font-weight:750;cursor:pointer;min-height:44px}
+.elo-log-table{width:100%;border-collapse:collapse;font-size:.74rem;font-variant-numeric:tabular-nums}
+.elo-log-table th,.elo-log-table td{text-align:right;border-top:1px solid var(--line);padding:.42rem .1rem;white-space:nowrap}
+.elo-log-table th{color:var(--muted);font-size:.68rem}
+.elo-log-table th:first-child,.elo-log-table td:first-child{text-align:left}
+.elo-log-pager{display:flex;align-items:center;justify-content:space-between;gap:.4rem;color:var(--muted);font-size:.7rem;padding:.45rem 0}
+.elo-log-pager .btn{min-height:34px}
+.elo-report-note{color:var(--muted);font-size:.75rem;line-height:1.5}
+.elo-report-note p{margin:0 0 .3rem}
+@media(max-width:390px){.elo-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.elo-chart{grid-template-columns:2.65rem minmax(0,1fr)}.elo-chart-labels{margin-left:3.05rem}}

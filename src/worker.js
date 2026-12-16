@@ -321,10 +321,17 @@ async function correctTournamentResult(db, b) {
 }
 
 async function readData(db, req, env) {
+  const admin = await isAdmin(req, env);
+  const gameColumns = 'g.id,g.ts,g.type,g.winner,g.score_a,g.score_b';
+  const recentGames = ' WHERE g.deleted_at IS NULL ORDER BY g.ts DESC, g.id DESC LIMIT 3000';
   const res = await db.batch([
     db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
-    db.prepare('SELECT id,ts,type,winner,score_a,score_b FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000'),
-    db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT id FROM games WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000)'),
+    db.prepare(admin
+      ? `SELECT ${gameColumns}, COALESCE(g.updated_at,g.created_at) AS revision, r.game_id IS NOT NULL AS rated,
+          (${SCORED_DOUBLES} AND ${LEAGUE_DOUBLES_SIDES}) AS canRate
+          FROM games g LEFT JOIN league_rated_games r ON r.game_id=g.id${recentGames}`
+      : 'SELECT ' + gameColumns + ' FROM games g' + recentGames),
+    db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT g.id FROM games g' + recentGames + ')'),
     db.prepare('SELECT id,ts,player_id,name,type FROM errors WHERE deleted_at IS NULL ORDER BY ts DESC LIMIT 3000')
   ]);
   const by = new Map();
@@ -335,7 +342,8 @@ async function readData(db, req, env) {
   });
   const games = res[1].results.map(function (r) {
     const o = by.get(r.id) || { a: [], b: [] };
-    return { id: r.id, ts: r.ts, type: r.type, winner: r.winner, score_a: r.score_a, score_b: r.score_b, a: o.a, b: o.b };
+    const game = { id: r.id, ts: r.ts, type: r.type, winner: r.winner, score_a: r.score_a, score_b: r.score_b, a: o.a, b: o.b };
+    return admin ? { ...game, revision: r.revision, rated: Boolean(r.rated), canRate: Boolean(r.canRate) } : game;
   });
   let canEdit = null;
   const me = await creatorOf(req);
@@ -346,7 +354,7 @@ async function readData(db, req, env) {
   }
   const tournamentAvailable = await tournamentStorageReady(db);
   const tournamentGames = tournamentAvailable ? await readTournamentGames(db) : [];
-  return { players: res[0].results, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: await isAdmin(req, env), canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
+  return { players: res[0].results, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: admin, canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
 }
 
 /* ---------- League standings ---------- */
@@ -354,27 +362,32 @@ const SCORED_DOUBLES = `g.type='doubles' AND g.deleted_at IS NULL AND g.score_a 
   AND ((g.winner='a' AND g.score_a>g.score_b) OR (g.winner='b' AND g.score_b>g.score_a))
   AND ((max(g.score_a,g.score_b)=11 AND min(g.score_a,g.score_b) BETWEEN 0 AND 9)
     OR (max(g.score_a,g.score_b) BETWEEN 12 AND 99 AND abs(g.score_a-g.score_b)=2))`;
+const LEAGUE_DOUBLES_SIDES = `4=(SELECT count(DISTINCT player_id) FROM game_players WHERE game_id=g.id)
+  AND 2=(SELECT count(*) FROM game_players WHERE game_id=g.id AND side='a')
+  AND 2=(SELECT count(*) FROM game_players WHERE game_id=g.id AND side='b')`;
 const LEAGUE_GAME_COLUMNS = 'g.id,g.ts,g.winner,g.score_a,g.score_b,COALESCE(g.updated_at,g.created_at) AS revision';
 function assembleLeagueGames(rows, sides) {
   const games = new Map(rows.map(r => [r.id, { ...r, a: [], b: [] }]));
   for (const p of sides) games.get(p.game_id)[p.side].push({ id: p.player_id, name: p.name });
   return Array.from(games.values());
 }
-async function readLeague(db) {
+async function readLeague(db, reportId = null) {
   const scope = 'FROM games g JOIN league_rated_games r ON g.id=r.game_id WHERE ' + SCORED_DOUBLES;
   const [players, games, sides] = await db.batch([
     db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL'),
     db.prepare('SELECT ' + LEAGUE_GAME_COLUMNS + ' ' + scope),
     db.prepare('SELECT game_id,side,player_id,name FROM game_players WHERE game_id IN (SELECT g.id ' + scope + ')')
   ]);
-  return leagueStandings(assembleLeagueGames(games.results, sides.results), new Map(players.results.map(p => [p.id, p.name])));
+  const active = new Map(players.results.map(p => [p.id, p.name]));
+  need(reportId === null || active.has(reportId), 'Player not found.', 404);
+  return leagueStandings(assembleLeagueGames(games.results, sides.results), active, reportId);
 }
 async function leagueReview(db, url) {
   const start = Number(url.searchParams.get('start')), end = Number(url.searchParams.get('end'));
   need(Number.isSafeInteger(start) && Number.isSafeInteger(end) && start > 0 && end > start &&
     end - start <= 25 * 3600000, 'Choose one date to review.');
   const scope = `FROM games g LEFT JOIN league_rated_games r ON g.id=r.game_id
-    WHERE g.ts>=? AND g.ts<? AND g.deleted_at IS NULL AND ((${SCORED_DOUBLES}) OR r.game_id IS NOT NULL)
+    WHERE g.ts>=? AND g.ts<? AND g.deleted_at IS NULL AND ((${SCORED_DOUBLES} AND ${LEAGUE_DOUBLES_SIDES}) OR r.game_id IS NOT NULL)
     ORDER BY g.ts DESC, g.id DESC LIMIT 100`;
   const [rows, sides] = await db.batch([
     db.prepare('SELECT ' + LEAGUE_GAME_COLUMNS + ', r.game_id IS NOT NULL AS rated ' + scope).bind(start, end),
@@ -398,10 +411,7 @@ async function changeLeague(db, b) {
       LEFT JOIN league_rated_games r ON r.game_id=g.id
       WHERE COALESCE(g.updated_at,g.created_at)=q.rev AND `;
   const change = b.include
-    ? db.prepare(selection + SCORED_DOUBLES + ` AND r.game_id IS NULL
-        AND 4=(SELECT count(DISTINCT player_id) FROM game_players WHERE game_id=g.id)
-        AND 2=(SELECT count(*) FROM game_players WHERE game_id=g.id AND side='a')
-        AND 2=(SELECT count(*) FROM game_players WHERE game_id=g.id AND side='b'))
+    ? db.prepare(selection + SCORED_DOUBLES + ` AND r.game_id IS NULL AND ${LEAGUE_DOUBLES_SIDES})
       INSERT INTO league_rated_games(game_id, approved_at) SELECT id, ? FROM eligible
       WHERE (SELECT count(*) FROM eligible)=(SELECT count(*) FROM requested) RETURNING game_id`).bind(packed, now)
     : db.prepare(selection + `r.game_id IS NOT NULL)
@@ -632,6 +642,11 @@ async function api(request, env, url) {
   if (request.method === 'GET') {
     if (path === '/api/data') return json(await readData(db, request, env));
     if (path === '/api/league') return json(await readLeague(db));
+    if (path === '/api/league/report') {
+      const raw = url.searchParams.get('player'), id = Number(raw);
+      need(typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) && Number.isSafeInteger(id), 'Choose a player.');
+      return json(await readLeague(db, id));
+    }
     if (path === '/api/admin/league') {
       need(await isAdmin(request, env), 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
       return json(await leagueReview(db, url));
