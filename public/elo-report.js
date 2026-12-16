@@ -179,7 +179,7 @@
 
   // Watch real viewport visibility, including rows expanded below the fold.
   var motion = window.matchMedia('(prefers-reduced-motion: reduce)');
-  var gold = new Map(), starTimer = null, activeStar = null, activeTarget = null;
+  var gold = new Map();
   var threshold = .6;
   var goldObserver = window.IntersectionObserver && new IntersectionObserver(function (entries) {
     entries.forEach(function (entry) {
@@ -188,8 +188,8 @@
       target.visible = entry.isIntersecting && entry.intersectionRatio >= threshold;
       if (!entry.isIntersecting || entry.intersectionRatio < .2) target.swept = false;
       scheduleSweep(target);
+      scheduleStar(target);
     });
-    scheduleStar();
   }, { threshold: [0, .2, threshold], rootMargin: '0px 0px -66px 0px' }); // Leave room for the dock.
 
   function canGlint(target) {
@@ -213,30 +213,21 @@
     }
   }
 
-  function removeStar() {
-    if (activeStar) activeStar.remove();
-    activeStar = activeTarget = null;
+  function stopStar(target) {
+    clearTimeout(target.starTimer);
+    target.starTimer = null;
+    if (target.star) target.star.remove();
+    target.star = null;
   }
 
-  // Share one timer across visible gold surfaces, so several open rows never twinkle together.
-  function scheduleStar(afterGlint) {
-    if (activeStar && (!activeStar.isConnected || !canGlint(activeTarget))) removeStar();
-    if (!Array.from(gold.values()).some(canGlint)) {
-      clearTimeout(starTimer);
-      starTimer = null;
-      return;
-    }
-    if (activeStar || starTimer !== null) return;
-    var delay = (afterGlint ? 4300 : 2500) + Math.random() * (afterGlint ? 3000 : 1600);
-    starTimer = setTimeout(function () {
-      starTimer = null;
-      var candidates = Array.from(gold.values()).filter(canGlint);
-      if (!candidates.length) return;
-      // Prefer a newly visible or least recently used surface if several are on screen.
-      var oldest = Math.min.apply(null, candidates.map(function (target) { return target.starAt; }));
-      var choices = candidates.filter(function (target) { return target.starAt === oldest; });
-      var target = choices[Math.floor(Math.random() * choices.length)];
-      target.starAt = Date.now();
+  // Every visible surface gets an independent, randomized cadence.
+  function scheduleStar(target, afterGlint) {
+    if (!canGlint(target)) { stopStar(target); return; }
+    if (target.star || target.starTimer !== null) return;
+    var delay = (afterGlint ? 2100 : 1400) + Math.random() * (afterGlint ? 1600 : 1200);
+    target.starTimer = setTimeout(function () {
+      target.starTimer = null;
+      if (!canGlint(target)) return;
       var side = Math.floor(Math.random() * 4);
       var along = (19 + Math.random() * 62).toFixed(1) + '%';
       var star = svg('svg', { viewBox: '0 0 20 20', class: 'elo-edge-star', 'aria-hidden': 'true', focusable: 'false' });
@@ -244,12 +235,11 @@
       star.style.top = side > 1 ? along : side === 0 ? '2px' : 'calc(100% - 2px)';
       star.style.setProperty('--elo-star-size', (10 + Math.random() * 3).toFixed(1) + 'px');
       svg('path', { d: 'M10 0.8 12.2 7.8 19.2 10 12.2 12.2 10 19.2 7.8 12.2 0.8 10 7.8 7.8Z' }, star);
-      activeStar = star;
-      activeTarget = target;
+      target.star = star;
       star.addEventListener('animationend', function () {
-        if (activeStar !== star) return;
-        removeStar();
-        scheduleStar(true);
+        if (target.star !== star) return;
+        stopStar(target);
+        scheduleStar(target, true);
       }, { once: true });
       target.el.appendChild(star);
     }, delay);
@@ -261,9 +251,10 @@
     if (target) {
       // A stats refresh can replace an element without revealing a new pill.
       goldObserver.unobserve(target.el);
+      if (target.star) stopStar(target);
       target.el = el;
     } else {
-      target = { el: el, card: card, visible: false, swept: false, timer: null, starAt: 0 };
+      target = { el: el, card: card, visible: false, swept: false, timer: null, starTimer: null, star: null };
       gold.set(el.id, target);
     }
     goldObserver.observe(el);
@@ -273,18 +264,20 @@
   }
 
   function syncGold() {
-    gold.forEach(scheduleSweep);
-    scheduleStar();
+    gold.forEach(function (target) {
+      scheduleSweep(target);
+      scheduleStar(target);
+    });
   }
   if (goldObserver) {
     var cleanup = new MutationObserver(function () {
       gold.forEach(function (target, id) {
         if (target.el.isConnected) return;
         clearTimeout(target.timer);
+        stopStar(target);
         goldObserver.unobserve(target.el);
         gold.delete(id);
       });
-      scheduleStar();
     });
     cleanup.observe(document.querySelector('main'), { childList: true, subtree: true });
     cleanup.observe(content, { childList: true, subtree: true });
