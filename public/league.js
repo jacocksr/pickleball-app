@@ -57,6 +57,7 @@
       var report = window.PB.eloReport.button(p.id, p.name, 'league');
       // Include the player in the button name when several standings cards are open.
       report.setAttribute('aria-label', 'View Elo report for ' + p.name);
+      window.PB.eloReport.bindDisclosure(card, bar, report);
       expanded.append(detail, report);
       card.append(bar, expanded);
       frag.append(card);
