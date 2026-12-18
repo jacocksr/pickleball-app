@@ -3,7 +3,6 @@
 *{box-sizing:border-box}
 html{--chrome-top:#f3f9f4;--safe-top:env(safe-area-inset-top,0px);--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px);-webkit-text-size-adjust:100%;background:var(--chrome-top);color-scheme:light}
 html[data-theme=dark]{--chrome-top:#102018;color-scheme:dark}
-html[data-ios-standalone]{--chrome-top:#102018}
 /* Reserve the same space on long and short views when scrollbars take up layout space. */
 html{scrollbar-gutter:stable both-edges}
 @supports not (scrollbar-gutter:stable both-edges){@media (hover:hover) and (pointer:fine){html{overflow-y:scroll}}}
