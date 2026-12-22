@@ -1,4 +1,5 @@
 import { renamePlayer, PlayerRenameError } from './players.js';
+import { readAppearance, validateAppearance } from './profile-style.js';
 
 // The WorkOS hosted flow supplies the verified identity. An app session does not
 // confer administrator rights and never replaces an anonymous match edit token.
@@ -116,7 +117,8 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         ORDER BY p.name COLLATE NOCASE`).bind(Date.now()).all();
       return json({ enabled: true, signedIn: true, player: null, pending, roster: roster.results, ...identity });
     }
-    return json({ enabled: true, signedIn: !!session, player, ...identity });
+    const appearance = player ? await readAppearance(db, session.workos_user_id, player.id) : null;
+    return json({ enabled: true, signedIn: !!session, player, ...identity, ...(appearance ? { appearance } : {}) });
   }
   need(enabled, 'Player sign-in has not been set up on this site.', 503, 'NO_PLAYER_AUTH');
 
@@ -179,14 +181,16 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     const session = await currentSession(req, env);
     need(session, 'Sign in first.', 401);
     const uid = session.workos_user_id;
-    if (body.action === 'rename') {
+    if (body.action === 'rename' || body.action === 'update') {
       const player = await linkedPlayer(db, uid);
       need(player, 'Link your roster player before editing your profile.', 403, 'PROFILE_LINK');
       need(typeof body.name === 'string', 'Enter a player name.');
+      const appearance = body.action === 'update' ? validateAppearance(body.appearance, need) : null;
       try {
-        return json(await renamePlayer(req, env, { name: body.name }, {
+        const result = await renamePlayer(req, env, { name: body.name }, {
           playerId: player.id, workosUserId: uid, sessionHash: session.token_hash
-        }));
+        }, appearance);
+        return json(appearance ? { ...result, appearance } : result);
       } catch (err) {
         if (err instanceof PlayerRenameError) return json({ error: err.message, code: err.code }, err.status);
         throw err;

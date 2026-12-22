@@ -71,7 +71,7 @@ function isSmallFix(from, to) {
   return distance(a, b) <= limit;
 }
 
-export async function renamePlayer(request, env, b, owner = null) {
+export async function renamePlayer(request, env, b, owner = null, appearance = null) {
   const db = env.DB;
   // The self-service route supplies an already authenticated linked player,
   // never an ID from submitted JSON. Admin tokens cannot expand that scope.
@@ -91,14 +91,22 @@ export async function renamePlayer(request, env, b, owner = null) {
   if (owner) need(link && link.workos_user_id === owner.workosUserId, 'Your player link has changed. Sign in again.', 403, 'PROFILE_LINK');
   else if (!admin) need(!link, 'This profile is claimed. The player or an administrator can edit its name.', 403, 'CLAIMED_PROFILE');
 
-  if (row.name === name) return { ok: true, player: { id, name }, unchanged: true };
-  const dup = await db.prepare('SELECT id FROM players WHERE name_key=? AND id<>?').bind(key, id).first();
-  need(!dup, 'Another player already has that name.', 409, 'CONFLICT');
+  const renamed = row.name !== name;
+  need(!appearance || owner, 'Only the linked player can customize this profile.', 403);
+  if (!renamed && !appearance) return { ok: true, player: { id, name }, unchanged: true };
+  if (renamed) {
+    const dup = await db.prepare('SELECT id FROM players WHERE name_key=? AND id<>?').bind(key, id).first();
+    need(!dup, 'Another player already has that name.', 409, 'CONFLICT');
+  }
   const actor = admin ? 'admin' : owner ? 'p:' + (await sha(owner.workosUserId)).slice(0, 24) : 'u:' + me.slice(0, 12);
-  if (!admin) {
+  if (!admin && renamed) {
     if (!owner) need(isSmallFix(row.name, name), 'That is a big change. Ask an administrator to rename this player.', 403, 'ADMIN_ONLY');
     const n = (await db.prepare("SELECT COUNT(*) AS n FROM audit WHERE actor=? AND action='rename-player' AND ts>?").bind(actor, Date.now() - 3600000).first()).n;
     need(n < RENAMES_PER_HOUR, 'Too many name changes in the last hour. Try again later.', 429, 'RATE_LIMIT');
+  }
+  if (appearance) {
+    const n = (await db.prepare("SELECT COUNT(*) AS n FROM audit WHERE actor=? AND action='profile-customize' AND ts>?").bind(actor, Date.now() - 3600000).first()).n;
+    need(n < 30, 'Too many profile updates in the last hour. Try again later.', 429, 'RATE_LIMIT');
   }
   // Include the same ownership constraint in the transaction, so an unlink,
   // deletion, or new claim racing this edit cannot change another player's name.
@@ -110,13 +118,27 @@ export async function renamePlayer(request, env, b, owner = null) {
     guard = 'NOT EXISTS (SELECT 1 FROM player_account_links l WHERE l.player_id=p.id AND l.workos_user_id IS NOT NULL)';
   }
   const check = 'EXISTS (SELECT 1 FROM players p WHERE p.id=? AND p.deleted_at IS NULL AND p.name=? AND ' + guard + ')';
-  const res = await db.batch([
+  const statements = [];
+  if (renamed) statements.push(
     db.prepare('UPDATE players SET name=?, name_key=? WHERE id=? AND ' + check).bind(name, key, id, id, row.name, ...args),
     db.prepare('UPDATE game_players SET name=? WHERE player_id=? AND ' + check).bind(name, id, id, name, ...args),
     db.prepare('INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,?,?,?,? WHERE ' + check)
       .bind(Date.now(), actor, 'rename-player', null, JSON.stringify({ id, from: row.name, to: name }), id, name, ...args)
-  ]);
-  need(res[0].meta.changes === 1, 'The profile changed. Refresh and try again.', 409, 'CONFLICT');
+  );
+  const appearanceIndex = statements.length;
+  if (appearance) statements.push(
+    db.prepare(`INSERT INTO player_profile_styles(workos_user_id,player_id,avatar,font,color,photo,updated_at)
+      SELECT ?,?,?,?,?,?,? WHERE ${check}
+      ON CONFLICT(workos_user_id) DO UPDATE SET player_id=excluded.player_id,avatar=excluded.avatar,font=excluded.font,
+        color=excluded.color,photo=excluded.photo,updated_at=excluded.updated_at`)
+      .bind(owner.workosUserId, id, appearance.avatar, appearance.font, appearance.color, appearance.photo, Date.now(), id, name, ...args),
+    db.prepare('INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,?,?,?,? WHERE ' + check)
+      .bind(Date.now(), actor, 'profile-customize', null, JSON.stringify({ id }), id, name, ...args)
+  );
+  // A rename and appearance change are saved together, not as two writes.
+  const res = await db.batch(statements);
+  need((!renamed || res[0].meta.changes === 1) && (!appearance || res[appearanceIndex].meta.changes === 1),
+    'The profile changed. Refresh and try again.', 409, 'CONFLICT');
   return { ok: true, player: { id, name } };
 }
 

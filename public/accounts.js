@@ -2,7 +2,7 @@
   'use strict';
   var P = window.PB.store;
   var pendingKey = 'dink-pending-player-invite';
-  var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false, profileEditId = null;
+  var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false, profileEditId = null, draftAppearance = null, photoGeneration = 0, photoLoading = false;
   var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false, inviteConfirmation = null;
   function $(id) { return document.getElementById(id); }
   function show(id, value) { $(id).hidden = !value; }
@@ -46,14 +46,67 @@
     show('account-stats-loading', !ok);
     if (!ok) $('account-stats-loading').textContent = 'Loading your shared stats…';
   }
+  function appearanceOf(value) {
+    value = value || {};
+    var avatar = ['initials', 'ball', 'trophy', 'player', 'photo'].includes(value.avatar) ? value.avatar : 'initials';
+    var photo = typeof value.photo === 'string' && value.photo.startsWith('data:image/jpeg;base64,') && value.photo.length <= 80000 ? value.photo : null;
+    if (avatar === 'photo' && !photo) avatar = 'initials';
+    return { avatar: avatar, font: ['dink', 'sport', 'classic'].includes(value.font) ? value.font : 'dink',
+      color: ['mint', 'blue', 'gold', 'plum', 'coral', 'slate'].includes(value.color) ? value.color : 'mint',
+      photo: avatar === 'photo' ? photo : null };
+  }
+  function initials(name) {
+    var words = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return '?';
+    return (words.length > 1 ? Array.from(words[0])[0] + Array.from(words[words.length - 1])[0] : Array.from(words[0]).slice(0, 2).join('')).toUpperCase();
+  }
+  function paintIdentity(root, nameEl, avatarEl, name, appearance) {
+    root.dataset.color = appearance.color;
+    root.dataset.font = appearance.font;
+    nameEl.textContent = name;
+    var key = appearance.avatar === 'photo' ? appearance.photo : appearance.avatar + ':' + initials(name);
+    if (avatarEl.profileKey === key) return;
+    avatarEl.profileKey = key;
+    avatarEl.replaceChildren();
+    if (appearance.avatar === 'photo' && appearance.photo) {
+      var img = document.createElement('img');
+      img.alt = '';
+      img.src = appearance.photo;
+      avatarEl.appendChild(img);
+    } else if (appearance.avatar === 'initials') avatarEl.textContent = initials(name);
+    else {
+      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ico'); svg.setAttribute('aria-hidden', 'true');
+      var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', '#' + ({ ball: 'i-ball', trophy: 'i-trophy', player: 'i-user' }[appearance.avatar]));
+      svg.appendChild(use); avatarEl.appendChild(svg);
+    }
+  }
+  function renderIdentity(player) {
+    show('profile-linked', player);
+    show('profile-edit-toggle', player);
+    show('account-header', !player);
+    show('account-description', !player);
+    $('account-card').classList.toggle('profile-is-linked', !!player);
+    $('account-card').setAttribute('aria-labelledby', player ? 'profile-linked-name' : 'account-title');
+    if (player) {
+      paintIdentity($('profile-linked'), $('profile-linked-name'), $('profile-avatar'), player.name, appearanceOf(data.appearance));
+      $('profile-linked-email').textContent = data.email ? 'Player Account: ' + data.email : 'Verified player account';
+    } else {
+      $('profile-linked-name').textContent = '';
+      $('profile-linked-email').textContent = '';
+      $('profile-avatar').replaceChildren();
+      $('profile-avatar').profileKey = null;
+    }
+  }
+
   function render() {
     var enabled = data && data.enabled, signed = enabled && data.signedIn, player = signed && data.player;
     $('account-card').classList.toggle('profile-signed-out', !!(enabled && !signed));
     show('profile-welcome', enabled && !signed && !invite);
     show('profile-guest-note', data && !signed);
     show('profile-retry', data && data.unavailable);
-    show('profile-linked', player);
-    $('profile-linked-name').textContent = player ? player.name : '';
+    renderIdentity(player);
     if (!player || profileEditId !== player.id) closeProfileEdit(false);
     $('account-email').textContent = signed && data.email ? ': ' + data.email : '';
     show('account-sign-in', enabled && !signed);
@@ -156,8 +209,9 @@
     $('account-confirm').disabled = value;
     $('account-dismiss').disabled = value;
     $('account-sign-out').disabled = value;
-    ['profile-edit-toggle', 'profile-edit-name', 'profile-edit-save', 'profile-edit-cancel',
-      'profile-refresh', 'profile-cancel'].forEach(function (id) { $(id).disabled = value; });
+    ['profile-edit-toggle', 'profile-refresh', 'profile-cancel'].forEach(function (id) { $(id).disabled = value; });
+    Array.prototype.forEach.call($('profile-edit-form').querySelectorAll('input,button'), function (control) { control.disabled = value; });
+    updatePhotoControls();
   }
   $('account-dismiss').addEventListener('click', function () { clearInvite(); render(); status('account-status', 'Invite closed. You can reopen the original link.'); $('account-title').focus(); });
   $('account-confirm').addEventListener('click', function () {
@@ -166,10 +220,11 @@
     ++revision;
     P.accountClaim(invite, true).then(function (r) {
       data.player = r.player;
+      data.appearance = null;
       clearInvite();
       status('account-status', 'Player linked. Your existing stats are ready.');
       render();
-      $('account-title').focus({ preventScroll: true });
+      $('profile-linked-name').focus({ preventScroll: true });
     }).catch(function (err) { status('account-status', err.message, true); }).finally(function () { setBusy(false); });
   });
   $('account-sign-out').addEventListener('click', function () {
@@ -197,6 +252,7 @@
         $('profile-name').value = '';
         status('account-status', 'Profile created.');
         data.player = result.player;
+        data.appearance = null;
         window.PB.refreshStats().catch(function () { status('account-status', 'Refresh to load the new roster.'); });
       }
     }).catch(function (err) {
@@ -215,11 +271,42 @@
   $('profile-refresh').onclick = refresh;
   $('profile-retry').onclick = refresh;
 
+  function updatePhotoControls() {
+    var hasPhoto = !!(draftAppearance && draftAppearance.photo);
+    $('profile-photo-tile').disabled = accountBusy || photoLoading;
+    $('profile-photo-tile').setAttribute('aria-pressed', String(!!(draftAppearance && draftAppearance.avatar === 'photo')));
+    $('profile-photo-tile-label').textContent = photoLoading ? 'Preparing…' : hasPhoto ? 'Photo' : 'Add photo';
+    $('profile-upload-photo').disabled = accountBusy || photoLoading;
+    $('profile-edit-save').disabled = accountBusy || photoLoading;
+    show('profile-upload-photo', hasPhoto);
+    show('profile-remove-photo', hasPhoto);
+    $('profile-remove-photo').disabled = accountBusy || photoLoading;
+  }
+  function renderDraft() {
+    if (!draftAppearance) return;
+    var name = $('profile-edit-name').value.trim() || 'Your name';
+    paintIdentity($('profile-preview'), $('profile-preview-name'), $('profile-preview-avatar'), name, appearanceOf(draftAppearance));
+    ['avatar','font','color'].forEach(function (kind) {
+      Array.prototype.forEach.call(document.querySelectorAll('input[name="profile-' + kind + '-choice"]'), function (input) {
+        input.checked = input.value === draftAppearance[kind];
+      });
+    });
+    updatePhotoControls();
+  }
   function closeProfileEdit(restoreFocus) {
     profileEditId = null;
+    draftAppearance = null;
+    ++photoGeneration;
+    photoLoading = false;
     toggleInline($('profile-edit-panel'), false);
     $('profile-edit-toggle').setAttribute('aria-expanded', 'false');
+    $('profile-edit-toggle').textContent = 'Edit profile';
     $('profile-edit-name').value = '';
+    $('profile-photo-file').value = '';
+    $('profile-preview-avatar').replaceChildren();
+    $('profile-preview-avatar').profileKey = null;
+    $('profile-preview-name').textContent = '';
+    updatePhotoControls();
     status('profile-edit-status', '');
     if (restoreFocus && !$('profile-linked').hidden) $('profile-edit-toggle').focus({ preventScroll: true });
   }
@@ -227,11 +314,94 @@
     if (accountBusy || !data || !data.signedIn || !data.player) return;
     if (profileEditId !== null) return closeProfileEdit(true);
     profileEditId = data.player.id;
+    draftAppearance = { ...appearanceOf(data.appearance) };
     $('profile-edit-name').value = data.player.name;
     $('profile-edit-toggle').setAttribute('aria-expanded', 'true');
+    $('profile-edit-toggle').textContent = 'Close editor';
     status('profile-edit-status', '');
-    toggleInline($('profile-edit-panel'), true);
-    if (window.matchMedia('(pointer: fine)').matches) $('profile-edit-name').focus({ preventScroll: true });
+    renderDraft();
+    toggleInline($('profile-edit-panel'), true, true);
+  };
+  $('profile-edit-name').addEventListener('input', renderDraft);
+  ['avatar','font','color'].forEach(function (kind) {
+    Array.prototype.forEach.call(document.querySelectorAll('input[name="profile-' + kind + '-choice"]'), function (input) {
+      input.addEventListener('change', function () {
+        if (!draftAppearance || accountBusy || !input.checked) return;
+        if (kind === 'avatar' && input.value === 'photo' && !draftAppearance.photo) return;
+        draftAppearance[kind] = input.value;
+        renderDraft();
+      });
+    });
+  });
+  function preparePhoto(file) {
+    return new Promise(function (resolve, reject) {
+      if (!file || !file.size || file.size > 15 * 1024 * 1024) return reject(new Error('Choose a photo smaller than 15 MB.'));
+      if (file.type && (!file.type.startsWith('image/') || file.type === 'image/svg+xml')) return reject(new Error('Choose a JPG, PNG or other camera image.'));
+      var reader = new FileReader();
+      reader.onerror = function () { reject(new Error('Could not read that photo. Try another image.')); };
+      reader.onload = function () {
+        var img = new Image();
+        img.onerror = function () { reject(new Error('This image format is not supported here. Try a JPG or PNG.')); };
+        img.onload = function () {
+          try {
+            var w = img.naturalWidth, h = img.naturalHeight;
+            if (!w || !h || w * h > 64000000) throw new Error('This photo is too large. Choose a smaller image.');
+            var crop = Math.min(w, h), canvas = document.createElement('canvas');
+            canvas.width = canvas.height = 256;
+            var context = canvas.getContext('2d');
+            if (!context) throw new Error('Could not prepare that photo.');
+            context.fillStyle = '#fff'; context.fillRect(0, 0, 256, 256);
+            context.drawImage(img, (w - crop) / 2, (h - crop) / 2, crop, crop, 0, 0, 256, 256);
+            var photo = '';
+            for (var quality of [.88, .76, .64, .5]) {
+              photo = canvas.toDataURL('image/jpeg', quality);
+              if (photo.length <= 80000 && photo.startsWith('data:image/jpeg;base64,')) break;
+            }
+            if (photo.length > 80000 || !photo.startsWith('data:image/jpeg;base64,')) throw new Error('Could not compress this photo. Try a different image.');
+            resolve(photo);
+          } catch (err) { reject(err); }
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+  }
+  $('profile-photo-tile').onclick = function () {
+    if (!draftAppearance || accountBusy || photoLoading) return;
+    if (draftAppearance.photo) { draftAppearance.avatar = 'photo'; renderDraft(); }
+    else $('profile-photo-file').click();
+  };
+  $('profile-upload-photo').onclick = function () {
+    if (draftAppearance && !accountBusy && !photoLoading) $('profile-photo-file').click();
+  };
+  $('profile-photo-file').onchange = function () {
+    var file = this.files && this.files[0];
+    this.value = '';
+    if (!file || !draftAppearance || accountBusy) return;
+    var serial = ++photoGeneration;
+    photoLoading = true;
+    updatePhotoControls();
+    status('profile-edit-status', 'Preparing your photo…');
+    preparePhoto(file).then(function (photo) {
+      if (serial !== photoGeneration || !draftAppearance) return;
+      draftAppearance.photo = photo;
+      draftAppearance.avatar = 'photo';
+      status('profile-edit-status', 'Photo ready. Save your profile to keep it.');
+    }).catch(function (err) {
+      if (serial !== photoGeneration || !draftAppearance) return;
+      status('profile-edit-status', err.message, true);
+    }).finally(function () {
+      if (serial !== photoGeneration || !draftAppearance) return;
+      photoLoading = false;
+      renderDraft();
+    });
+  };
+  $('profile-remove-photo').onclick = function () {
+    if (!draftAppearance || accountBusy || photoLoading) return;
+    draftAppearance.photo = null;
+    if (draftAppearance.avatar === 'photo') draftAppearance.avatar = 'initials';
+    status('profile-edit-status', 'Photo removed from the preview. Save to apply.');
+    renderDraft();
   };
   $('profile-edit-cancel').onclick = function () { if (!accountBusy) closeProfileEdit(true); };
   $('profile-edit-form').addEventListener('keydown', function (event) {
@@ -239,18 +409,20 @@
   });
   $('profile-edit-form').addEventListener('submit', function (event) {
     event.preventDefault();
-    if (accountBusy || !data || !data.signedIn || !data.player || data.player.id !== profileEditId) return;
+    if (accountBusy || photoLoading || !draftAppearance || !data || !data.signedIn || !data.player || data.player.id !== profileEditId) return;
     var name = $('profile-edit-name').value.trim().replace(/\s+/g, ' ');
     if (!name || name.length > 20) {
       status('profile-edit-status', 'Enter a name between 1 and 20 characters.', true);
       return;
     }
-    if (name === data.player.name) return closeProfileEdit(true);
+    var appearance = appearanceOf(draftAppearance);
+    if (name === data.player.name && JSON.stringify(appearance) === JSON.stringify(appearanceOf(data.appearance))) return closeProfileEdit(true);
     setBusy(true);
     ++revision;
     status('profile-edit-status', '');
-    P.accountProfile({ action: 'rename', name: name }).then(function (result) {
+    P.accountProfile({ action: 'update', name: name, appearance: appearance }).then(function (result) {
       data.player = result.player;
+      data.appearance = result.appearance || appearance;
       closeProfileEdit(false);
       status('account-status', 'Profile updated.');
       render();
@@ -278,11 +450,11 @@
     navigator.clipboard.writeText(value).then(function () { status('account-status', 'Claim code copied. Share it privately.'); }).catch(selectCode);
   };
 
-  function toggleInline(panel, open) {
+  function toggleInline(panel, open, keepStart) {
     panel.classList.toggle('open', open);
     panel.inert = !open;
     panel.setAttribute('aria-hidden', String(!open));
-    if (open) {
+    if (open && !keepStart) {
       var initialScroll = window.scrollY;
       var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
       setTimeout(function () {

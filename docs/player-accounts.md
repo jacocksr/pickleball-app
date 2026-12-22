@@ -32,7 +32,15 @@ player ID, game results or rating. The server derives the target from the
 authenticated session. Guest name corrections are limited to unclaimed players;
 administrators can still correct any name. The shared roster remains under
 More → Players, and existing #players, #account, #my-stats and invite links work.
-No additional database migration is required for this name-only profile editor.
+Profile appearance adds preset avatars, name fonts and accent colors, plus an
+optional 256px JPEG thumbnail. Uploads are cropped and re-encoded in the browser
+before submission; original files and metadata are not stored. The appearance is
+private to the linked account and is not returned by shared stats or admin lists.
+The name and appearance save together; another account cannot access an uploaded
+photo even if it later claims the same roster ID. The worker creates the additive
+profile-style table idempotently on startup; the equivalent SQL migration
+[0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql)
+can also be applied explicitly.
 
 An active invitation reserves the player until revoked or expired. Players
 with no existing record can create a unique public name (1–20 characters).
@@ -53,8 +61,9 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    Its ID in `wrangler.jsonc` starts with `c4dff9eb`, not the production
    database ID. In that database's console, apply
    [0003_player_accounts.sql](../migrations/0003_player_accounts.sql) then
-   [0004_player_requests.sql](../migrations/0004_player_requests.sql) before
-   enabling the new routes. Both are safe to reapply. Do not replay the
+   [0004_player_requests.sql](../migrations/0004_player_requests.sql) and
+   [0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql) before
+   enabling the new routes. All three are safe to reapply. Do not replay the
    older migrations if their changes were applied by hand.
 4. Use the WorkOS **Staging** Client ID (`client_…`) and API key (`sk_test_…`)
    for this preview only, via the
@@ -88,7 +97,7 @@ sign-out; changes in the WorkOS admin dashboard do not immediately end an
 existing DINK session. An administrator can remove a player's app link immediately.
 
 Production activation is separate: use the production WorkOS environment,
-the production callback and sign-out URLs, both production D1 migrations, and
+the production callback and sign-out URLs, the three production D1 account migrations, and
 production Worker bindings. Do not reuse staging IDs or secrets there.
 
 ## WorkOS management in Codex

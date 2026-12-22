@@ -1,0 +1,64 @@
+// Small, private, owner-scoped preferences; no public roster data or uploaded
+// originals. Shared roster IDs and WorkOS identities remain independent.
+export const PROFILE_STYLE_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_styles (
+  workos_user_id TEXT PRIMARY KEY,
+  player_id INTEGER NOT NULL,
+  avatar TEXT NOT NULL CHECK(avatar IN ('initials','ball','trophy','player','photo')),
+  font TEXT NOT NULL CHECK(font IN ('dink','sport','classic')),
+  color TEXT NOT NULL CHECK(color IN ('mint','blue','gold','plum','coral','slate')),
+  photo TEXT,
+  updated_at INTEGER NOT NULL,
+  CHECK ((avatar='photo' AND photo IS NOT NULL AND length(photo)<=80000) OR (avatar<>'photo' AND photo IS NULL))
+)`;
+export const DEFAULT_APPEARANCE = Object.freeze({ avatar: 'initials', font: 'dink', color: 'mint', photo: null });
+const AVATARS = new Set(['initials','ball','trophy','player','photo']);
+const FONTS = new Set(['dink','sport','classic']);
+const COLORS = new Set(['mint','blue','gold','plum','coral','slate']);
+const MAX_PHOTO = 80000;
+
+// The browser crops and re-encodes photos into a 256px square JPEG. Reject
+// arbitrary URLs, SVGs, large payloads, and images that declare larger pixels
+// even if a modified client bypasses that processing.
+function boundedJpeg(value) {
+  if (typeof value !== 'string' || value.length > MAX_PHOTO || !value.startsWith('data:image/jpeg;base64,')) return false;
+  const payload = value.slice('data:image/jpeg;base64,'.length);
+  if (!payload || payload.length % 4 || !/^[A-Za-z0-9+/]+={0,2}$/.test(payload)) return false;
+  let bytes;
+  try { bytes = Uint8Array.from(atob(payload), c => c.charCodeAt(0)); } catch { return false; }
+  if (bytes.length < 20 || bytes[0] !== 0xff || bytes[1] !== 0xd8 || bytes.at(-2) !== 0xff || bytes.at(-1) !== 0xd9) return false;
+  let p = 2;
+  // Locate JPEG SOF dimensions before scan data. Only common baseline,
+  // extended sequential and progressive 8-bit JPEGs are accepted.
+  while (p + 3 < bytes.length) {
+    if (bytes[p++] !== 0xff) return false;
+    while (bytes[p] === 0xff) p++;
+    const marker = bytes[p++];
+    if (marker === 0xda || marker === 0xd9 || p + 2 > bytes.length) return false;
+    const length = bytes[p] * 256 + bytes[p + 1];
+    if (length < 2 || p + length > bytes.length) return false;
+    if ([0xc0, 0xc1, 0xc2].includes(marker)) {
+      if (length < 8 || bytes[p + 2] !== 8) return false;
+      const height = bytes[p + 3] * 256 + bytes[p + 4];
+      const width = bytes[p + 5] * 256 + bytes[p + 6];
+      return width === height && width > 0 && width <= 256;
+    }
+    p += length;
+  }
+  return false;
+}
+
+export function validateAppearance(value, need) {
+  need(value && typeof value === 'object' && !Array.isArray(value), 'Choose a profile appearance.');
+  need(AVATARS.has(value.avatar) && FONTS.has(value.font) && COLORS.has(value.color), 'Choose a supported avatar, name style and accent.');
+  const photo = value.avatar === 'photo' ? value.photo : null;
+  need(value.avatar !== 'photo' || boundedJpeg(photo), 'Upload a square profile photo using the image picker.');
+  return { avatar: value.avatar, font: value.font, color: value.color, photo };
+}
+
+export async function readAppearance(db, workosUserId, playerId) {
+  const row = await db.prepare('SELECT avatar,font,color,photo FROM player_profile_styles WHERE workos_user_id=? AND player_id=?')
+    .bind(workosUserId, playerId).first();
+  if (!row || !AVATARS.has(row.avatar) || !FONTS.has(row.font) || !COLORS.has(row.color) ||
+      (row.avatar === 'photo' && !boundedJpeg(row.photo))) return { ...DEFAULT_APPEARANCE };
+  return { avatar: row.avatar, font: row.font, color: row.color, photo: row.avatar === 'photo' ? row.photo : null };
+}

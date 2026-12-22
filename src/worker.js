@@ -1,5 +1,6 @@
 import { leagueStandings } from './league.js';
 import { accounts } from './accounts.js';
+import { PROFILE_STYLE_SCHEMA } from './profile-style.js';
 
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
@@ -11,6 +12,7 @@ const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-or
 const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
 const HIDDEN = ['/src', '/wrangler', '/package', '/readme', '/.'];
 const SCHEMA = [
+  PROFILE_STYLE_SCHEMA,
   `CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, deleted_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER, score_a INTEGER, score_b INTEGER)`,
   `CREATE TABLE IF NOT EXISTS game_players(game_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), player_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(game_id, side, player_id))`,
@@ -673,7 +675,7 @@ async function api(request, env, url) {
   need(request.headers.get('Origin') === url.origin, 'Cross-origin or missing-origin write rejected.', 403);
   need((request.headers.get('Content-Type') || '').startsWith('application/json'), 'JSON required.', 415);
   const text = await request.text();
-  need(text.length <= (path === '/api/admin/import' ? 1500000 : 20000), 'Request too large.', 413);
+  need(text.length <= (path === '/api/admin/import' ? 1500000 : path === '/api/account/profile' ? 90000 : 20000), 'Request too large.', 413);
   let b;
   try { b = text ? JSON.parse(text) : {}; } catch (e) { throw new HttpError(400, 'Invalid JSON.'); }
   need(b && typeof b === 'object', 'Invalid request.');
