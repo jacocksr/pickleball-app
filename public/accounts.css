@@ -330,3 +330,72 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 #board .stats-identity-copy .errsum{margin:0}
 @media(max-width:480px){#board .prow td,#board th{padding-inline:.18rem}#board th{font-size:.68rem;letter-spacing:0}#board .prow td:not(.name){font-size:.83rem}#board .prow td.name{min-width:125px}}
 @media(max-width:360px){#board .stats-identity{grid-template-columns:34px minmax(0,1fr);gap:4px}#board .stats-identity .profile-avatar{width:34px;height:34px;font-size:.75rem}#board .stats-identity .profile-avatar .ico{width:19px;height:19px}#board .prow td.name{min-width:114px}}
+
+/* Give player artwork room to breathe across all identity surfaces. Larger
+   touch targets on roster cards; calibrated compact sizes for score rows. */
+#profile-avatar{width:72px;height:72px;font-size:1.62rem}
+#profile-avatar .ico{width:40px;height:40px}
+.profile-preview .profile-avatar{width:64px;height:64px;font-size:1.45rem}
+.profile-preview .profile-avatar .ico{width:36px;height:36px}
+.profile-preset-choices{grid-template-columns:repeat(auto-fill,minmax(min(100%,5.35rem),1fr))}
+.profile-preset-option>span{min-height:98px}
+.profile-preset-option img{width:60px;height:60px;max-width:100%;aspect-ratio:1}
+.player-identity .profile-avatar{width:42px;height:42px;font-size:.96rem}
+.player-identity .profile-avatar .ico{width:24px;height:24px}
+.player-identity.identity-compact .profile-avatar{width:32px;height:32px;font-size:.75rem;border-width:1.5px}
+.player-identity.identity-compact .profile-avatar .ico{width:19px;height:19px}
+.chip .player-identity{gap:7px}
+.chip .player-identity .profile-avatar{width:38px;height:38px;font-size:.86rem}
+.chip .player-identity .profile-avatar .ico{width:22px;height:22px}
+.reg.identity-roster-chip{padding:.32rem .65rem}
+.rname small{margin-inline-start:48px}
+.league-name .player-identity .profile-avatar{width:46px;height:46px;font-size:1.02rem}
+.league-name .player-identity .profile-avatar .ico{width:26px;height:26px}
+.league-name .league-sub{margin-inline-start:52px}
+.dhead h2 .player-identity .profile-avatar,#eloReportTitle .profile-avatar{width:48px;height:48px;font-size:1.08rem}
+.dhead h2 .player-identity .profile-avatar .ico,#eloReportTitle .profile-avatar .ico{width:28px;height:28px}
+.stat-report-entry{align-items:center}
+.stat-report-entry .player-identity .profile-avatar{font-size:.96rem}
+.tp-br-name .player-identity.identity-compact .profile-avatar{width:28px;height:28px;font-size:.67rem}
+.tp-br-name .player-identity.identity-compact .profile-avatar .ico{width:16px;height:16px}
+.tp-team .identity-team .player-identity{width:100%}
+.tp-champion-name .player-identity.identity-compact .profile-avatar{width:36px;height:36px;font-size:.82rem}
+.tp-champion-name .player-identity.identity-compact .profile-avatar .ico{width:21px;height:21px}
+.sctile small:has(.identity-team){white-space:normal;overflow:visible;width:100%}
+.sctile .identity-team .player-identity{max-width:100%}
+.sitcard p:has(.player-identity){display:block;line-height:1.5}
+.sitcard .row .btn.small:has(.player-identity){height:auto;min-height:44px;padding:.25rem .65rem}
+@media(max-width:360px){
+  #profile-avatar{width:62px;height:62px;font-size:1.42rem}
+  #profile-avatar .ico{width:34px;height:34px}
+  .profile-preview .profile-avatar{width:56px;height:56px;font-size:1.3rem}
+  .profile-preview .profile-avatar .ico{width:32px;height:32px}
+  .player-identity .profile-avatar{width:38px;height:38px;font-size:.86rem}
+  .player-identity .profile-avatar .ico{width:22px;height:22px}
+  .player-identity.identity-compact .profile-avatar{width:29px;height:29px;font-size:.68rem}
+  .player-identity.identity-compact .profile-avatar .ico{width:17px;height:17px}
+  .chip .player-identity .profile-avatar{width:34px;height:34px;font-size:.8rem}
+  .chip .player-identity .profile-avatar .ico{width:20px;height:20px}
+  .rname small{margin-inline-start:44px}
+  .league-name .player-identity .profile-avatar{width:40px;height:40px;font-size:.91rem}
+  .league-name .player-identity .profile-avatar .ico{width:24px;height:24px}
+  .league-name .league-sub{margin-inline-start:46px}
+  .dhead h2 .player-identity .profile-avatar,#eloReportTitle .profile-avatar{width:40px;height:40px;font-size:.91rem}
+  .dhead h2 .player-identity .profile-avatar .ico,#eloReportTitle .profile-avatar .ico{width:24px;height:24px}
+}
+/* Tightest layouts trade a little height rather than slicing a player's name. */
+@media(max-width:420px){
+  .dhead:has(.player-identity){flex-wrap:wrap;gap:7px}
+  .dhead:has(.player-identity) h2{order:2;flex:1 0 100%;max-width:100%}
+  .dhead:has(.player-identity) .dedit{margin-inline-start:auto}
+}
+@media(max-width:360px){
+  #results .side>.player-identity,#results .side .btn.small .player-identity{display:flex;flex-direction:column;align-items:center;text-align:center;gap:3px;width:100%}
+  #results .side .player-identity .profile-avatar{width:32px;height:32px;font-size:.75rem}
+  #results .side .player-identity .profile-avatar .ico{width:19px;height:19px}
+  #results .side .profile-name{overflow-wrap:break-word;line-height:1.12}
+  .league-player summary{grid-template-columns:minmax(0,1fr) auto .65em;column-gap:.3rem}
+  .league-elo strong{font-size:1.28rem}
+  .league-elo span,.league-sub{font-size:.72rem}
+  .league-name .player-identity .profile-name{overflow-wrap:break-word}
+}
