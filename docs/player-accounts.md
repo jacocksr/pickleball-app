@@ -9,10 +9,10 @@ A verified account links to an existing player ID, so no games or Elo need to be
 Allow self-service sign-up in hosted AuthKit. A verified session can access
 one player profile. Under More, choose a roster name to request its history.
 Give the administrator the displayed request reference and confirm the email
-privately through a trusted channel. Under Link player accounts, the admin
-matches the reference, verifies the player independently and enters their
+privately through a trusted channel. Under More → Administrator → Player approvals, the admin
+sees pending requests without expanding invite tools, matches the reference, verifies the player independently and enters their
 known email to approve. Only a matching email can complete approval.
-Players can cancel or check status. Declining removes the request and allows
+Players can cancel or check status. A signed-in player sees their own verified email in the Player Account heading; it is retrieved from WorkOS, not stored as plaintext in D1 or included in public stats. Declining removes the request and allows
 a fresh request. Successful links close competing requests automatically.
 
 An active invitation reserves the player until revoked or expired. Players

@@ -3,7 +3,7 @@
   var P = window.PB.store;
   var pendingKey = 'dink-pending-player-invite';
   var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false;
-  var adminRows = [], adminRevision = 0, adminBusy = false;
+  var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false;
   function $(id) { return document.getElementById(id); }
   function show(id, value) { $(id).hidden = !value; }
   function status(id, message, error) {
@@ -52,6 +52,7 @@
   function render() {
     var enabled = data && data.enabled, signed = enabled && data.signedIn, player = signed && data.player;
     show('account-card', enabled || (location.hash.indexOf('#account') === 0 && data));
+    $('account-email').textContent = signed && data.email ? ': ' + data.email : '';
     show('account-sign-in', enabled && !signed);
     show('account-sign-out', signed);
     var choosing = signed && !player && !invite;
@@ -188,7 +189,7 @@
       }
     }).catch(function (err) {
       status('account-status', err.message, true);
-    }).finally(function () { setBusy(false); refresh(); });
+    }).finally(function () { setBusy(false); refresh(); refreshAdmin(true); });
   }
   $('profile-request').onsubmit = function (event) {
     event.preventDefault();
@@ -203,17 +204,30 @@
 
   function reviewRequests(requests) {
     var panel = $('profile-review');
+    var signature = JSON.stringify(requests);
+    var count = $('profile-review-count');
+    count.textContent = String(requests.length);
+    show('profile-review-count', requests.length > 0);
+    $('profile-review-state').textContent = requests.length ?
+      'Verify the player and their sign-in email before approving a request.' : 'No pending player requests.';
+    if (reviewSignature === signature) return;
+    reviewSignature = signature;
     panel.replaceChildren();
     requests.forEach(function (request) {
       var box = document.createElement('div');
-      box.className = 'account-claim';
-      var label = document.createElement('p');
-      label.textContent = request.name + ' · Request ' + request.id.slice(0, 8) + ' · ' + new Date(request.created_at).toLocaleString();
-      box.append(label);
+      box.className = 'account-review-row';
+      var label = document.createElement('strong');
+      label.textContent = request.name;
+      var detail = document.createElement('p');
+      detail.className = 'muted hint';
+      detail.textContent = 'Request ' + request.id.slice(0, 8) + ' · ' + new Date(request.created_at).toLocaleString();
+      box.append(label, detail);
+      var actions = document.createElement('div');
+      actions.className = 'row';
       ['approve', 'deny'].forEach(function (action) {
         var button = document.createElement('button');
         button.type = 'button';
-        button.className = 'btn small ' + (action === 'approve' ? 'primary' : 'ghost');
+        button.className = 'btn small ' + (action === 'approve' ? 'primary' : 'danger');
         button.textContent = action === 'approve' ? 'Verify and approve' : 'Decline';
         button.onclick = function () {
           if (adminBusy || !P.isAdmin()) return;
@@ -223,18 +237,26 @@
             if (!addr) return;
           } else if (!confirm('Decline this request for ' + request.name + '?')) return;
           adminBusy = true;
-          clearShare();
+          ++adminRevision;
+          Array.prototype.forEach.call(panel.querySelectorAll('button'), function (b) { b.disabled = true; });
+          reviewLoadError = false;
+          status('profile-review-status', '');
           P.accountAdmin({ action: action, email: addr, requestId: request.id, playerId: request.playerId }).then(function () {
             if (!P.isAdmin()) return;
-            status('account-admin-status', action === 'approve' ? 'Player linked.' : 'Request declined.');
+            status('profile-review-status', action === 'approve' ? 'Player linked.' : 'Request declined.');
             refresh();
             return loadAdmin();
           }).catch(function (err) {
-            if (P.isAdmin()) status('account-admin-status', err.message, true);
-          }).finally(function () { adminBusy = false; });
+            if (P.isAdmin()) status('profile-review-status', err.message, true);
+          }).finally(function () {
+            adminBusy = false;
+            $('profile-review-refresh').disabled = false;
+            Array.prototype.forEach.call(panel.querySelectorAll('button'), function (b) { b.disabled = false; });
+          });
         };
-        box.append(button);
+        actions.append(button);
       });
+      box.append(actions);
       panel.append(box);
     });
   }
@@ -254,42 +276,62 @@
   }
   function loadAdmin() {
     var request = ++adminRevision;
+    adminLastLoad = Date.now();
+    $('profile-review-refresh').disabled = true;
     return P.accountAdmin().then(function (result) {
       if (request !== adminRevision || !P.isAdmin()) return;
       reviewRequests(result.requests || []);
-      adminRows = result.players;
-      var select = $('account-admin-player'), prev = select.value;
-      select.replaceChildren(new Option('Choose a player', ''));
-      adminRows.forEach(function (p) {
-        select.add(new Option(p.name + (p.status === 'linked' ? ' · Linked' : p.status === 'pending' ? ' · Invite pending' : ''), p.id));
-      });
-      select.value = prev;
-      adminSelection();
+      if (reviewLoadError) status('profile-review-status', '');
+      reviewLoadError = false;
+      if (JSON.stringify(adminRows) !== JSON.stringify(result.players)) {
+        adminRows = result.players;
+        var select = $('account-admin-player'), prev = select.value;
+        select.replaceChildren(new Option('Choose a player', ''));
+        adminRows.forEach(function (p) {
+          select.add(new Option(p.name + (p.status === 'linked' ? ' · Linked' : p.status === 'pending' ? ' · Invite pending' : ''), p.id));
+        });
+        select.value = prev;
+        adminSelection();
+      }
     }).catch(function (err) {
       if (request !== adminRevision || !P.isAdmin()) return;
-      status('account-admin-status', err.message, true);
+      reviewLoadError = true;
+      $('profile-review-state').textContent = 'Could not load requests. Use Refresh to try again.';
+      status('profile-review-status', err.message, true);
+    }).finally(function () {
+      if (request === adminRevision) $('profile-review-refresh').disabled = false;
     });
   }
-  function refreshAdmin() {
+  function refreshAdmin(force) {
     var panel = $('account-admin');
     var visible = !!(data && data.enabled && P.isAdmin());
-    if (panel.hidden === !visible) return;
-    panel.hidden = !visible;
-    if (visible && panel.open) loadAdmin();
-    if (!visible) {
-      ++adminRevision;
-      panel.open = false;
-      reviewRequests([]);
-      adminRows = [];
-      $('account-admin-player').replaceChildren(new Option('Choose a player', ''));
-      $('account-admin-email').value = '';
-      adminSelection();
-      clearShare();
-      status('account-admin-status', '');
+    if (visible) {
+      var first = panel.hidden;
+      panel.hidden = false;
+      if (!adminBusy && (first || force || Date.now() - adminLastLoad >= 30000)) loadAdmin();
+      return;
     }
+    if (panel.hidden) return;
+    panel.hidden = true;
+    ++adminRevision;
+    adminLastLoad = 0;
+    $('account-invites').open = false;
+    reviewRequests([]);
+    reviewSignature = null;
+    reviewLoadError = false;
+    $('profile-review-state').textContent = 'Checking for requests…';
+    $('profile-review-refresh').disabled = false;
+    status('profile-review-status', '');
+    adminRows = [];
+    $('account-admin-player').replaceChildren(new Option('Choose a player', ''));
+    $('account-admin-email').value = '';
+    adminSelection();
+    clearShare();
+    status('account-admin-status', '');
   }
-  $('account-admin').addEventListener('toggle', function () {
-    if (this.open && !this.hidden) loadAdmin();
+  $('profile-review-refresh').onclick = function () { if (P.isAdmin() && !adminBusy) loadAdmin(); };
+  $('account-invites').addEventListener('toggle', function () {
+    if (this.open && !$('account-admin').hidden && !adminBusy) loadAdmin();
     else { clearShare(); $('account-admin-email').value = ''; status('account-admin-status', ''); }
   });
   $('account-admin-player').addEventListener('change', function () {
@@ -309,7 +351,7 @@
     clearShare();
     status('account-admin-status', '');
     return P.accountAdmin({ action: action, playerId: row.id, email: action === 'invite' ? addr : undefined }).then(function (r) {
-      if (!P.isAdmin() || !$('account-admin').open) return;
+      if (!P.isAdmin() || !$('account-invites').open) return;
       $('account-admin-player').disabled = false;
       if (r.invite) {
         $('account-admin-url').value = r.invite;
@@ -350,7 +392,13 @@
   });
 
   window.PB.accounts = { renderStats: renderStats, refreshAdmin: refreshAdmin };
-  window.addEventListener('hashchange', route);
+  window.addEventListener('hashchange', function () {
+    route();
+    if (location.hash === '#more' || location.hash === '#account') refreshAdmin(true);
+  });
+  setInterval(function () {
+    if (!document.hidden && !$('view-more').hidden && !$('more-home').hidden) refreshAdmin();
+  }, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
   readInvite();
   if (/^#account-error(?:=|$)/.test(location.hash)) route();

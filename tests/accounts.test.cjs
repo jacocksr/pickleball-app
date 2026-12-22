@@ -86,8 +86,16 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(401, account + '/claim', { token: invite, confirm: false });
 
   let exchangeCount = 0, providerUser, expectedVerifier, providerFailure;
-  const activeCodes = new Set();
+  const activeCodes = new Set(), users = new Map();
+  let emailUnavailable = false;
   t.mock.method(global, 'fetch', async (url, options) => {
+    if (url.startsWith('https://api.workos.com/user_management/users/')) {
+      assert.equal(options.method, 'GET');
+      assert.equal(options.redirect, 'manual');
+      assert.equal(options.headers.Authorization, 'Bearer ' + env.WORKOS_API_KEY);
+      const user = users.get(url.split('/').at(-1));
+      return emailUnavailable || !user ? new Response(null, { status: 503 }) : Response.json(user);
+    }
     assert.equal(url, 'https://api.workos.com/user_management/authenticate');
     // Older Workers reject redirect: 'error' before any request is sent.
     assert.equal(options.redirect, 'manual');
@@ -108,6 +116,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
 
   async function login(id, email, email_verified = true) {
     providerUser = { id, email, email_verified };
+    users.set(id, providerUser);
     const start = await req(account + '/sign-in');
     assert.equal(start.status, 303);
     const flow = start.headers.getSetCookie()[0].split(';')[0], values = flow.split('=')[1].split('.');
@@ -148,12 +157,25 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   }
   await login('user_unverified', 'ava@example.net', false);
   const wrong = await login('user_bystander', 'other@example.net');
+  const identityResponse = await req(account, null, { cookie: wrong });
+  assert.equal(identityResponse.headers.get('Cache-Control'), 'no-store');
+  assert.equal((await identityResponse.json()).email, 'other@example.net');
+  emailUnavailable = true;
+  const fallbackIdentity = await gives(200, account, null, { cookie: wrong });
+  assert.equal(fallbackIdentity.signedIn, true);
+  assert.equal(fallbackIdentity.email, null);
+  emailUnavailable = false;
+  users.set('user_bystander', { id: 'user_bystander', email: 'different@example.net', email_verified: true });
+  assert.equal((await gives(200, account, null, { cookie: wrong })).email, null);
+  users.set('user_bystander', { id: 'user_bystander', email: 'other@example.net', email_verified: true });
+  assert.equal((await gives(200, account)).email, undefined);
   await gives(404, account + '/claim', { token: invite, confirm: false }, { cookie: wrong });
   const ava = await login('user_ava', 'AVA@example.net');
   await gives(404, account + '/claim', { token: old, confirm: true }, { cookie: ava });
   const preview = await gives(200, account + '/claim', { token: invite, confirm: false }, { cookie: ava });
   assert.deepEqual(preview, { player: { id: 1, name: 'Ava' } });
   assert.equal((await gives(200, account, null, { cookie: ava })).player, null);
+  assert.equal((await gives(200, account, null, { cookie: ava })).email, 'ava@example.net');
   await gives(403, account + '/claim', { token: invite, confirm: true }, { cookie: ava, origin: 'https://different.example' });
   const claims = await Promise.all([
     req(account + '/claim', { token: invite, confirm: true }, { cookie: ava }),
@@ -192,6 +214,10 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(200, profile, { action: 'cancel', id: pending.id }, { cookie: wrong });
   await gives(200, profile, request, { cookie: wrong });
   const review = (await gives(200, roster, null, { admin: true })).requests[0];
+  assert.equal(review.id, (await gives(200, account, null, { cookie: wrong })).pending.id);
+  assert.equal(review.name, 'Ava');
+  assert.equal(review.email, undefined);
+  await gives(401, roster, null, { cookie: wrong });
   const deny = { action: 'deny', requestId: review.id, playerId: 1 };
   await gives(401, roster, deny, { cookie: wrong });
   await gives(200, roster, deny, { admin: true });

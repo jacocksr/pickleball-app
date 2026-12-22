@@ -57,6 +57,21 @@ async function currentSession(req, env) {
   return env.DB.prepare('SELECT token_hash,workos_user_id,workos_session_id,email_key FROM player_account_sessions WHERE token_hash=? AND expires_at>?')
     .bind(await sessionKey(env, token), Date.now()).first();
 }
+// Fetch only the authenticated visitor's verified identity. Email addresses
+// remain with WorkOS; the D1 session still stores only an HMAC for claims.
+async function sessionEmail(env, session) {
+  if (!session || !/^user_[a-zA-Z0-9_]{1,120}$/.test(session.workos_user_id)) return null;
+  try {
+    const response = await fetch(API + 'users/' + encodeURIComponent(session.workos_user_id), {
+      method: 'GET', redirect: 'manual', headers: { Authorization: 'Bearer ' + env.WORKOS_API_KEY },
+      signal: AbortSignal.timeout(4000)
+    });
+    if (!response.ok) return null;
+    const user = await response.json(), addr = email(user.email);
+    return user.id === session.workos_user_id && user.email_verified === true && addr &&
+      await emailKey(env, addr) === session.email_key ? addr : null;
+  } catch { return null; }
+}
 function linkedPlayer(db, uid) {
   return db.prepare('SELECT p.id,p.name FROM player_account_links l JOIN players p ON p.id=l.player_id WHERE l.workos_user_id=? AND p.deleted_at IS NULL').bind(uid).first();
 }
@@ -68,15 +83,16 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     if (!enabled) return json({ enabled: false });
     const session = await currentSession(req, env);
     const player = session ? await linkedPlayer(db, session.workos_user_id) : null;
+    const identity = session ? { email: await sessionEmail(env, session) } : {};
     if (session && !player) {
       const pending = await db.prepare(`SELECT r.id,p.name FROM player_requests r LEFT JOIN players p
         ON p.id=r.player_id AND p.deleted_at IS NULL WHERE r.workos_user_id=?`).bind(session.workos_user_id).first();
       const roster = await db.prepare(`SELECT p.id,p.name FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
         WHERE p.deleted_at IS NULL AND l.workos_user_id IS NULL AND COALESCE(l.invite_expires_at,0)<=?
         ORDER BY p.name COLLATE NOCASE`).bind(Date.now()).all();
-      return json({ enabled: true, signedIn: true, player: null, pending, roster: roster.results });
+      return json({ enabled: true, signedIn: true, player: null, pending, roster: roster.results, ...identity });
     }
-    return json({ enabled: true, signedIn: !!session, player });
+    return json({ enabled: true, signedIn: !!session, player, ...identity });
   }
   need(enabled, 'Player sign-in has not been set up on this site.', 503, 'NO_PLAYER_AUTH');
 

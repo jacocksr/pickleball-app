@@ -25,8 +25,8 @@
 <meta name="twitter:image" content="https://dink-teams.jacocksr.workers.dev/images/og-image.png">
 <script src="theme.js?v=adaptive-status-bar"></script>
 <link rel="stylesheet" href="styles.css?v=adaptive-status-bar"><link rel="stylesheet" href="sync.css"><link rel="stylesheet" href="errors.css"><link rel="stylesheet" href="tournament.css"><link rel="stylesheet" href="league.css"><link rel="stylesheet" href="elo-report.css?v=elo-toggle-sweep">
-<script defer src="store.js?v=hybrid1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=account-diagnostics1"></script><script defer src="accounts.js?v=account-diagnostics1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
-<link rel="stylesheet" href="accounts.css?v=hybrid1">
+<script defer src="store.js?v=hybrid1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=account-diagnostics1"></script><script defer src="accounts.js?v=account-polish1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
+<link rel="stylesheet" href="accounts.css?v=account-polish1">
 </head><body>
 <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g fill="currentColor" stroke="none"><circle cx="12" cy="7.2" r="1.1"/><circle cx="7.6" cy="10" r="1.1"/><circle cx="16.4" cy="10" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="8.4" cy="15" r="1.1"/><circle cx="15.6" cy="15" r="1.1"/><circle cx="12" cy="16.8" r="1.1"/></g></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4v3h-4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol></svg>
 <header class="top">
@@ -163,7 +163,7 @@
 <div id="more-home">
 <h1 class="page-title">More</h1>
 <section class="card account-card" id="account-card" aria-labelledby="account-title" hidden>
-<div class="card-head"><span class="account-mark"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><h2 id="account-title" tabindex="-1">Player account</h2></div>
+<div class="card-head"><span class="account-mark"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><h2 id="account-title" tabindex="-1">Player Account<span id="account-email" class="account-email"></span></h2></div>
 <p class="muted" id="account-description">Link your roster name to get to your stats from any device.</p>
 <div id="profile-options" hidden>
 <form id="profile-request">
@@ -179,15 +179,15 @@
 </div>
 <div class="row" id="profile-pending" hidden>
 <button class="btn" type="button" id="profile-refresh">Check status</button>
-<button class="btn ghost" type="button" id="profile-cancel">Cancel request</button>
+<button class="btn danger" type="button" id="profile-cancel">Cancel request</button>
 </div>
 <div class="row account-actions">
 <a id="account-sign-in" class="btn primary" href="/api/account/sign-in">Sign up or sign in with email</a>
 <a id="account-open-stats" class="btn primary" href="#my-stats" hidden>My Stats</a>
-<button id="account-sign-out" class="btn ghost" type="button" hidden>Sign out</button>
+<button id="account-sign-out" class="btn" type="button" hidden>Sign out</button>
 </div>
 <div class="account-claim" id="account-claim" hidden><p id="account-claim-player"></p>
-<div class="row"><button id="account-confirm" class="btn primary" type="button">Link my player</button><button id="account-dismiss" class="btn ghost" type="button">Cancel</button></div></div>
+<div class="row"><button id="account-confirm" class="btn primary" type="button">Link my player</button><button id="account-dismiss" class="btn danger" type="button">Cancel</button></div></div>
 <p id="account-status" class="status" role="status" hidden></p>
 </section>
 <a id="more-history-link" class="card more-link" href="#history">
@@ -199,14 +199,21 @@
 <p class="muted">Players, match history and stats are shared with everyone who visits. Who is here today and your current shuffle stay on this device.</p>
 <div class="row"><button id="exportBtn" class="btn primary" type="button">Download a copy</button></div>
 <p id="dataMsg" class="status" role="status" aria-live="polite"></p></div>
-<div class="card"><div class="card-head"><span class="emoji" aria-hidden="true">&#128274;</span><h2>Administrator</h2></div>
+<div class="card account-administrator"><div class="card-head"><span class="emoji" aria-hidden="true">&#128274;</span><h2>Administrator</h2></div>
 <div id="adminIn"><p class="muted">Administrators can fix or delete any result and manage players.</p>
 <form id="adminForm" class="add-form" autocomplete="off"><label for="adminPass" class="sr-only">Administrator password</label><input id="adminPass" type="password" placeholder="Administrator password" autocomplete="current-password"><button class="btn primary" type="submit">Sign in</button></form></div>
 <div id="adminOut" hidden><p class="muted">Administrator mode is on. You can change any result and delete players.</p>
-<div class="row"><button id="importBtn" class="btn" type="button">Add a backup file</button><button id="importLocalBtn" class="btn" type="button">Import old data from this device</button><button id="adminLogout" class="btn ghost" type="button">Sign out</button><input id="importFile" type="file" accept="application/json,.json" hidden></div></div>
-<details class="account-admin" id="account-admin" hidden>
-<summary>Link player accounts</summary>
+
+<section class="account-admin" id="account-admin" aria-labelledby="profile-review-title" hidden>
+<div class="account-review-head">
+<h3 id="profile-review-title">Player approvals <span class="account-count" id="profile-review-count" hidden>0</span></h3>
+<button class="btn small" id="profile-review-refresh" type="button">Refresh</button>
+</div>
+<p id="profile-review-state" class="muted hint" role="status">Checking for requests…</p>
 <div id="profile-review"></div>
+<p id="profile-review-status" class="status" role="status" hidden></p>
+<details id="account-invites">
+<summary>Link player accounts</summary>
 <p class="muted hint">Invite someone to claim an existing player. It won’t change their games or Elo.</p>
 <form id="account-admin-form">
 <label class="field">Roster player<select id="account-admin-player" required><option value="">Choose a player</option></select></label>
@@ -220,7 +227,8 @@
 <label class="field">Private invite link<input type="text" id="account-admin-url" readonly></label>
 <button class="btn small" type="button" id="account-admin-copy">Copy invite link</button>
 </div>
-</form></details>
+</form></details></section>
+<div class="row"><button id="importBtn" class="btn" type="button">Add a backup file</button><button id="importLocalBtn" class="btn" type="button">Import old data from this device</button><button id="adminLogout" class="btn" type="button">Sign out</button><input id="importFile" type="file" accept="application/json,.json" hidden></div></div>
 <p id="adminMsg" class="status" role="status" aria-live="polite"></p></div>
 <div class="card"><div class="card-head"><span class="emoji" aria-hidden="true">&#129529;</span><h2>This device</h2></div>
 <p class="muted">Clears who is here today and the current shuffle on this device only. Shared stats are not touched.</p>
@@ -229,7 +237,7 @@
 <p class="muted">Groups of 4 play doubles. Two left over play singles. Set how many courts you have and only that many matches are played. Everyone else waits, and the players who have waited longest go first in the next round.</p></div>
 </div>
 <section id="more-my-stats" aria-labelledby="my-stats-heading" hidden>
-<a class="more-back" href="#account"><span aria-hidden="true">‹</span> Back to account</a>
+<a class="more-back btn account-back" href="#account"><span aria-hidden="true">‹</span> Back to account</a>
 <h1 class="page-title" id="my-stats-heading" tabindex="-1">My <span class="accent">Stats</span></h1>
 <div id="account-stats-panel" class="panel">
 <p id="account-stats-loading" class="muted" role="status">Checking your player account…</p>

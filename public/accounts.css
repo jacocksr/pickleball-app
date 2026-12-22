@@ -23,3 +23,45 @@
 #profile-review button{margin:0 .4rem .4rem 0}
 #profile-pending{flex-wrap:wrap;margin-bottom:.75rem}
 #profile-pending[hidden],#profile-request[hidden]{display:none}
+
+/* Account actions follow the same rounded pills used by the rest of DINK Teams. */
+.account-card .btn,.account-administrator .btn{
+  border-radius:999px;min-height:44px;max-width:100%;white-space:normal;
+  transition:background .2s var(--ease),border-color .2s var(--ease),filter .2s,transform .15s,opacity .2s;
+}
+.account-card .btn.danger,.account-administrator .btn.danger{
+  color:var(--danger);border-color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--card));
+}
+.account-card .btn:not(.primary):not(.danger):hover,.account-administrator .btn:not(.primary):not(.danger):hover{
+  background:var(--brand-soft);border-color:var(--brand);
+}
+.account-card .card-head{align-items:center}
+.account-mark{flex:0 0 38px}
+#account-title{min-width:0;overflow-wrap:anywhere}
+.account-email{color:var(--muted);font-size:.95em;font-weight:600}
+.account-card [hidden],.account-admin [hidden],.account-admin[hidden]{display:none!important}
+#profile-options summary,#account-invites summary{
+  border:1px solid var(--line);border-radius:999px;padding:.65rem .95rem;min-height:44px;
+  background:var(--brand-soft);color:var(--ok);font-weight:700;cursor:pointer;
+  transition:border-color .2s,background .2s,transform .15s;
+}
+#profile-options summary:active,#account-invites summary:active{transform:scale(.99)}
+#profile-options summary:focus-visible,#account-invites summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+#profile-options details[open] form,#account-invites[open] form{animation:account-in .24s var(--ease) both}
+.account-review-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.account-review-head h3{display:flex;gap:.5rem;align-items:center;font-size:1rem;color:var(--navy)}
+.account-count{background:var(--brand-soft);color:var(--ok);border:1px solid var(--line);min-width:1.7rem;padding:.15rem .45rem;border-radius:999px;text-align:center;font-size:.8rem}
+.account-review-row{background:var(--page);border:1px solid var(--line);border-radius:16px;padding:.85rem;margin:.7rem 0;animation:account-in .24s var(--ease) both}
+.account-review-row strong{overflow-wrap:anywhere}
+.account-review-row .row{margin:.6rem 0 0;gap:.5rem}
+#profile-review .account-review-row .btn{margin:0}
+#account-invites{margin-top:.8rem}
+#profile-review-status{margin-top:.5rem}
+@media(prefers-reduced-motion:reduce){
+  .account-card .btn,.account-administrator .btn,#profile-options summary,#account-invites summary{transition:none}
+  .account-review-row,#profile-options details[open] form,#account-invites[open] form{animation:none}
+}
+
+.account-back{border-radius:999px;padding:.5rem .85rem;margin-bottom:.6rem}
+#profile-pending{gap:.45rem}
+#profile-pending .btn{font-size:.9rem;padding:.6rem .78rem}
