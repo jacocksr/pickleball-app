@@ -316,3 +316,17 @@ td.name{min-width:122px;white-space:normal}
 td.name .plink{width:100%}
 td.name .plink .player-identity{width:100%}
 td.name .plink .profile-name{overflow-wrap:break-word}
+
+/* Stats: let the avatar fill the row and keep the progress bar underneath
+   the player's name rather than underneath the avatar. */
+#board .prow td{padding-block:.18rem;vertical-align:middle}
+#board .prow td.name{min-width:132px}
+#board .stats-identity{display:grid;grid-template-columns:38px minmax(0,1fr);gap:5px;align-items:center}
+#board .stats-identity .profile-avatar{width:38px;height:38px;font-size:.86rem;border-width:1.5px}
+#board .stats-identity .profile-avatar .ico{width:21px;height:21px}
+#board .stats-identity-copy{display:flex;flex-direction:column;min-width:0;gap:2px;justify-content:center}
+#board .stats-identity-copy .profile-name{line-height:1.12}
+#board .stats-identity-copy .bar{width:100%;height:4px;margin:0}
+#board .stats-identity-copy .errsum{margin:0}
+@media(max-width:480px){#board .prow td,#board th{padding-inline:.18rem}#board th{font-size:.68rem;letter-spacing:0}#board .prow td:not(.name){font-size:.83rem}#board .prow td.name{min-width:125px}}
+@media(max-width:360px){#board .stats-identity{grid-template-columns:34px minmax(0,1fr);gap:4px}#board .stats-identity .profile-avatar{width:34px;height:34px;font-size:.75rem}#board .stats-identity .profile-avatar .ico{width:19px;height:19px}#board .prow td.name{min-width:114px}}

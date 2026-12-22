@@ -1302,16 +1302,20 @@
       tr.addEventListener('click', function () { openPlayer(r.id); });
       tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' && by !== 'errmost' ? MEDALS[i] : String(i + 1)));
       var nm = h('td', 'name');
-      var pl = h('button', 'plink'); pl.appendChild(identity(r, true));
+      var pl = h('button', 'plink');
+      var ident = identity(r, true), copy = h('span', 'stats-identity-copy');
+      ident.classList.add('stats-identity');
+      copy.appendChild(ident.querySelector('.profile-name'));
+      ident.appendChild(copy); pl.appendChild(ident);
       pl.type = 'button';
       pl.setAttribute('data-pid', String(r.id));
       pl.setAttribute('aria-label', 'View stats for ' + r.name);
       nm.appendChild(pl);
-      var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); nm.appendChild(bar);
+      var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); copy.appendChild(bar);
       if (r.e) {
         var parts = [];
         P.errorTypes.forEach(function (t) { if (r.et[t.id]) parts.push(t.short + ' ' + r.et[t.id]); });
-        nm.appendChild(h('small', 'errsum', parts.join(' \u00b7 ')));
+        copy.appendChild(h('small', 'errsum', parts.join(' \u00b7 ')));
       }
       tr.appendChild(nm);
       tr.appendChild(h('td', null, String(r.w)));
