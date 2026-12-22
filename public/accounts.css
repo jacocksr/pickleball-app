@@ -415,3 +415,59 @@ td.name .plink .profile-name{overflow-wrap:break-word}
   .league-name .player-identity .profile-avatar{width:50px;height:50px;font-size:1.1rem}
   .league-name .player-identity .profile-avatar .ico{width:28px;height:28px}
 }
+
+/* More readable Win/Loss standings, with the card's available width reserved
+   for the player identity and all six/seven numeric/rank columns. */
+#board:not(.detail)>table{font-size:.99rem;font-variant-numeric:tabular-nums}
+#board:not(.detail)>table th{font-size:.76rem;letter-spacing:.025em}
+#board .prow td{padding-block:.35rem}
+#board .prow td:not(.name){font-size:.99rem;font-weight:600;white-space:nowrap}
+#board .stats-identity{grid-template-columns:50px minmax(0,1fr);gap:8px}
+#board .stats-identity .profile-avatar{width:50px;height:50px;font-size:1.12rem}
+#board .stats-identity .profile-avatar .ico{width:28px;height:28px}
+#board .stats-identity-copy{gap:3px}
+#board .stats-identity-copy .profile-name{font-size:1rem;line-height:1.17}
+#board .stats-identity-copy .bar{height:5px}
+#board .stats-identity-copy .errsum{font-size:.74rem}
+@media(max-width:600px){
+  #board:not(.detail){margin-inline:-.8rem;padding-inline:.08rem}
+  #board:not(.detail)>table{table-layout:fixed;min-width:274px}
+  #board:not(.detail)>table th,#board .prow td{padding-inline:3px}
+  #board:not(.detail)>table th{font-size:.72rem;letter-spacing:0;line-height:1.2}
+  #board:not(.detail)>table th:first-child{width:5.5%}
+  #board:not(.detail)>table th:nth-child(2){width:auto}
+  #board:not(.detail)>table th:nth-child(3),#board:not(.detail)>table th:nth-child(4){width:8%}
+  #board:not(.detail)>table th:nth-child(5){width:13.5%}
+  #board:not(.detail)>table th:nth-child(6){width:14%}
+  #board:not(.detail)>table th:nth-child(7){width:8%}
+  #board .prow td.name{min-width:0;max-width:none}
+  #board .prow td:not(.name){font-size:.94rem}
+  #board .stats-identity{grid-template-columns:46px minmax(0,1fr);gap:4px}
+  #board .stats-identity .profile-avatar{width:46px;height:46px;font-size:1.02rem}
+  #board .stats-identity .profile-avatar .ico{width:26px;height:26px}
+  #board .stats-identity-copy .profile-name{font-size:.96rem}
+}
+@media(max-width:400px){
+  #board:not(.detail)>table th,#board .prow td{padding-inline:2px}
+  #board .prow td:not(.name){font-size:.89rem}
+  #board .stats-identity-copy .profile-name{font-size:.94rem}
+  #board:not(.detail)>table th{font-size:.68rem}
+}
+@media(max-width:360px){
+  #board .stats-identity{grid-template-columns:42px minmax(0,1fr);gap:4px}
+  #board .stats-identity .profile-avatar{width:42px;height:42px;font-size:.94rem}
+  #board .stats-identity .profile-avatar .ico{width:24px;height:24px}
+  #board .stats-identity-copy .profile-name{font-size:.9rem;line-height:1.12}
+  #board .prow td:not(.name){font-size:.86rem}
+}
+
+@media(min-width:421px) and (max-width:600px){
+  #board .stats-identity{grid-template-columns:50px minmax(0,1fr);gap:5px}
+  #board .stats-identity .profile-avatar{width:50px;height:50px;font-size:1.12rem}
+  #board .stats-identity .profile-avatar .ico{width:28px;height:28px}
+}
+@media(max-width:400px){
+  #board:not(.detail)>table th:first-child,#board .prow td:first-child{text-align:center;padding-inline:0}
+  #board .prow td:first-child{font-size:.75rem}
+}
+#board .prow td.hot,#board .prow td.cold{font-weight:750}
