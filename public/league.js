@@ -46,9 +46,12 @@
         card.classList.toggle('league-reveal', !card.open);
       });
       var name = node('span', 'league-name');
-      if (!p.provisional) name.appendChild(document.createTextNode(rank + '. '));
-      name.appendChild(window.PB.identity.node(p));
-      name.append(node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
+      var ident = window.PB.identity.node(p), copy = node('span', 'league-identity-copy');
+      var line = node('span', 'league-identity-top');
+      if (!p.provisional) line.appendChild(document.createTextNode(rank + '. '));
+      line.appendChild(ident.querySelector('.profile-name'));
+      copy.append(line, node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
+      ident.appendChild(copy); name.appendChild(ident);
       var elo = node('span', 'league-elo');
       elo.append(node('strong', '', fmt(p.elo)), node('span', '', p.provisional ? 'Provisional' : 'Elo (ranking)'));
       bar.append(name, elo);

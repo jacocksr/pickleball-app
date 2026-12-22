@@ -399,3 +399,19 @@ td.name .plink .profile-name{overflow-wrap:break-word}
   .league-elo span,.league-sub{font-size:.72rem}
   .league-name .player-identity .profile-name{overflow-wrap:break-word}
 }
+
+/* League standings: the record sits beside the portrait, so the portrait
+   can fill the row without growing the row's overall height. */
+.league-player summary{padding-block:.25rem;min-height:4.2rem}
+.league-name .player-identity{display:grid;grid-template-columns:58px minmax(0,1fr);align-items:center;gap:8px;width:100%}
+.league-name .player-identity .profile-avatar{width:58px;height:58px;font-size:1.3rem}
+.league-name .player-identity .profile-avatar .ico{width:32px;height:32px}
+.league-identity-copy{display:flex;flex-direction:column;justify-content:center;min-width:0;gap:4px}
+.league-identity-top{line-height:1.15;overflow-wrap:break-word}
+.league-name .league-sub{margin:0}
+@media(max-width:360px){
+  .league-player summary{min-height:3.8rem}
+  .league-name .player-identity{grid-template-columns:50px minmax(0,1fr);gap:5px;font-size:.9rem}
+  .league-name .player-identity .profile-avatar{width:50px;height:50px;font-size:1.1rem}
+  .league-name .player-identity .profile-avatar .ico{width:28px;height:28px}
+}
