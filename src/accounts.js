@@ -90,29 +90,44 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
   }
 
   if (path === '/api/account/callback' && req.method === 'GET') {
-    const expired = setCookie(FLOW, '', 0), fail = () => redirect('/#account-error', [expired]);
+    const expired = setCookie(FLOW, '', 0);
+    // Only fixed diagnostic labels may leave this route; never return provider
+    // messages, URLs, authorization codes, tokens, emails or cookie values.
+    const fail = reason => redirect('/#account-error=' + reason, [expired]);
     const [state, verifier] = cookie(req, FLOW).split('.');
     const code = url.searchParams.get('code');
-    if (!TOKEN.test(state || '') || !TOKEN.test(verifier || '') || state !== url.searchParams.get('state') ||
-      url.searchParams.has('error') || !code || code.length > 2048) return fail();
+    if (!TOKEN.test(state || '') || !TOKEN.test(verifier || '')) return fail('flow-cookie');
+    if (state !== url.searchParams.get('state')) return fail('state');
+    if (url.searchParams.has('error')) return fail('provider-return');
+    if (!code || code.length > 2048) return fail('code-missing');
     let auth;
     try {
       const exchange = await fetch(API + 'authenticate', { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ client_id: env.WORKOS_CLIENT_ID, client_secret: env.WORKOS_API_KEY, grant_type: 'authorization_code',
           code, code_verifier: verifier }), signal: AbortSignal.timeout(10000) });
-      if (!exchange.ok) return fail();
+      if (!exchange.ok) {
+        // WorkOS's OAuth error names are useful for troubleshooting without
+        // exposing any returned descriptions, which may contain private data.
+        let type;
+        try { const payload = await exchange.json(); type = payload.error || payload.code; } catch {}
+        if (type === 'invalid_client') return fail('exchange-client');
+        if (type === 'invalid_grant') return fail('exchange-grant');
+        return fail(exchange.status === 401 || exchange.status === 403 ? 'exchange-client' :
+          exchange.status === 400 ? 'exchange-request' : 'exchange-service');
+      }
       auth = await exchange.json();
-    } catch { return fail(); }
+    } catch { return fail('exchange-network'); }
     const user = auth && auth.user, addr = user && email(user.email);
     const sid = auth && sessionIdFromWorkOS(auth.access_token);
-    if (!addr || user.email_verified !== true || !/^user_[a-zA-Z0-9_]{1,120}$/.test(user.id || '') || !sid) return fail();
+    if (!addr || user.email_verified !== true || !/^user_[a-zA-Z0-9_]{1,120}$/.test(user.id || '')) return fail('identity');
+    if (!sid) return fail('session-token');
 
     const token = random(), old = cookie(req, SESSION);
     const statements = [db.prepare('DELETE FROM player_account_sessions WHERE expires_at<=?').bind(Date.now())];
     if (TOKEN.test(old)) statements.push(db.prepare('DELETE FROM player_account_sessions WHERE token_hash=?').bind(await sessionKey(env, old)));
     statements.push(db.prepare('INSERT INTO player_account_sessions(token_hash,workos_user_id,workos_session_id,email_key,expires_at) VALUES(?,?,?,?,?)')
       .bind(await sessionKey(env, token), user.id, sid, await emailKey(env, addr), Date.now() + SESSION_SECONDS * 1000));
-    await db.batch(statements);
+    try { await db.batch(statements); } catch { return fail('session-db'); }
     return redirect('/#account', [expired, setCookie(SESSION, token, SESSION_SECONDS)]);
   }
 

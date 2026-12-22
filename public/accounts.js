@@ -115,9 +115,27 @@
   }
   function route() {
     readInvite();
-    if (location.hash === '#account-error') {
+    var failure = /^#account-error(?:=([a-z-]+))?$/.exec(location.hash);
+    if (failure) {
+      var reasons = {
+        'flow-cookie': 'Sign-in expired or the browser lost its sign-in cookie.',
+        'state': 'Sign-in was interrupted. Start again in the same tab.',
+        'provider-return': 'WorkOS did not authorize the sign-in.',
+        'code-missing': 'WorkOS did not return a sign-in code.',
+        'exchange-client': 'DINK Teams could not authenticate with WorkOS.',
+        'exchange-grant': 'WorkOS rejected the sign-in code.',
+        'exchange-request': 'WorkOS rejected the sign-in request.',
+        'exchange-service': 'WorkOS could not complete sign-in.',
+        'exchange-network': 'DINK Teams could not reach WorkOS.',
+        'identity': 'WorkOS did not return a verified identity.',
+        'session-token': 'WorkOS did not return a usable session.',
+        'session-db': 'DINK Teams could not save your session.'
+      };
+      var reason = failure[1];
       history.replaceState(null, '', '#account');
-      status('account-status', 'Sign-in didn’t finish. Try again.', true);
+      status('account-status', Object.hasOwn(reasons, reason) ?
+        reasons[reason] + ' Try again, or share this reference with an administrator: ' + reason + '.' :
+        'Sign-in didn’t finish. Try again.', true);
     }
     if (location.hash === '#account' || location.hash === '#my-stats' || location.hash === '#more' || location.hash === '#stats') {
       render();
@@ -335,6 +353,6 @@
   window.addEventListener('hashchange', route);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
   readInvite();
-  if (location.hash === '#account-error') route();
+  if (/^#account-error(?:=|$)/.test(location.hash)) route();
   else refresh();
 })();

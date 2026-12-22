@@ -85,7 +85,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.doesNotMatch(JSON.stringify(sqlite.prepare('SELECT * FROM player_account_links').get()), /ava@example|#claim=/);
   await gives(401, account + '/claim', { token: invite, confirm: false });
 
-  let exchangeCount = 0, providerUser, expectedVerifier;
+  let exchangeCount = 0, providerUser, expectedVerifier, providerFailure;
   const activeCodes = new Set();
   t.mock.method(global, 'fetch', async (url, options) => {
     assert.equal(url, 'https://api.workos.com/user_management/authenticate');
@@ -95,6 +95,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
     assert.equal(req.client_id, env.WORKOS_CLIENT_ID);
     assert.equal(req.grant_type, 'authorization_code');
     assert.equal(req.code_verifier, expectedVerifier);
+    if (providerFailure) return Response.json({ error: providerFailure, error_description: 'private provider details' }, { status: 400 });
     if (activeCodes.has(req.code)) return new Response(null, { status: 400 });
     activeCodes.add(req.code);
     const access = 'a.' + Buffer.from(JSON.stringify({ sid: 'session_synthetic' })).toString('base64url') + '.b';
@@ -118,14 +119,23 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
     assert.match(start.headers.getSetCookie()[0], /HttpOnly; Secure; SameSite=Lax/);
 
     const calls = exchangeCount;
-    assert.equal((await req(callback + '?state=other&code=valid', null, { cookie: flow })).headers.get('Location'), '/#account-error');
-    assert.equal((await req(callback + '?state=' + state + '&code=valid')).headers.get('Location'), '/#account-error');
+    assert.equal((await req(callback + '?state=other&code=valid', null, { cookie: flow })).headers.get('Location'), '/#account-error=state');
+    assert.equal((await req(callback + '?state=' + state + '&code=valid')).headers.get('Location'), '/#account-error=flow-cookie');
     assert.equal(exchangeCount, calls);
 
     const cb = callback + '?state=' + state + '&code=fixture-' + state;
+    for (const [type, reason] of [['invalid_client', 'exchange-client'], ['invalid_grant', 'exchange-grant'], ['private_unknown_error', 'exchange-request']]) {
+      providerFailure = type;
+      const failure = await req(cb, null, { cookie: flow });
+      assert.equal(failure.status, 303);
+      assert.equal(failure.headers.get('Location'), '/#account-error=' + reason);
+      assert.doesNotMatch(JSON.stringify([...failure.headers]), /private.provider.details|private_unknown_error/);
+      assert.match(failure.headers.getSetCookie()[0], /Max-Age=0/);
+    }
+    providerFailure = null;
     const result = await req(cb, null, { cookie: flow });
-    assert.equal(result.headers.get('Location'), email_verified ? '/#account' : '/#account-error');
-    assert.equal((await req(cb, null, { cookie: flow })).headers.get('Location'), '/#account-error');
+    assert.equal(result.headers.get('Location'), email_verified ? '/#account' : '/#account-error=identity');
+    assert.equal((await req(cb, null, { cookie: flow })).headers.get('Location'), '/#account-error=exchange-request');
     if (!email_verified) return;
     const session = result.headers.getSetCookie().find(c => c.startsWith('__Host-dink-player='));
     assert.match(session, /Path=\/; HttpOnly; Secure; SameSite=Lax/);

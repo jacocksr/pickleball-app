@@ -1518,7 +1518,7 @@
   function show(tab, animate) {
     // Keep old History bookmarks working, but show the page under More.
     var history = tab === 'history', wasHistory = current === 'more' && !$('more-history').hidden;
-    var myStats = tab === 'my-stats', account = tab === 'account' || tab === 'account-error' || /^claim=/.test(tab);
+    var myStats = tab === 'my-stats', account = tab === 'account' || /^account-error(?:=|$)/.test(tab) || /^claim=/.test(tab);
     if (history || account || myStats) tab = 'more';
     var tournament = tab === 'tournament';
     if (tournament) tab = 'league';
