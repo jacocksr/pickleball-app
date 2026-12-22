@@ -48,7 +48,7 @@
       var name = node('span', 'league-name', (p.provisional ? '' : rank + '. ') + p.name);
       name.append(node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
       var elo = node('span', 'league-elo');
-      elo.append(node('strong', '', fmt(p.elo)), node('span', '', p.provisional ? 'Provisional' : 'Elo'));
+      elo.append(node('strong', '', fmt(p.elo)), node('span', '', p.provisional ? 'Provisional' : 'Elo (ranking)'));
       bar.append(name, elo);
       var detail = node('div', 'league-player-content');
       detail.append(stat('win rate', Math.round(100 * p.wins / p.games) + '%'),
@@ -56,7 +56,7 @@
       var expanded = node('div', 'league-player-expanded');
       var report = window.PB.eloReport.button(p.id, p.name, 'league');
       // Include the player in the button name when several standings cards are open.
-      report.setAttribute('aria-label', 'View Elo report for ' + p.name);
+      report.setAttribute('aria-label', 'View Elo (ranking) report for ' + p.name);
       window.PB.eloReport.bindDisclosure(card, bar, report);
       expanded.append(detail, report);
       card.append(bar, expanded);

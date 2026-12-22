@@ -120,3 +120,42 @@
 #account-stats-panel .dhead h2{font-size:1.18rem}
 #account-stats-panel[hidden]{display:none}
 @media(prefers-reduced-motion:reduce){.profile-welcome,.profile-linked{animation:none}}
+
+/* The personal stats card extends naturally down the page. The same section
+   headers, green palette, chevrons and padded focus rings work in both themes. */
+#account-stats-detail.profile-stats-detail{max-height:none;overflow:visible}
+.profile-stat-section{margin-top:.8rem;min-width:0}
+.profile-stat-heading{margin:0;font-size:inherit}
+.profile-stat-toggle{
+  display:flex;align-items:center;gap:.55rem;width:100%;min-height:44px;
+  padding:.65rem .8rem;border-radius:14px;border:1px solid var(--line);
+  background:var(--head);color:var(--navy);font:inherit;font-size:.94rem;font-weight:750;
+  cursor:pointer;text-align:left;transition:background .2s var(--ease),border-color .2s var(--ease),transform .15s
+}
+.profile-stat-section.open .profile-stat-toggle{background:var(--brand-soft);color:var(--ok)}
+.profile-stat-toggle:hover{border-color:var(--brand)}
+.profile-stat-toggle:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.profile-stat-toggle:active{transform:scale(.994)}
+.profile-stat-label{flex:1;min-width:0;overflow-wrap:anywhere}
+.profile-stat-count{
+  color:var(--muted);background:var(--card);border:1px solid var(--line);
+  border-radius:999px;padding:.14rem .45rem;min-width:1.65rem;flex:none;
+  text-align:center;line-height:1.2;font-size:.8rem;font-variant-numeric:tabular-nums
+}
+.profile-stat-chevron{width:18px;height:18px;color:var(--ok);transition:transform .24s var(--ease)}
+.profile-stat-section.open .profile-stat-chevron{transform:rotate(180deg)}
+.profile-stat-body{
+  display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
+  transition:grid-template-rows .27s var(--ease),opacity .18s ease,visibility 0s .27s
+}
+.profile-stat-section.open .profile-stat-body{
+  grid-template-rows:1fr;opacity:1;visibility:visible;
+  transition:grid-template-rows .27s var(--ease),opacity .21s ease,visibility 0s
+}
+.profile-stat-inner{min-height:0;overflow:hidden;margin-inline:-6px;padding-inline:6px}
+.profile-stat-content{padding:.45rem 0 6px;min-width:0}
+.profile-stat-content .dline:last-child,.profile-stat-content .game:last-child{border-bottom:0}
+.profile-stat-content .tiles{margin-top:.4rem}
+@media(prefers-reduced-motion:reduce){
+  .profile-stat-body,.profile-stat-section.open .profile-stat-body,.profile-stat-chevron,.profile-stat-toggle{transition:none}
+}

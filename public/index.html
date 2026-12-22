@@ -24,9 +24,9 @@
 <meta name="twitter:description" content="Sort pickleball players into doubles and singles matches and track wins.">
 <meta name="twitter:image" content="https://dink-teams.jacocksr.workers.dev/images/og-image.png">
 <script src="theme.js?v=adaptive-status-bar"></script>
-<link rel="stylesheet" href="styles.css?v=adaptive-status-bar"><link rel="stylesheet" href="sync.css"><link rel="stylesheet" href="errors.css"><link rel="stylesheet" href="tournament.css"><link rel="stylesheet" href="league.css"><link rel="stylesheet" href="elo-report.css?v=elo-toggle-sweep">
-<script defer src="store.js?v=profile-tab1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=profile-tab1"></script><script defer src="accounts.js?v=profile-tab1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js?v=profile-tab1"></script><script defer src="easter.js"></script>
-<link rel="stylesheet" href="accounts.css?v=profile-tab1">
+<link rel="stylesheet" href="styles.css?v=profile-stats2"><link rel="stylesheet" href="sync.css"><link rel="stylesheet" href="errors.css"><link rel="stylesheet" href="tournament.css"><link rel="stylesheet" href="league.css"><link rel="stylesheet" href="elo-report.css?v=profile-stats2">
+<script defer src="store.js?v=profile-tab1"></script><script defer src="elo-report.js?v=profile-stats2"></script><script defer src="app.js?v=profile-stats2"></script><script defer src="accounts.js?v=profile-stats2"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=profile-stats2"></script><script defer src="feedback.js"></script><script defer src="roster.js?v=profile-tab1"></script><script defer src="easter.js"></script>
+<link rel="stylesheet" href="accounts.css?v=profile-stats2">
 </head><body>
 <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g fill="currentColor" stroke="none"><circle cx="12" cy="7.2" r="1.1"/><circle cx="7.6" cy="10" r="1.1"/><circle cx="16.4" cy="10" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="8.4" cy="15" r="1.1"/><circle cx="15.6" cy="15" r="1.1"/><circle cx="12" cy="16.8" r="1.1"/></g></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4v3h-4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol></svg>
 <header class="top">
@@ -63,8 +63,8 @@
 <p class="muted" id="account-description">Checking your player account…</p>
 <div class="profile-welcome" id="profile-welcome" hidden>
 <h3>Your game. Your progress.</h3>
-<p class="muted">Claim your existing player record or create a new one. Your wins, match history and Elo follow you across devices.</p>
-<div class="profile-benefits"><span><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg> Personal stats</span><span><svg class="ico" aria-hidden="true"><use href="#i-trophy"/></svg> League Elo</span></div>
+<p class="muted">Claim your existing player record or create a new one. Your wins, match history and Elo (ranking) follow you across devices.</p>
+<div class="profile-benefits"><span><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg> Personal stats</span><span><svg class="ico" aria-hidden="true"><use href="#i-trophy"/></svg> League Elo (ranking)</span></div>
 </div>
 <div class="profile-linked" id="profile-linked" hidden>
 <div class="profile-linked-head"><h3 id="profile-linked-name"></h3><span class="profile-linked-badge"><span aria-hidden="true">✓</span> Linked</span></div>
@@ -72,7 +72,7 @@
 <div class="account-inline" id="profile-edit-panel" aria-hidden="true" inert><div class="account-inline-inner">
 <form id="profile-edit-form" class="account-inline-panel" novalidate>
 <label class="field">Player display name<input id="profile-edit-name" type="text" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="done" required></label>
-<p class="muted hint">Your games, stats and Elo stay linked to the same player.</p>
+<p class="muted hint">Your games, stats and Elo (ranking) stay linked to the same player.</p>
 <div class="row"><button class="btn primary" type="submit" id="profile-edit-save">Save profile</button><button class="btn" type="button" id="profile-edit-cancel">Cancel</button></div>
 <p class="status" id="profile-edit-status" role="status" hidden></p>
 </form></div></div></div>
@@ -162,14 +162,14 @@
 </nav>
 <section id="league-standings" aria-labelledby="league-board-title">
 <div class="panel league-board">
-<header><h2 id="league-board-title">Doubles <span class="accent">Elo</span></h2>
+<header><h2 id="league-board-title">Doubles <span class="accent">Elo (ranking)</span></h2>
 <p class="muted hint">Your rating within Dink Teams. Only approved, scored pickup doubles count.</p></header>
 <details class="league-elo-guide">
-<summary>How Elo works</summary>
+<summary>How Elo (ranking) works</summary>
 <div class="league-elo-guide-body">
 <dl>
 <div><dt>Everyone starts at 1,000</dt>
-<dd>It’s a starting point, not a skill level. Elo compares results within Dink Teams. It isn’t an official DUPR rating.</dd></div>
+<dd>It’s a starting point, not a skill level. Elo (ranking) is your rating within Dink Teams and determines your place in the standings. It isn’t an official DUPR rating.</dd></div>
 <div><dt>Who you beat matters</dt>
 <dd>The app averages the two partners’ ratings and compares the teams. An upset moves ratings more than an expected win. Both partners get the same change for that game.</dd></div>
 <div><dt>The margin doesn’t matter</dt>
@@ -249,7 +249,7 @@
 <p id="profile-review-status" class="status" role="status" hidden></p>
 <details id="account-invites">
 <summary>Link player accounts</summary>
-<p class="muted hint">Invite someone to claim an existing player. It won’t change their games or Elo.</p>
+<p class="muted hint">Invite someone to claim an existing player. It won’t change their games or Elo (ranking).</p>
 <form id="account-admin-form">
 <label class="field">Roster player<select id="account-admin-player" required><option value="">Choose a player</option></select></label>
 <div id="account-admin-invite" hidden>
@@ -296,10 +296,10 @@
 <dialog class="stat-report elo-report" id="eloReport" aria-labelledby="eloReportKind eloReportTitle">
 <header class="elo-report-header">
   <div class="elo-report-brand"><svg class="ico logo" aria-hidden="true"><use href="#i-ball"/></svg><span class="brand-text"><b>DINK</b> <span>TEAMS</span></span></div>
-  <form method="dialog"><button class="iconbtn elo-report-close" type="submit" aria-label="Close Elo report" autofocus>×</button></form>
+  <form method="dialog"><button class="iconbtn elo-report-close" type="submit" aria-label="Close Elo (ranking) report" autofocus>×</button></form>
 </header>
 <div class="elo-report-body">
-  <p class="stat-report-kicker" id="eloReportKind">Doubles Elo report</p>
+  <p class="stat-report-kicker" id="eloReportKind">Doubles Elo (ranking) report</p>
   <h2 id="eloReportTitle"></h2>
   <p id="eloReportStatus" class="muted elo-report-status" role="status"></p>
   <div id="eloReportContent"></div>

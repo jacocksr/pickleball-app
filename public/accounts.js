@@ -76,7 +76,7 @@
     show('account-stats-link', player);
     $('account-description').textContent = !data ? 'Checking your player account…' : !enabled ?
       (data.unavailable ? 'Could not check your account. Try again.' : 'Player accounts are not enabled on this site yet.') :
-      player ? 'Your stats and Elo follow you across devices.' :
+      player ? 'Your stats and Elo (ranking) follow you across devices.' :
       signed && invite ? 'Review your invitation below.' :
       signed && data.pending ? 'Awaiting approval for ' + (data.pending.name || 'an unavailable player') + '.' +
         (data.pending.code ? ' Share your private claim code with your administrator.' : ' Cancel and submit a new request if you cannot see a code.') :
@@ -581,7 +581,7 @@
     inviteConfirmation = { action: action, id: row.id };
     $('account-admin-confirm-text').textContent = action === 'revoke' ?
       'Revoke the pending invite for ' + row.name + '?' :
-      'Unlink ' + row.name + ' from their account? Their games and Elo stay unchanged.';
+      'Unlink ' + row.name + ' from their account? Their games and Elo (ranking) stay unchanged.';
     $('account-admin-confirm').textContent = action === 'revoke' ? 'Confirm revoke' : 'Confirm unlink';
     $('account-admin-revoke').setAttribute('aria-expanded', String(action === 'revoke'));
     $('account-admin-unlink').setAttribute('aria-expanded', String(action === 'unlink'));
