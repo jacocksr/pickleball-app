@@ -101,13 +101,14 @@ button.side:active{transform:scale(.98)}
 .tile b{display:block;font-size:1.4rem;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.tile span{font-size:.8rem;color:var(--muted)}
 .stat-filter-label{color:var(--muted);margin-bottom:.15rem}
 #statFilters .seg{margin-top:.15rem}
-.stat-period-actions{display:grid;grid-template-columns:minmax(0,12rem) auto;justify-content:start;gap:8px;margin:0 0 .65rem}
+.stat-period-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:8px;margin:0 0 .65rem}
 .stat-period-actions .btn{display:flex;align-items:center;gap:7px;min-width:0;min-height:44px;padding:0 .7rem;border-radius:12px}
 .stat-period-actions .ico{height:16px;width:16px}
 .stat-period-toggle span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .stat-period-toggle::after{content:'';width:6px;height:6px;flex:none;margin-inline-start:auto;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg) translateY(-2px);transition:transform .18s var(--ease)}
 .stat-period-toggle[aria-expanded=true]::after{transform:rotate(225deg)}
 #statPeriodToggle[aria-expanded=true],#statReportOpen{background:var(--brand-soft);border-color:var(--ok);color:var(--ok)}
+#statReportOpen{justify-content:center;text-align:center;font-weight:700;line-height:1.2}
 .stat-period-form{background:var(--card);border:1px solid var(--line);border-radius:14px;margin:0 0 .75rem;padding:12px}
 .stat-period-form[hidden]{display:none}
 .stat-period-form:not([hidden]){animation:viewIn .2s var(--ease) both}
