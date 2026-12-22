@@ -181,6 +181,25 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     const session = await currentSession(req, env);
     need(session, 'Sign in first.', 401);
     const uid = session.workos_user_id;
+    if (body.action === 'delete-photo') {
+      const player = await linkedPlayer(db, uid);
+      need(player, 'Link your roster player before deleting your photo.', 403, 'PROFILE_LINK');
+      // Delete only this account's photo, not a submitted player ID or the
+      // caller's other saved appearance settings. Clear legacy copies and
+      // public-sharing permission in the same guarded transaction.
+      const guard = `EXISTS (SELECT 1 FROM player_account_links l JOIN players p ON p.id=l.player_id
+        WHERE l.workos_user_id=? AND l.player_id=? AND p.deleted_at IS NULL)
+        AND EXISTS (SELECT 1 FROM player_account_sessions s WHERE s.token_hash=? AND s.workos_user_id=? AND s.expires_at>?)`;
+      const now = Date.now(), args = [uid, player.id, session.token_hash, uid, now];
+      const result = await db.batch([
+        db.prepare('SELECT 1 AS allowed WHERE ' + guard).bind(...args),
+        db.prepare("UPDATE player_profile_styles_v2 SET avatar='initials',photo=NULL,updated_at=? WHERE workos_user_id=? AND player_id=? AND avatar='photo' AND " + guard).bind(now,uid,player.id,...args),
+        db.prepare("UPDATE player_profile_styles SET avatar='initials',photo=NULL,updated_at=? WHERE workos_user_id=? AND player_id=? AND avatar='photo' AND " + guard).bind(now,uid,player.id,...args),
+        db.prepare('DELETE FROM player_profile_photo_sharing WHERE workos_user_id=? AND player_id=? AND ' + guard).bind(uid,player.id,...args)
+      ]);
+      need(result[0].results.length === 1, 'Your player link or session changed. Sign in again.', 403, 'PROFILE_LINK');
+      return json({ ok: true, player, appearance: await readAppearance(db, uid, player.id) });
+    }
     if (body.action === 'rename' || body.action === 'update') {
       const player = await linkedPlayer(db, uid);
       need(player, 'Link your roster player before editing your profile.', 403, 'PROFILE_LINK');

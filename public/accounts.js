@@ -237,15 +237,32 @@
   $('profile-refresh').onclick = refresh;
   $('profile-retry').onclick = refresh;
 
+  function savedPhoto() {
+    return data && data.appearance && data.appearance.avatar === 'photo' ? data.appearance.photo || null : null;
+  }
+  function closePhotoConfirm() {
+    toggleInline($('profile-photo-confirm'), false, true);
+    $('profile-remove-photo').setAttribute('aria-expanded', 'false');
+  }
   function updatePhotoControls() {
-    var hasPhoto = !!(draftAppearance && draftAppearance.photo);
+    var hasPhoto = !!(draftAppearance && draftAppearance.photo), persisted = hasPhoto && draftAppearance.photo === savedPhoto();
     $('profile-photo-tile').disabled = accountBusy || photoLoading;
     $('profile-photo-tile').setAttribute('aria-pressed', String(!!(draftAppearance && draftAppearance.avatar === 'photo')));
-    $('profile-photo-tile-label').textContent = photoLoading ? 'Preparing…' : hasPhoto ? 'Photo' : 'Add photo';
+    $('profile-photo-tile-label').textContent = photoLoading ? 'Preparing…' : hasPhoto ? 'My photo' : 'Add photo';
     $('profile-upload-photo').disabled = accountBusy || photoLoading;
     $('profile-edit-save').disabled = accountBusy || photoLoading;
-    show('profile-upload-photo', hasPhoto);
-    show('profile-remove-photo', hasPhoto);
+    show('profile-photo-manager', hasPhoto);
+    var thumb = $('profile-photo-thumb');
+    if (hasPhoto) {
+      if (thumb.getAttribute('src') !== draftAppearance.photo) thumb.src = draftAppearance.photo;
+    } else {
+      thumb.removeAttribute('src');
+      closePhotoConfirm();
+    }
+    $('profile-photo-state').textContent = persisted ? 'Saved to your account' : 'Not saved yet';
+    $('profile-remove-photo').textContent = persisted ? 'Delete photo' : 'Discard photo';
+    $('profile-delete-confirm').disabled = accountBusy || photoLoading;
+    $('profile-delete-cancel').disabled = accountBusy || photoLoading;
     show('profile-photo-sharing', !!(draftAppearance && draftAppearance.avatar === 'photo' && hasPhoto));
     $('profile-share-photo').checked = !!(draftAppearance && draftAppearance.sharePhoto);
     $('profile-share-photo').disabled = accountBusy || photoLoading;
@@ -303,6 +320,8 @@
     $('profile-preview-avatar').replaceChildren();
     $('profile-preview-avatar').profileKey = null;
     $('profile-preview-name').textContent = '';
+    closePhotoConfirm();
+    status('profile-photo-status', '');
     updatePhotoControls();
     status('profile-edit-status', '');
     if (restoreFocus && !$('profile-linked').hidden) $('profile-edit-toggle').focus({ preventScroll: true });
@@ -381,17 +400,18 @@
     if (!file || !draftAppearance || accountBusy) return;
     var serial = ++photoGeneration;
     photoLoading = true;
+    closePhotoConfirm();
     updatePhotoControls();
-    status('profile-edit-status', 'Preparing your photo…');
+    status('profile-photo-status', 'Preparing your photo…');
     preparePhoto(file).then(function (photo) {
       if (serial !== photoGeneration || !draftAppearance) return;
       draftAppearance.photo = photo;
       draftAppearance.sharePhoto = false;
       draftAppearance.avatar = 'photo';
-      status('profile-edit-status', 'Photo ready. Save your profile to keep it.');
+      status('profile-photo-status', 'Photo ready. Save your profile to keep it.');
     }).catch(function (err) {
       if (serial !== photoGeneration || !draftAppearance) return;
-      status('profile-edit-status', err.message, true);
+      status('profile-photo-status', err.message, true);
     }).finally(function () {
       if (serial !== photoGeneration || !draftAppearance) return;
       photoLoading = false;
@@ -399,12 +419,51 @@
     });
   };
   $('profile-remove-photo').onclick = function () {
-    if (!draftAppearance || accountBusy || photoLoading) return;
-    draftAppearance.photo = null;
-    draftAppearance.sharePhoto = false;
-    if (draftAppearance.avatar === 'photo') draftAppearance.avatar = 'initials';
-    status('profile-edit-status', 'Photo removed from the preview. Save to apply.');
-    renderDraft();
+    if (!draftAppearance || !draftAppearance.photo || accountBusy || photoLoading) return;
+    if (draftAppearance.photo !== savedPhoto()) {
+      var old = savedPhoto();
+      draftAppearance.photo = old;
+      draftAppearance.sharePhoto = !!(old && draftAppearance.avatar === 'photo' && data.appearance.sharePhoto);
+      if (!old && draftAppearance.avatar === 'photo') draftAppearance.avatar = 'initials';
+      status('profile-photo-status', old ? 'New photo discarded. Your saved photo was kept.' : 'Unsaved photo discarded.');
+      renderDraft();
+      $('profile-photo-tile').focus({ preventScroll: true });
+      return;
+    }
+    var open = !$('profile-photo-confirm').classList.contains('open');
+    toggleInline($('profile-photo-confirm'), open);
+    $('profile-remove-photo').setAttribute('aria-expanded', String(open));
+    if (open) { status('profile-photo-status', ''); $('profile-delete-confirm').focus({ preventScroll: true }); }
+  };
+  $('profile-delete-cancel').onclick = function () {
+    closePhotoConfirm();
+    $('profile-remove-photo').focus({ preventScroll: true });
+  };
+  $('profile-delete-confirm').onclick = function () {
+    if (!draftAppearance || !savedPhoto() || draftAppearance.photo !== savedPhoto() || accountBusy || photoLoading) return;
+    setBusy(true);
+    ++revision;
+    status('profile-photo-status', 'Deleting photo…');
+    P.accountProfile({ action: 'delete-photo' }).then(function (result) {
+      data.player = result.player;
+      data.appearance = result.appearance;
+      if (draftAppearance) {
+        draftAppearance.photo = null;
+        draftAppearance.sharePhoto = false;
+        if (draftAppearance.avatar === 'photo') draftAppearance.avatar = 'initials';
+      }
+      closePhotoConfirm();
+      render();
+      renderDraft();
+      status('profile-photo-status', 'Photo deleted from your account and shared player cards.');
+      return window.PB.refreshStats();
+    }).catch(function (err) {
+      status('profile-photo-status', err.message, true);
+    }).finally(function () {
+      setBusy(false);
+      if (draftAppearance && !draftAppearance.photo) $('profile-photo-tile').focus({ preventScroll: true });
+      refresh();
+    });
   };
   $('profile-edit-cancel').onclick = function () { if (!accountBusy) closeProfileEdit(true); };
   $('profile-edit-form').addEventListener('keydown', function (event) {

@@ -39,6 +39,9 @@ uploaded photos are private by default and never included in the roster payload.
 A linked owner can explicitly enable “Show my photo on player cards” to share
 a resized thumbnail publicly through a separate image route. Turning sharing off
 or unlinking the account removes public access; changing photos resets consent.
+Use Delete photo → Delete now in the personal photo card to remove the saved
+image immediately from both the account and shared player cards without saving
+other draft edits. Discard photo clears an unsaved replacement instead.
 The name and appearance save together; another account cannot inherit a previous
 owner’s uploaded photo or sharing permission if it later claims the same roster ID. The worker creates the additive
 profile-style table idempotently on startup; the equivalent SQL migration

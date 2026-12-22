@@ -311,6 +311,22 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal(art.headers.get('cache-control'), 'no-store');
   assert.equal(Buffer.from(await art.arrayBuffer()).toString('base64'), image.split(',')[1]);
   assert.equal((await req('/api/player-avatar?player=2')).status, 404);
+  // Deletion is owner-only, immediate, and scoped to the saved photo. A
+  // forged target cannot touch another account, and public access is revoked.
+  await gives(401, profile, { action: 'delete-photo' });
+  await gives(403, profile, { action: 'delete-photo', id: 1 }, { cookie: wrong });
+  await gives(403, profile, { action: 'delete-photo' }, { cookie: ava, origin: 'https://other.example' });
+  sqlite.prepare('INSERT INTO player_profile_styles(workos_user_id,player_id,avatar,font,color,photo,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('user_ava', 1, legacy.avatar, legacy.font, legacy.color, legacy.photo, Date.now());
+  const deletedPhoto = await gives(200, profile, { action: 'delete-photo', id: 2 }, { cookie: ava });
+  assert.deepEqual(deletedPhoto.player, { id: 1, name: 'Ava Champion' });
+  assert.deepEqual(deletedPhoto.appearance, { avatar: 'initials', font: 'classic', color: 'garnet', photo: null });
+  for (const table of ['player_profile_styles', 'player_profile_styles_v2']) {
+    assert.equal(sqlite.prepare('SELECT photo FROM ' + table + ' WHERE workos_user_id=?').get('user_ava').photo, null);
+  }
+  assert.equal(sqlite.prepare('SELECT 1 FROM player_profile_photo_sharing WHERE workos_user_id=?').get('user_ava'), undefined);
+  assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+  assert.deepEqual((await gives(200, profile, { action: 'delete-photo' }, { cookie: ava })).appearance, deletedPhoto.appearance);
   await gives(200, profile, update, { cookie: ava });
   assert.equal((await req('/api/player-avatar?player=1')).status, 404);
   assert.equal((await gives(200, '/api/data')).players.find(p => p.id === 1).appearance.avatar, 'initials');
