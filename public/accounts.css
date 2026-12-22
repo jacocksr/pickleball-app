@@ -80,8 +80,10 @@
   transition:grid-template-rows .26s var(--ease),opacity .17s ease,visibility 0s .26s}
 .account-inline.open{grid-template-rows:1fr;opacity:1;visibility:visible;
   transition:grid-template-rows .26s var(--ease),opacity .2s ease,visibility 0s}
-.account-inline-inner{min-height:0;overflow:hidden}
-.account-inline-panel{border-top:1px solid var(--line);padding:.75rem 0 .1rem;margin:.75rem 0 0}
+/* Leave room for focus outlines while clipping the height animation.
+   Negative gutter margins keep the content aligned with the rest of the card. */
+.account-inline-inner{min-height:0;overflow:hidden;margin-inline:-6px;padding-inline:6px}
+.account-inline-panel{border-top:1px solid var(--line);padding:.75rem 0 6px;margin:.75rem 0 0}
 .account-inline-panel .hint{margin:0 0 .65rem;line-height:1.45}
 .account-inline-panel .field{margin:0 0 .55rem;max-width:300px}
 .claim-code-field input{margin-top:.4rem;text-transform:uppercase;letter-spacing:.075em;font-weight:700}
