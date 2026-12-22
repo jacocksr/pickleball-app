@@ -245,3 +245,12 @@
 .profile-photo-tile{border:0;padding:0;background:none;font:inherit;color:inherit;outline:none}
 .profile-photo-tile:disabled>span{opacity:.55;cursor:wait}
 @media(max-width:360px){.profile-is-linked .account-actions .btn{padding:.65rem .6rem;font-size:.9rem}}
+
+/* Garnet is deliberately deeper and less orange than Coral. */
+:is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#f7e3e6;--profile-ink:#73000a;--profile-edge:#73000a;--profile-dot:#73000a}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#37171f;--profile-ink:#ffc0c8;--profile-edge:#d66d7c}
+.profile-preset-library{margin:.75rem 0}
+.profile-preset-heading{font-size:.8rem;font-weight:700;color:var(--muted);margin:0 0 .4rem}
+.profile-preset-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,4.6rem),1fr));gap:.4rem}
+.profile-preset-option>span{min-height:78px;overflow-wrap:anywhere}
+.profile-preset-option img{width:44px;height:44px;object-fit:cover;border-radius:50%;border:1px solid var(--line);background:var(--card)}

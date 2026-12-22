@@ -127,11 +127,16 @@ export async function renamePlayer(request, env, b, owner = null, appearance = n
   );
   const appearanceIndex = statements.length;
   if (appearance) statements.push(
-    db.prepare(`INSERT INTO player_profile_styles(workos_user_id,player_id,avatar,font,color,photo,updated_at)
+    db.prepare(`INSERT INTO player_profile_styles_v2(workos_user_id,player_id,avatar,font,color,photo,updated_at)
       SELECT ?,?,?,?,?,?,? WHERE ${check}
       ON CONFLICT(workos_user_id) DO UPDATE SET player_id=excluded.player_id,avatar=excluded.avatar,font=excluded.font,
         color=excluded.color,photo=excluded.photo,updated_at=excluded.updated_at`)
       .bind(owner.workosUserId, id, appearance.avatar, appearance.font, appearance.color, appearance.photo, Date.now(), id, name, ...args),
+    // Once this account saves in the new table, its legacy row is redundant.
+    // Retire it within the same transaction to avoid retaining another copy
+    // of a photo the owner might have just removed.
+    db.prepare('DELETE FROM player_profile_styles WHERE workos_user_id=? AND EXISTS (SELECT 1 FROM player_profile_styles_v2 v WHERE v.workos_user_id=? AND v.player_id=?) AND ' + check)
+      .bind(owner.workosUserId, owner.workosUserId, id, id, name, ...args),
     db.prepare('INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,?,?,?,? WHERE ' + check)
       .bind(Date.now(), actor, 'profile-customize', null, JSON.stringify({ id }), id, name, ...args)
   );

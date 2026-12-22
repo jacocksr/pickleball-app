@@ -264,9 +264,15 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.deepEqual((await gives(200, account, null, { cookie: ava })).appearance, originalAppearance);
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0005_player_profile_styles.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0005_player_profile_styles.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0006_player_profile_style_options.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0006_player_profile_style_options.sql'), 'utf8'));
   const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDLooorE+QP/9k=';
   const rectangle = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAEAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDLooorE+QP/9k=';
-  const style = { avatar: 'photo', font: 'classic', color: 'gold', photo: image };
+  const legacy = { avatar: 'photo', font: 'sport', color: 'blue', photo: image };
+  sqlite.prepare('INSERT INTO player_profile_styles(workos_user_id,player_id,avatar,font,color,photo,updated_at) VALUES(?,?,?,?,?,?,?)')
+    .run('user_ava', 1, legacy.avatar, legacy.font, legacy.color, legacy.photo, Date.now());
+  assert.deepEqual((await gives(200, account, null, { cookie: ava })).appearance, legacy);
+  const style = { avatar: 'photo', font: 'classic', color: 'garnet', photo: image };
   const update = { action: 'update', name: 'Ava Champion', appearance: style };
   await gives(401, profile, update);
   await gives(403, profile, update, { cookie: wrong });
@@ -277,10 +283,11 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(400, profile, { ...update, appearance: { ...style, photo: 'data:image/jpeg;base64,' + 'A'.repeat(80000) } }, { cookie: ava });
   await gives(413, profile, { ...update, appearance: { ...style, photo: 'A'.repeat(100000) } }, { cookie: ava });
   await gives(409, profile, { ...update, name: 'Bo' }, { cookie: ava });
-  assert.deepEqual((await gives(200, account, null, { cookie: ava })).appearance, originalAppearance);
+  assert.deepEqual((await gives(200, account, null, { cookie: ava })).appearance, legacy);
   const savedStyle = await gives(200, profile, { ...update, id: 2 }, { cookie: ava });
   assert.deepEqual(savedStyle.player, { id: 1, name: 'Ava Champion' });
   assert.deepEqual(savedStyle.appearance, style);
+  assert.equal(sqlite.prepare('SELECT 1 FROM player_profile_styles WHERE workos_user_id=?').get('user_ava'), undefined);
   assert.deepEqual((await gives(200, account, null, { cookie: ava })).appearance, style);
   assert.equal((await gives(200, account)).appearance, undefined);
   assert.equal((await gives(200, account, null, { admin: true })).appearance, undefined);
@@ -294,7 +301,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   const combined = await gives(200, profile, { action: 'update', name: 'Ava Ace', appearance: withoutPhoto }, { cookie: ava });
   assert.equal(combined.player.name, 'Ava Ace');
   assert.deepEqual(combined.appearance, withoutPhoto);
-  assert.equal(sqlite.prepare('SELECT photo FROM player_profile_styles WHERE workos_user_id=?').get('user_ava').photo, null);
+  assert.equal(sqlite.prepare('SELECT photo FROM player_profile_styles_v2 WHERE workos_user_id=?').get('user_ava').photo, null);
   await gives(200, profile, update, { cookie: ava });
   const renamedReport = await gives(200, '/api/league/report?player=1');
   assert.equal(renamedReport.name, 'Ava Champion');
@@ -325,4 +332,16 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.doesNotMatch(JSON.stringify(sqlite.prepare('SELECT * FROM player_account_sessions').all()), /do-not-store-this|other@example/);
   assert.deepEqual(await gives(200, '/api/league/report?player=1'), leagueBefore);
   assert.equal((await gives(200, '/api/data')).games.find(g => g.id === game.id).winner, 'a');
+});
+
+test('default avatar IDs are allowlisted and do not retain uploaded photos', async () => {
+  const { validateAppearance } = await import('../src/profile-style.js');
+  const need = (ok, message) => { if (!ok) throw new Error(message); };
+  const sample = { avatar: 'preset:club-mascot', font: 'classic', color: 'garnet', photo: 'not stored' };
+  assert.throws(() => validateAppearance(sample, need), /supported/);
+  const catalog = new Set(['club-mascot']);
+  assert.deepEqual(validateAppearance(sample, need, catalog), { ...sample, photo: null });
+  for (const avatar of ['preset:../secret','preset:https://evil.example/image','preset:unknown','https://evil.example/image']) {
+    assert.throws(() => validateAppearance({ ...sample, avatar }, need, catalog), /supported/);
+  }
 });

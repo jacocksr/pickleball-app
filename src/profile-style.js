@@ -1,3 +1,5 @@
+import avatarCatalog from '../public/images/avatars/catalog.json' with { type: 'json' };
+
 // Small, private, owner-scoped preferences; no public roster data or uploaded
 // originals. Shared roster IDs and WorkOS identities remain independent.
 export const PROFILE_STYLE_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_styles (
@@ -10,10 +12,27 @@ export const PROFILE_STYLE_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_s
   updated_at INTEGER NOT NULL,
   CHECK ((avatar='photo' AND photo IS NOT NULL AND length(photo)<=80000) OR (avatar<>'photo' AND photo IS NULL))
 )`;
+export const PROFILE_STYLE_V2_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_styles_v2 (
+  workos_user_id TEXT PRIMARY KEY,
+  player_id INTEGER NOT NULL,
+  avatar TEXT NOT NULL CHECK(avatar IN ('initials','ball','trophy','player','photo') OR (avatar LIKE 'preset:%' AND length(avatar) BETWEEN 8 AND 47)),
+  font TEXT NOT NULL CHECK(font IN ('dink','sport','classic')),
+  color TEXT NOT NULL CHECK(color IN ('mint','blue','gold','plum','coral','slate','garnet')),
+  photo TEXT,
+  updated_at INTEGER NOT NULL,
+  CHECK ((avatar='photo' AND photo IS NOT NULL AND length(photo)<=80000) OR (avatar<>'photo' AND photo IS NULL))
+)`;
 export const DEFAULT_APPEARANCE = Object.freeze({ avatar: 'initials', font: 'dink', color: 'mint', photo: null });
 const AVATARS = new Set(['initials','ball','trophy','player','photo']);
 const FONTS = new Set(['dink','sport','classic']);
-const COLORS = new Set(['mint','blue','gold','plum','coral','slate']);
+const COLORS = new Set(['mint','blue','gold','plum','coral','slate','garnet']);
+const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const PRESETS = new Set((Array.isArray(avatarCatalog) ? avatarCatalog : []).filter(item => item && typeof item.id === 'string' && SLUG.test(item.id) &&
+  typeof item.label === 'string' && item.label.trim().length > 0 && item.label.length <= 40).map(item => item.id));
+function allowedAvatar(value, presets = PRESETS) {
+  return AVATARS.has(value) || (typeof value === 'string' && value.startsWith('preset:') &&
+    SLUG.test(value.slice(7)) && presets.has(value.slice(7)));
+}
 const MAX_PHOTO = 80000;
 
 // The browser crops and re-encodes photos into a 256px square JPEG. Reject
@@ -47,18 +66,21 @@ function boundedJpeg(value) {
   return false;
 }
 
-export function validateAppearance(value, need) {
+export function validateAppearance(value, need, presets = PRESETS) {
   need(value && typeof value === 'object' && !Array.isArray(value), 'Choose a profile appearance.');
-  need(AVATARS.has(value.avatar) && FONTS.has(value.font) && COLORS.has(value.color), 'Choose a supported avatar, name style and accent.');
+  need(allowedAvatar(value.avatar, presets) && FONTS.has(value.font) && COLORS.has(value.color), 'Choose a supported avatar, name style and accent.');
   const photo = value.avatar === 'photo' ? value.photo : null;
   need(value.avatar !== 'photo' || boundedJpeg(photo), 'Upload a square profile photo using the image picker.');
   return { avatar: value.avatar, font: value.font, color: value.color, photo };
 }
 
 export async function readAppearance(db, workosUserId, playerId) {
-  const row = await db.prepare('SELECT avatar,font,color,photo FROM player_profile_styles WHERE workos_user_id=? AND player_id=?')
+  const current = await db.prepare('SELECT avatar,font,color,photo FROM player_profile_styles_v2 WHERE workos_user_id=? AND player_id=?')
     .bind(workosUserId, playerId).first();
-  if (!row || !AVATARS.has(row.avatar) || !FONTS.has(row.font) || !COLORS.has(row.color) ||
+  // Keep old profiles readable until each owner saves their appearance again.
+  const row = current || await db.prepare('SELECT avatar,font,color,photo FROM player_profile_styles WHERE workos_user_id=? AND player_id=?')
+    .bind(workosUserId, playerId).first();
+  if (!row || !allowedAvatar(row.avatar) || !FONTS.has(row.font) || !COLORS.has(row.color) ||
       (row.avatar === 'photo' && !boundedJpeg(row.photo))) return { ...DEFAULT_APPEARANCE };
   return { avatar: row.avatar, font: row.font, color: row.color, photo: row.avatar === 'photo' ? row.photo : null };
 }

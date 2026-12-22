@@ -41,6 +41,26 @@ photo even if it later claims the same roster ID. The worker creates the additiv
 profile-style table idempotently on startup; the equivalent SQL migration
 [0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql)
 can also be applied explicitly.
+[0006_player_profile_style_options.sql](../migrations/0006_player_profile_style_options.sql)
+adds the Garnet palette and support for bundled image avatars. Existing styles
+and uploaded photos remain readable from v1 until the owner's next save; that
+save writes the v2 preference and retires only the redundant v1 row in one
+transaction, with no roster or result changes.
+
+### Add built-in WebP avatars
+
+Upload square 256–384px WebP images to `public/images/avatars/`, using lowercase
+hyphenated filenames, e.g. `club-mascot.webp`. Add a record to
+`public/images/avatars/catalog.json`:
+
+```json
+[{"id":"club-mascot","label":"Club mascot"}]
+```
+
+The ID must match the filename stem exactly. The browser and server use this
+curated catalog (no remote links). The gallery stays hidden when empty;
+a preset selection stores only its ID, not a separate copy of the image.
+Only the account owner can see their own selected avatar in Profile.
 
 An active invitation reserves the player until revoked or expired. Players
 with no existing record can create a unique public name (1–20 characters).
@@ -62,8 +82,9 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    database ID. In that database's console, apply
    [0003_player_accounts.sql](../migrations/0003_player_accounts.sql) then
    [0004_player_requests.sql](../migrations/0004_player_requests.sql) and
-   [0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql) before
-   enabling the new routes. All three are safe to reapply. Do not replay the
+   [0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql) and
+   [0006_player_profile_style_options.sql](../migrations/0006_player_profile_style_options.sql) before
+   enabling the new routes. All four are safe to reapply. Do not replay the
    older migrations if their changes were applied by hand.
 4. Use the WorkOS **Staging** Client ID (`client_…`) and API key (`sk_test_…`)
    for this preview only, via the
@@ -97,7 +118,7 @@ sign-out; changes in the WorkOS admin dashboard do not immediately end an
 existing DINK session. An administrator can remove a player's app link immediately.
 
 Production activation is separate: use the production WorkOS environment,
-the production callback and sign-out URLs, the three production D1 account migrations, and
+the production callback and sign-out URLs, the four production D1 account migrations, and
 production Worker bindings. Do not reuse staging IDs or secrets there.
 
 ## WorkOS management in Codex

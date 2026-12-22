@@ -2,7 +2,7 @@
   'use strict';
   var P = window.PB.store;
   var pendingKey = 'dink-pending-player-invite';
-  var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false, profileEditId = null, draftAppearance = null, photoGeneration = 0, photoLoading = false;
+  var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false, profileEditId = null, draftAppearance = null, photoGeneration = 0, photoLoading = false, presetCatalog = null, presetRequest = null;
   var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false, inviteConfirmation = null;
   function $(id) { return document.getElementById(id); }
   function show(id, value) { $(id).hidden = !value; }
@@ -46,13 +46,15 @@
     show('account-stats-loading', !ok);
     if (!ok) $('account-stats-loading').textContent = 'Loading your shared stats…';
   }
+  function isPreset(value) { return typeof value === 'string' && /^preset:[a-z0-9][a-z0-9-]{0,39}$/.test(value); }
+  function presetImage(value) { return '/images/avatars/' + value.slice(7) + '.webp'; }
   function appearanceOf(value) {
     value = value || {};
-    var avatar = ['initials', 'ball', 'trophy', 'player', 'photo'].includes(value.avatar) ? value.avatar : 'initials';
+    var avatar = ['initials', 'ball', 'trophy', 'player', 'photo'].includes(value.avatar) || isPreset(value.avatar) ? value.avatar : 'initials';
     var photo = typeof value.photo === 'string' && value.photo.startsWith('data:image/jpeg;base64,') && value.photo.length <= 80000 ? value.photo : null;
     if (avatar === 'photo' && !photo) avatar = 'initials';
     return { avatar: avatar, font: ['dink', 'sport', 'classic'].includes(value.font) ? value.font : 'dink',
-      color: ['mint', 'blue', 'gold', 'plum', 'coral', 'slate'].includes(value.color) ? value.color : 'mint',
+      color: ['mint', 'blue', 'gold', 'plum', 'coral', 'slate', 'garnet'].includes(value.color) ? value.color : 'mint',
       photo: avatar === 'photo' ? photo : null };
   }
   function initials(name) {
@@ -73,6 +75,14 @@
       img.alt = '';
       img.src = appearance.photo;
       avatarEl.appendChild(img);
+    } else if (isPreset(appearance.avatar)) {
+      var art = document.createElement('img');
+      art.alt = '';
+      art.onerror = function () {
+        if (avatarEl.profileKey === key) avatarEl.textContent = initials(name);
+      };
+      art.src = presetImage(appearance.avatar);
+      avatarEl.appendChild(art);
     } else if (appearance.avatar === 'initials') avatarEl.textContent = initials(name);
     else {
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -282,6 +292,43 @@
     show('profile-remove-photo', hasPhoto);
     $('profile-remove-photo').disabled = accountBusy || photoLoading;
   }
+  function renderPresetCatalog(entries) {
+    var list = $('profile-preset-choices');
+    list.replaceChildren();
+    entries.forEach(function (entry) {
+      var label = document.createElement('label');
+      label.className = 'profile-choice profile-preset-option';
+      var radio = document.createElement('input');
+      radio.type = 'radio'; radio.name = 'profile-avatar-choice'; radio.value = 'preset:' + entry.id; radio.disabled = accountBusy;
+      var tile = document.createElement('span');
+      var img = document.createElement('img'); img.alt = ''; img.loading = 'lazy'; img.src = presetImage(radio.value);
+      img.onerror = function () { label.remove(); show('profile-preset-library', list.children.length > 0); };
+      tile.append(img, document.createTextNode(entry.label));
+      label.append(radio, tile); list.appendChild(label);
+    });
+    show('profile-preset-library', list.children.length > 0);
+  }
+  function loadPresetCatalog() {
+    if (presetCatalog) return;
+    if (presetRequest) return;
+    presetRequest = fetch('/images/avatars/catalog.json', { cache: 'no-store' }).then(function (response) {
+      if (!response.ok) throw new Error('Catalog unavailable');
+      return response.json();
+    }).then(function (entries) {
+      var seen = new Set();
+      presetCatalog = (Array.isArray(entries) ? entries : []).filter(function (entry) {
+        if (!entry || typeof entry.id !== 'string' || !/^[a-z0-9][a-z0-9-]{0,39}$/.test(entry.id) ||
+            typeof entry.label !== 'string' || !entry.label.trim() || entry.label.length > 40 || seen.has(entry.id)) return false;
+        seen.add(entry.id);
+        return true;
+      });
+      renderPresetCatalog(presetCatalog);
+      if (draftAppearance) renderDraft();
+    }).catch(function () {
+      show('profile-preset-library', false);
+    }).finally(function () { presetRequest = null; });
+  }
+
   function renderDraft() {
     if (!draftAppearance) return;
     var name = $('profile-edit-name').value.trim() || 'Your name';
@@ -320,18 +367,17 @@
     $('profile-edit-toggle').textContent = 'Close editor';
     status('profile-edit-status', '');
     renderDraft();
+    loadPresetCatalog();
     toggleInline($('profile-edit-panel'), true, true);
   };
   $('profile-edit-name').addEventListener('input', renderDraft);
-  ['avatar','font','color'].forEach(function (kind) {
-    Array.prototype.forEach.call(document.querySelectorAll('input[name="profile-' + kind + '-choice"]'), function (input) {
-      input.addEventListener('change', function () {
-        if (!draftAppearance || accountBusy || !input.checked) return;
-        if (kind === 'avatar' && input.value === 'photo' && !draftAppearance.photo) return;
-        draftAppearance[kind] = input.value;
-        renderDraft();
-      });
-    });
+  $('profile-edit-form').addEventListener('change', function (event) {
+    var input = event.target;
+    var match = /^profile-(avatar|font|color)-choice$/.exec(input.name || '');
+    if (!match || !draftAppearance || accountBusy || !input.checked) return;
+    var kind = match[1];
+    draftAppearance[kind] = input.value;
+    renderDraft();
   });
   function preparePhoto(file) {
     return new Promise(function (resolve, reject) {
