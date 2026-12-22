@@ -25,8 +25,8 @@
 <meta name="twitter:image" content="https://dink-teams.jacocksr.workers.dev/images/og-image.png">
 <script src="theme.js?v=adaptive-status-bar"></script>
 <link rel="stylesheet" href="styles.css?v=adaptive-status-bar"><link rel="stylesheet" href="sync.css"><link rel="stylesheet" href="errors.css"><link rel="stylesheet" href="tournament.css"><link rel="stylesheet" href="league.css"><link rel="stylesheet" href="elo-report.css?v=elo-toggle-sweep">
-<script defer src="store.js?v=player-accounts"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=player-accounts"></script><script defer src="accounts.js?v=player-accounts"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
-<link rel="stylesheet" href="accounts.css?v=player-accounts">
+<script defer src="store.js?v=hybrid1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=hybrid1"></script><script defer src="accounts.js?v=hybrid1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
+<link rel="stylesheet" href="accounts.css?v=hybrid1">
 </head><body>
 <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g fill="currentColor" stroke="none"><circle cx="12" cy="7.2" r="1.1"/><circle cx="7.6" cy="10" r="1.1"/><circle cx="16.4" cy="10" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="8.4" cy="15" r="1.1"/><circle cx="15.6" cy="15" r="1.1"/><circle cx="12" cy="16.8" r="1.1"/></g></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4v3h-4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol></svg>
 <header class="top">
@@ -165,8 +165,24 @@
 <section class="card account-card" id="account-card" aria-labelledby="account-title" hidden>
 <div class="card-head"><span class="account-mark"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><h2 id="account-title" tabindex="-1">Player account</h2></div>
 <p class="muted" id="account-description">Link your roster name to get to your stats from any device.</p>
+<div id="profile-options" hidden>
+<form id="profile-request">
+<label class="field">Already on the roster?<select id="profile-player" required></select></label>
+<button class="btn primary" type="submit">Request my existing stats</button>
+</form>
+<details><summary>New to the roster?</summary>
+<form id="profile-create">
+<label class="field">Public player name<input required maxlength="20" id="profile-name" autocomplete="off"></label>
+<p class="muted">This creates a new public record with no game history. If your name is missing above, check with an administrator first.</p>
+<button class="btn primary" type="submit">Create my profile</button>
+</form></details>
+</div>
+<div class="row" id="profile-pending" hidden>
+<button class="btn" type="button" id="profile-refresh">Check status</button>
+<button class="btn ghost" type="button" id="profile-cancel">Cancel request</button>
+</div>
 <div class="row account-actions">
-<a id="account-sign-in" class="btn primary" href="/api/account/sign-in">Sign in with email</a>
+<a id="account-sign-in" class="btn primary" href="/api/account/sign-in">Sign up or sign in with email</a>
 <a id="account-open-stats" class="btn primary" href="#my-stats" hidden>My Stats</a>
 <button id="account-sign-out" class="btn ghost" type="button" hidden>Sign out</button>
 </div>
@@ -190,6 +206,7 @@
 <div class="row"><button id="importBtn" class="btn" type="button">Add a backup file</button><button id="importLocalBtn" class="btn" type="button">Import old data from this device</button><button id="adminLogout" class="btn ghost" type="button">Sign out</button><input id="importFile" type="file" accept="application/json,.json" hidden></div></div>
 <details class="account-admin" id="account-admin" hidden>
 <summary>Link player accounts</summary>
+<div id="profile-review"></div>
 <p class="muted hint">Invite someone to claim an existing player. It won’t change their games or Elo.</p>
 <form id="account-admin-form">
 <label class="field">Roster player<select id="account-admin-player" required><option value="">Choose a player</option></select></label>

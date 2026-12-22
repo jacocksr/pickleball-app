@@ -61,6 +61,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(200, '/api/admin/league', { include: true, games: [{ id: game.id, revision: gameRow.revision }] }, { admin: true });
   const leagueBefore = await gives(200, '/api/league/report?player=1');
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0003_player_accounts.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0004_player_requests.sql'), 'utf8'));
   Object.assign(env, { WORKOS_CLIENT_ID: 'client_synthetic', WORKOS_API_KEY: 'sk_synthetic',
     WORKOS_REDIRECT_URI: origin + callback });
   assert.deepEqual(await gives(200, account), { enabled: true, signedIn: false, player: null });
@@ -163,6 +164,37 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   const deleted = await makeInvite(4);
   await gives(200, '/api/admin/player/delete', { id: 4 }, { admin: true });
   await gives(404, account + '/claim', { token: deleted, confirm: true }, { cookie: ava });
+  const profile = account + '/profile';
+  const request = { action: 'request', playerId: 1 };
+  const create = { action: 'create', name: 'New player' };
+  await gives(401, profile, create);
+  await gives(403, profile, create, { cookie: wrong, origin: 'https://other.example' });
+  await gives(409, profile, { ...create, name: ' aVA ' }, { cookie: wrong });
+  await gives(409, profile, { ...request, playerId: 4 }, { cookie: wrong });
+  await gives(200, profile, request, { cookie: wrong });
+  const pending = (await gives(200, account, null, { cookie: wrong })).pending;
+  assert.equal(pending.name, 'Ava');
+  await gives(409, profile, create, { cookie: wrong });
+  await gives(200, profile, { action: 'cancel', id: pending.id }, { cookie: wrong });
+  await gives(200, profile, request, { cookie: wrong });
+  const review = (await gives(200, roster, null, { admin: true })).requests[0];
+  const deny = { action: 'deny', requestId: review.id, playerId: 1 };
+  await gives(401, roster, deny, { cookie: wrong });
+  await gives(200, roster, deny, { admin: true });
+  await gives(200, profile, request, { cookie: ava });
+  await gives(200, profile, request, { cookie: wrong });
+  const requestId = (await gives(200, account, null, { cookie: ava })).pending.id;
+  const approve = { action: 'approve', requestId, playerId: 1, email: 'ava@example.net' };
+  await gives(409, roster, { ...approve, email: 'other@example.net' }, { admin: true });
+  await gives(200, roster, approve, { admin: true });
+  await gives(409, roster, approve, { admin: true });
+  assert.equal((await gives(200, account, null, { cookie: ava })).player.id, 1);
+  assert.equal((await gives(200, account, null, { cookie: wrong })).pending, null);
+  await gives(409, profile, request, { cookie: wrong });
+  const made = await gives(200, profile, create, { cookie: wrong });
+  assert.deepEqual((await gives(200, account, null, { cookie: wrong })).player, made.player);
+  await gives(409, profile, { ...create, name: 'Second' }, { cookie: wrong });
+  assert.equal(sqlite.prepare("SELECT count(*) n FROM players WHERE name_key='second'").get().n, 0);
 
   const exit = await req(account + '/sign-out', {}, { cookie: ava });
   assert.equal(exit.status, 200);

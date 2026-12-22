@@ -4,6 +4,22 @@ Player sign-in is optional. It does not make the public roster or stats private,
 grant admin rights, or move the device's lineup and edit permissions to an account.
 A verified account links to an existing player ID, so no games or Elo need to be migrated.
 
+## Registration and roster ownership
+
+Allow self-service sign-up in hosted AuthKit. A verified session can access
+one player profile. Under More, choose a roster name to request its history.
+Give the administrator the displayed request reference and confirm the email
+privately through a trusted channel. Under Link player accounts, the admin
+matches the reference, verifies the player independently and enters their
+known email to approve. Only a matching email can complete approval.
+Players can cancel or check status. Declining removes the request and allows
+a fresh request. Successful links close competing requests automatically.
+
+An active invitation reserves the player until revoked or expired. Players
+with no existing record can create a unique public name (1–20 characters).
+Test creation and approval with separate staging accounts. Check that
+a duplicate name cannot inherit stats and that a wrong email cannot approve.
+
 ## Preview setup for the owner
 
 1. Open the [WorkOS dashboard](https://dashboard.workos.com/), select **Staging**,
@@ -16,9 +32,10 @@ A verified account links to an existing player ID, so no games or Elo need to be
    Match the URLs exactly. The callback is already set in `previews.vars`.
 3. In **Cloudflare → D1**, open the **preview** database bound to `dt-update`.
    Its ID in `wrangler.jsonc` starts with `c4dff9eb`, not the production
-   database ID. In that database's console, run only
-   [0003_player_accounts.sql](../migrations/0003_player_accounts.sql).
-   This creates two new tables and is safe to run twice. Do not replay the
+   database ID. In that database's console, apply
+   [0003_player_accounts.sql](../migrations/0003_player_accounts.sql) then
+   [0004_player_requests.sql](../migrations/0004_player_requests.sql) before
+   enabling the new routes. Both are safe to reapply. Do not replay the
    older migrations if their changes were applied by hand.
 4. Use the WorkOS **Staging** Client ID (`client_…`) and API key (`sk_test_…`)
    for this preview only, via the
@@ -52,7 +69,7 @@ sign-out; changes in the WorkOS admin dashboard do not immediately end an
 existing DINK session. An administrator can remove a player's app link immediately.
 
 Production activation is separate: use the production WorkOS environment,
-the production callback and sign-out URLs, the production D1 migration, and
+the production callback and sign-out URLs, both production D1 migrations, and
 production Worker bindings. Do not reuse staging IDs or secrets there.
 
 ## WorkOS management in Codex

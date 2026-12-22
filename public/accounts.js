@@ -54,14 +54,26 @@
     show('account-card', enabled || (location.hash.indexOf('#account') === 0 && data));
     show('account-sign-in', enabled && !signed);
     show('account-sign-out', signed);
+    var choosing = signed && !player && !invite;
+    show('profile-options', choosing && !data.pending);
+    show('profile-pending', choosing && data.pending);
+    var select = $('profile-player'), prev = select.value;
+    select.replaceChildren(new Option('Choose your name', ''));
+    if (choosing && !data.pending) {
+      data.roster.forEach(function (p) { select.add(new Option(p.name, p.id)); });
+      select.value = prev;
+      show('profile-request', data.roster.length > 0);
+    }
     show('account-open-stats', player);
     show('account-stats-link', player);
     $('account-description').textContent = !enabled ?
       (data && data.unavailable ? 'Could not check your account. Try refreshing.' : 'Player sign-in is not available here yet.') :
       player ? 'Linked as ' + player.name + '. Your existing record and Elo follow you.' :
-      signed ? 'You’re signed in. Open the private invite from your administrator to link your roster name.' :
+      signed && invite ? 'Review your invitation below.' :
+      signed && data.pending ? 'Awaiting approval for ' + (data.pending.name || 'an unavailable player') + '. Give your administrator request ' + data.pending.id.slice(0, 8) + ' and confirm your sign-in email privately.' :
+      signed ? 'Request your existing player record or create a new profile.' :
       invite ? 'Sign in with the email your invite was sent to, then confirm your player.' :
-      'Sign in to reach your stats from any device. Ask an administrator for an invite to link your roster name.';
+      'Create an account or sign in to access your stats from any device.';
     if (!signed || !invite) show('account-claim', false);
     if (!player) {
       statsPlayer = null;
@@ -118,7 +130,7 @@
     $('account-dismiss').disabled = value;
     $('account-sign-out').disabled = value;
   }
-  $('account-dismiss').addEventListener('click', function () { clearInvite(); status('account-status', 'Invite closed. You can reopen the original link.'); $('account-title').focus(); });
+  $('account-dismiss').addEventListener('click', function () { clearInvite(); render(); status('account-status', 'Invite closed. You can reopen the original link.'); $('account-title').focus(); });
   $('account-confirm').addEventListener('click', function () {
     if (accountBusy || !verified || !invite) return;
     setBusy(true);
@@ -145,6 +157,69 @@
     }).finally(function () { setBusy(false); });
   });
 
+  function profileAction(payload) {
+    if (accountBusy) return;
+    setBusy(true);
+    ++revision;
+    status('account-status', '');
+    P.accountProfile(payload).then(function (result) {
+      if (result.player) {
+        $('profile-name').value = '';
+        status('account-status', 'Profile created.');
+        P.refresh().catch(function () { status('account-status', 'Refresh to load the new roster.'); });
+      }
+    }).catch(function (err) {
+      status('account-status', err.message, true);
+    }).finally(function () { setBusy(false); refresh(); });
+  }
+  $('profile-request').onsubmit = function (event) {
+    event.preventDefault();
+    profileAction({ action: 'request', playerId: Number($('profile-player').value) });
+  };
+  $('profile-create').onsubmit = function (event) {
+    event.preventDefault();
+    profileAction({ action: 'create', name: $('profile-name').value });
+  };
+  $('profile-cancel').onclick = function () { profileAction({ action: 'cancel', id: data.pending.id }); };
+  $('profile-refresh').onclick = refresh;
+
+  function reviewRequests(requests) {
+    var panel = $('profile-review');
+    panel.replaceChildren();
+    requests.forEach(function (request) {
+      var box = document.createElement('div');
+      box.className = 'account-claim';
+      var label = document.createElement('p');
+      label.textContent = request.name + ' · Request ' + request.id.slice(0, 8) + ' · ' + new Date(request.created_at).toLocaleString();
+      box.append(label);
+      ['approve', 'deny'].forEach(function (action) {
+        var button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn small ' + (action === 'approve' ? 'primary' : 'ghost');
+        button.textContent = action === 'approve' ? 'Verify and approve' : 'Decline';
+        button.onclick = function () {
+          if (adminBusy || !P.isAdmin()) return;
+          var addr;
+          if (action === 'approve') {
+            addr = prompt('Confirm the identity of ' + request.name + ' independently. Enter their known sign-in email to approve this link.');
+            if (!addr) return;
+          } else if (!confirm('Decline this request for ' + request.name + '?')) return;
+          adminBusy = true;
+          clearShare();
+          P.accountAdmin({ action: action, email: addr, requestId: request.id, playerId: request.playerId }).then(function () {
+            if (!P.isAdmin()) return;
+            status('account-admin-status', action === 'approve' ? 'Player linked.' : 'Request declined.');
+            refresh();
+            return loadAdmin();
+          }).catch(function (err) {
+            if (P.isAdmin()) status('account-admin-status', err.message, true);
+          }).finally(function () { adminBusy = false; });
+        };
+        box.append(button);
+      });
+      panel.append(box);
+    });
+  }
   function clearShare() {
     $('account-admin-url').value = '';
     show('account-admin-share', false);
@@ -163,6 +238,7 @@
     var request = ++adminRevision;
     return P.accountAdmin().then(function (result) {
       if (request !== adminRevision || !P.isAdmin()) return;
+      reviewRequests(result.requests || []);
       adminRows = result.players;
       var select = $('account-admin-player'), prev = select.value;
       select.replaceChildren(new Option('Choose a player', ''));
@@ -185,6 +261,7 @@
     if (!visible) {
       ++adminRevision;
       panel.open = false;
+      reviewRequests([]);
       adminRows = [];
       $('account-admin-player').replaceChildren(new Option('Choose a player', ''));
       $('account-admin-email').value = '';

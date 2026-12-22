@@ -61,13 +61,22 @@ function linkedPlayer(db, uid) {
   return db.prepare('SELECT p.id,p.name FROM player_account_links l JOIN players p ON p.id=l.player_id WHERE l.workos_user_id=? AND p.deleted_at IS NULL').bind(uid).first();
 }
 
-export async function accounts(req, env, url, body, admin, need, json) {
+export async function accounts(req, env, url, body, admin, need, json, cleanName, maxPlayers) {
   const path = url.pathname, db = env.DB;
   const enabled = settings(env, url);
   if (path === '/api/account' && req.method === 'GET') {
     if (!enabled) return json({ enabled: false });
     const session = await currentSession(req, env);
-    return json({ enabled: true, signedIn: !!session, player: session ? await linkedPlayer(db, session.workos_user_id) : null });
+    const player = session ? await linkedPlayer(db, session.workos_user_id) : null;
+    if (session && !player) {
+      const pending = await db.prepare(`SELECT r.id,p.name FROM player_requests r LEFT JOIN players p
+        ON p.id=r.player_id AND p.deleted_at IS NULL WHERE r.workos_user_id=?`).bind(session.workos_user_id).first();
+      const roster = await db.prepare(`SELECT p.id,p.name FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
+        WHERE p.deleted_at IS NULL AND l.workos_user_id IS NULL AND COALESCE(l.invite_expires_at,0)<=?
+        ORDER BY p.name COLLATE NOCASE`).bind(Date.now()).all();
+      return json({ enabled: true, signedIn: true, player: null, pending, roster: roster.results });
+    }
+    return json({ enabled: true, signedIn: !!session, player });
   }
   need(enabled, 'Player sign-in has not been set up on this site.', 503, 'NO_PLAYER_AUTH');
 
@@ -107,6 +116,45 @@ export async function accounts(req, env, url, body, admin, need, json) {
     return redirect('/#account', [expired, setCookie(SESSION, token, SESSION_SECONDS)]);
   }
 
+  if (req.method === 'POST' && path === '/api/account/profile') {
+    const session = await currentSession(req, env);
+    need(session, 'Sign in first.', 401);
+    const uid = session.workos_user_id;
+    if (body.action === 'cancel') {
+      await db.prepare('DELETE FROM player_requests WHERE workos_user_id=? AND id=?').bind(uid, String(body.id)).run();
+      return json({ ok: true });
+    }
+    const now = Date.now();
+    const available = `NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=?)
+      AND NOT EXISTS (SELECT 1 FROM player_requests WHERE workos_user_id=?)`;
+    if (body.action === 'request') {
+      need(Number.isSafeInteger(body.playerId), 'Choose a roster player.');
+      const result = await db.prepare(`INSERT INTO player_requests(id,workos_user_id,email_key,player_id,created_at)
+        SELECT ?,?,?,p.id,? FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
+        WHERE p.id=? AND p.deleted_at IS NULL AND l.workos_user_id IS NULL
+        AND COALESCE(l.invite_expires_at,0)<=? AND ${available}`)
+        .bind(random(), uid, session.email_key, now, body.playerId, now, uid, uid).run();
+      need(result.meta.changes === 1, 'Player or account unavailable. Refresh and try again.', 409);
+      return json({ ok: true });
+    }
+    need(body.action === 'create' && typeof body.name === 'string', 'Enter a new player name.');
+    const name = cleanName(body.name.trim()), key = name.toLowerCase();
+    // A temporary key longer than any roster name identifies only this batch's new row.
+    // D1 commits all three statements together or rolls them all back.
+    const marker = random();
+    const [created] = await db.batch([
+      db.prepare(`INSERT INTO players(name,name_key,created_at)
+        SELECT ?,?,? WHERE ${available} AND NOT EXISTS (SELECT 1 FROM players WHERE name_key=?)
+        AND (SELECT COUNT(*) FROM players WHERE deleted_at IS NULL) < ? RETURNING id,name`)
+        .bind(name, marker, now, uid, uid, key, maxPlayers),
+      db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
+        SELECT id,?,? FROM players WHERE name_key=?`).bind(uid, now, marker),
+      db.prepare('UPDATE players SET name_key=? WHERE name_key=?').bind(key, marker)
+    ]);
+    need(created.results.length, 'Check for a pending request, an existing name or a full roster.', 409);
+    return json({ player: created.results[0] });
+  }
+
   if (path === '/api/admin/player-accounts') {
     need(admin, 'Administrator sign-in required.', 401, 'ADMIN_ONLY');
     if (req.method === 'GET') {
@@ -114,10 +162,33 @@ export async function accounts(req, env, url, body, admin, need, json) {
         WHEN l.invite_expires_at>? THEN 'pending' ELSE 'unlinked' END AS status
         FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE`)
         .bind(Date.now()).all();
-      return json({ players: rows.results });
+      const requests = await db.prepare(`SELECT r.id,p.id AS playerId,p.name,r.created_at FROM player_requests r
+        JOIN players p ON p.id=r.player_id WHERE p.deleted_at IS NULL ORDER BY r.created_at`).all();
+      return json({ players: rows.results, requests: requests.results });
     }
     const id = Number(body.playerId);
     need(Number.isSafeInteger(id) && id > 0, 'Choose a player.');
+    if (body.action === 'approve' || body.action === 'deny') {
+      const requestId = String(body.requestId);
+      if (body.action === 'deny') {
+        const result = await db.prepare('DELETE FROM player_requests WHERE id=? AND player_id=?').bind(requestId, id).run();
+        need(result.meta.changes, 'Request already closed.', 409);
+      } else {
+        const addr = email(body.email);
+        need(addr, 'Enter the email you verified with this player.');
+        const now = Date.now();
+        const result = await db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
+          SELECT p.id,r.workos_user_id,? FROM player_requests r JOIN players p ON p.id=r.player_id
+          WHERE r.id=? AND p.id=? AND p.deleted_at IS NULL AND r.email_key=?
+          AND NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=r.workos_user_id)
+          ON CONFLICT(player_id) DO UPDATE SET workos_user_id=excluded.workos_user_id,
+            linked_at=excluded.linked_at,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
+          WHERE player_account_links.workos_user_id IS NULL AND COALESCE(player_account_links.invite_expires_at,0)<=?`)
+          .bind(now, requestId, id, await emailKey(env, addr), now).run();
+        need(result.meta.changes, 'Email mismatch, active invite or closed request. Check before retrying.', 409);
+      }
+      return json({ ok: true });
+    }
     if (body.action === 'invite') {
       const addr = email(body.email);
       need(addr, 'Enter the player’s email address.');

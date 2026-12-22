@@ -636,6 +636,7 @@
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsRange: statsRange, statsErrors: statsErrors,
     shareTournament: shareTournament,
     account: function () { return api('/api/account'); },
+    accountProfile: function (payload) { return api('/api/account/profile', payload); },
     accountClaim: function (token, confirm) { return api('/api/account/claim', { token: token, confirm: confirm }); },
     accountSignOut: function () { return api('/api/account/sign-out', {}); },
     accountAdmin: function (payload) { return api('/api/admin/player-accounts', payload); },

@@ -643,7 +643,7 @@ async function api(request, env, url) {
   const adminAccounts = path === '/api/admin/player-accounts';
   const accountRoute = adminAccounts || path === '/api/account' || path.startsWith('/api/account/');
   if (request.method === 'GET') {
-    if (accountRoute) return accounts(request, env, url, null, adminAccounts && await isAdmin(request, env), need, json);
+    if (accountRoute) return accounts(request, env, url, null, adminAccounts && await isAdmin(request, env), need, json, cleanName, MAX_PLAYERS);
     if (path === '/api/data') return json(await readData(db, request, env));
     if (path === '/api/league') return json(await readLeague(db));
     if (path === '/api/league/report') {
@@ -674,7 +674,7 @@ async function api(request, env, url) {
   try { b = text ? JSON.parse(text) : {}; } catch (e) { throw new HttpError(400, 'Invalid JSON.'); }
   need(b && typeof b === 'object', 'Invalid request.');
 
-  if (accountRoute) return accounts(request, env, url, b, adminAccounts && await isAdmin(request, env), need, json);
+  if (accountRoute) return accounts(request, env, url, b, adminAccounts && await isAdmin(request, env), need, json, cleanName, MAX_PLAYERS);
 
   if (path === '/api/admin/login') {
     need(env.ADMIN_PASSWORD, 'The administrator password has not been set up yet.', 503, 'NO_ADMIN');
