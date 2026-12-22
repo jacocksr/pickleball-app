@@ -1,0 +1,74 @@
+# DINK Teams player accounts
+
+Player sign-in is optional. It does not make the public roster or stats private,
+grant admin rights, or move the device's lineup and edit permissions to an account.
+A verified account links to an existing player ID, so no games or Elo need to be migrated.
+
+## Preview setup for the owner
+
+1. Open the [WorkOS dashboard](https://dashboard.workos.com/), select **Staging**,
+   and enable [Magic Auth](https://workos.com/docs/authkit/magic-auth). Use the
+   hosted AuthKit sign-in page and its default email delivery for the pilot.
+   Leave Google and other optional methods off for the first test.
+2. Under **Redirects**, allow the sign-in callback
+   `https://dt-update-dink-teams.jacocksr.workers.dev/api/account/callback`.
+   Set the sign-out redirect to `https://dt-update-dink-teams.jacocksr.workers.dev/`.
+   Match the URLs exactly. The callback is already set in `previews.vars`.
+3. In **Cloudflare → D1**, open the **preview** database bound to `dt-update`.
+   Its ID in `wrangler.jsonc` starts with `c4dff9eb`, not the production
+   database ID. In that database's console, run only
+   [0003_player_accounts.sql](../migrations/0003_player_accounts.sql).
+   This creates two new tables and is safe to run twice. Do not replay the
+   older migrations if their changes were applied by hand.
+4. Use the WorkOS **Staging** Client ID (`client_…`) and API key (`sk_test_…`)
+   for this preview only, via the
+   [Cloudflare preview secret commands](https://developers.cloudflare.com/workers/previews/configuration/#secrets).
+   From the repo, while signed into Wrangler:
+
+   ```sh
+   npx wrangler preview secret put WORKOS_CLIENT_ID --name dt-update
+   npx wrangler preview secret put WORKOS_API_KEY --name dt-update
+   ```
+
+   Enter each value at the prompt. Never paste the API key into GitHub or chat.
+   If Wrangler has not created the named preview yet, first let the connected
+   branch build finish. Leave the production Worker configuration alone.
+5. On the [preview](https://dt-update-dink-teams.jacocksr.workers.dev/#more),
+   sign in under **More → Administrator**. Expand **Link player accounts**,
+   choose a test roster player and enter the email address you'll sign in with.
+   Copy the private link. Open it in a separate browser profile or private tab
+   to verify the ordinary player experience. Use **Sign in with email**,
+   enter the WorkOS code, confirm the roster name, then open **My Stats**.
+   Check pickup, tournament and Elo against the existing player.
+6. Test on iPhone Safari and desktop and check delivery to iCloud, Outlook and
+   Gmail before inviting the group. WorkOS's shared sender is best-effort.
+   Use a fresh private tab for a wrong-email test; it must not claim the player.
+
+Invites expire after 48 hours, work once, and require the intended verified
+email. Creating a replacement automatically invalidates the old invite.
+Administrators can revoke pending invites or unlink accounts without altering
+results. DINK keeps an independent seven-day app session and clears it on
+sign-out; changes in the WorkOS admin dashboard do not immediately end an
+existing DINK session. An administrator can remove a player's app link immediately.
+
+Production activation is separate: use the production WorkOS environment,
+the production callback and sign-out URLs, the production D1 migration, and
+production Worker bindings. Do not reuse staging IDs or secrets there.
+
+## WorkOS management in Codex
+
+The repo contains the project-only WorkOS MCP endpoint in `.codex/config.toml`.
+It contains no credentials and only loads from a trusted checkout. WorkOS MCP is
+separate from player OAuth and does not configure the Worker API secret.
+
+From your trusted checkout in your normal host terminal:
+
+```sh
+codex mcp get workos
+codex mcp login workos
+codex mcp list
+```
+
+Approve the OAuth prompt using the WorkOS dashboard owner account, then restart
+Codex to load the connection. Keep the browser consent and credentials on that
+computer. See the [WorkOS MCP setup guide](https://workos.com/docs/mcp).

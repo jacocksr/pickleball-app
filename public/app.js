@@ -926,11 +926,11 @@
   }
 
   /* One player's page, shown in place of the table. Returns false when there is nothing to show. */
-  function renderDetail(box, id, onBack, force) {
+  function renderDetail(box, id, onBack, force, mine) {
     var scoped = box.id === 'board';
     var showErrors = !scoped || statSource !== 'tournament';
     var day = scoped ? statPeriod : null;
-    var d = P.playerStats(id, scoped ? statFilter : null, scoped ? statSource : null, day);
+    var d = P.playerStats(id, scoped ? statFilter : null, scoped ? statSource : (mine ? 'all' : null), day);
     if (!d.has && !force) return false;
     if (box.querySelector('.dform')) {
       var live = box.querySelector('.derrs');
@@ -945,14 +945,14 @@
     back.addEventListener('click', onBack);
     var title = h('h2', null, d.name);
     title.tabIndex = -1;
-    title.id = 'playerTitle';
-    head.appendChild(back);
+    title.id = mine ? 'my-player-title' : 'playerTitle';
+    if (!mine) head.appendChild(back);
     head.appendChild(title);
     var ed = h('button', 'dpill dedit', 'Edit');
     ed.type = 'button';
     ed.setAttribute('aria-label', 'Edit name for ' + d.name);
     ed.addEventListener('click', function () { editName(head, ed, d); });
-    head.appendChild(ed);
+    if (!mine) head.appendChild(ed);
     box.appendChild(head);
     box.appendChild(window.PB.eloReport.button(id, d.name, box.id));
     if (day) box.appendChild(h('p', 'muted hint', statsPeriodLabel(day)));
@@ -967,6 +967,14 @@
     tiles2.appendChild(detailTile(d.bestWin ? 'W' + d.bestWin : '-', 'Best streak'));
     if (showErrors) tiles2.appendChild(detailTile(String(d.e), 'Errors'));
     box.appendChild(tiles2);
+
+    if (mine) {
+      box.appendChild(h('div', 'dsec', 'By game source'));
+      ['pickup', 'tournament'].forEach(function (source) {
+        var line = P.playerStats(id, null, source);
+        box.appendChild(dline(source === 'pickup' ? 'Pickup' : 'Tournament', line.w + ' W · ' + line.l + ' L · ' + pctText(line.w, line.l)));
+      });
+    }
 
     box.appendChild(h('div', 'dsec', 'By game type'));
     ['doubles', 'singles'].forEach(function (k) {
@@ -995,7 +1003,7 @@
         var txt = h('div', 'txt');
         txt.appendChild(h('span', g.won ? 'w' : 'cold', g.won ? 'Won' : 'Lost'));
         txt.appendChild(document.createTextNode((g.partner.length ? ' with ' + g.partner.join(' & ') : '') + ' vs ' + g.vs.join(' & ')));
-        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + (scoped ? ' \u00b7 ' + (g.source === 'tournament' ? 'Tournament' : 'Pickup') : '') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
+        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + (scoped || mine ? ' \u00b7 ' + (g.source === 'tournament' ? 'Tournament' : 'Pickup') : '') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
         row.appendChild(txt);
         box.appendChild(row);
       });
@@ -1488,6 +1496,7 @@
     if (window.PB.tournament) window.PB.tournament.refreshAccess();
     if (window.PB.tournamentAdmin) window.PB.tournamentAdmin.refreshAccess();
     if (window.PB.league) window.PB.league.refreshAccess();
+    if (window.PB.accounts) window.PB.accounts.refreshAdmin();
   }
 
   function renderAll() { renderPlay(); renderRoster(); renderStats(); renderHistory(); renderAdmin(); }
@@ -1509,11 +1518,13 @@
   function show(tab, animate) {
     // Keep old History bookmarks working, but show the page under More.
     var history = tab === 'history', wasHistory = current === 'more' && !$('more-history').hidden;
-    if (history) tab = 'more';
+    var myStats = tab === 'my-stats', account = tab === 'account' || tab === 'account-error' || /^claim=/.test(tab);
+    if (history || account || myStats) tab = 'more';
     var tournament = tab === 'tournament';
     if (tournament) tab = 'league';
     if (TABS.indexOf(tab) < 0) tab = 'play';
-    $('more-home').hidden = history;
+    $('more-home').hidden = history || myStats;
+    $('more-my-stats').hidden = !myStats;
     if (wasHistory && !history && closeHistoryElo) closeHistoryElo(false);
     $('more-history').hidden = !history;
     var leagueSwitch = animate && current === 'league' && tab === 'league' && $('view-tournament').hidden === tournament;
@@ -1528,6 +1539,8 @@
     if (history) {
       renderHistory();
       if (animate) $('history-title').focus({ preventScroll: true });
+    } else if (myStats && animate) {
+      $('my-stats-heading').focus({ preventScroll: true });
     } else if (tab === 'more' && wasHistory && animate) {
       $('more-history-link').focus({ preventScroll: true });
     }
@@ -1757,10 +1770,19 @@
       renderAll();
       renderResults(false);
       if (window.PB.tournament) window.PB.tournament.refreshRoster();
+      if (window.PB.accounts) window.PB.accounts.renderStats();
     }
   }
   function sync() { return P.refresh().then(afterRefresh); }
   window.PB.refreshStats = sync;
+  window.PB.renderAccountStats = function (id) {
+    var box = $('account-stats-detail');
+    if (P.state().players.some(function (p) { return p.id === id; })) {
+      renderDetail(box, id, function () {}, true, true);
+      return true;
+    }
+    return false;
+  };
 
   buildCourts();
   buildTwoOne();

@@ -1,0 +1,20 @@
+.account-card .card-head{gap:.65rem}
+.account-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:13px;background:var(--brand-soft);color:var(--brand)}
+.account-actions{flex-wrap:wrap}
+.account-actions a{text-decoration:none;text-align:center}
+.account-card .status,.account-admin .status{margin-bottom:0}
+.account-shortcut{display:flex;align-items:center;gap:.55rem;width:max-content;max-width:100%;padding:.52rem .8rem;margin:0 0 .7rem;border-radius:999px;background:var(--brand-soft);color:var(--navy);text-decoration:none;font-weight:700;transition:filter .18s,transform .15s}
+.account-shortcut .ico{width:18px;height:18px;color:var(--brand)}
+.account-shortcut:hover{filter:brightness(.96)}
+.account-shortcut:active{transform:scale(.98)}
+.account-shortcut:focus-visible,.account-admin summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+[hidden].account-shortcut{display:none}
+.account-admin,.account-claim{margin-top:1rem;border-top:1px solid var(--line);padding-top:.8rem}
+.account-admin summary{color:var(--navy);font-weight:700;cursor:pointer;padding:.3rem 0}
+.account-admin form{margin-top:.7rem}
+.account-admin input[type=email]{display:block;width:100%;padding:.75rem .9rem;border:1px solid var(--line);border-radius:14px;background:var(--input);color:var(--text);font:inherit}
+.account-share{margin-top:.75rem}
+.account-share input{min-width:0}
+.account-claim:not([hidden]),#account-stats-detail:not([hidden]){animation:account-in .24s var(--ease) both}
+@keyframes account-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.account-claim:not([hidden]),#account-stats-detail:not([hidden]){animation:none}.account-shortcut{transition:none}}

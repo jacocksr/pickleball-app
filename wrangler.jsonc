@@ -20,7 +20,8 @@
   },
   "previews": {
     "vars": {
-      "EDIT_WINDOW_MINUTES": "120"
+      "EDIT_WINDOW_MINUTES": "120",
+      "WORKOS_REDIRECT_URI": "https://dt-update-dink-teams.jacocksr.workers.dev/api/account/callback"
     },
     "d1_databases": [
       {
