@@ -10,7 +10,7 @@ function d1(sqlite) {
       function stmt(args = []) {
         return {
           bind: (...values) => stmt(values),
-          all: async () => ({ results: sqlite.prepare(sql).all(...args) }),
+          all: async () => { const results = sqlite.prepare(sql).all(...args); return { results, meta: { changes: sqlite.prepare('SELECT changes() AS n').get().n } }; },
           first: async () => sqlite.prepare(sql).get(...args) || null,
           run: async () => ({ meta: sqlite.prepare(sql).run(...args) })
         };
@@ -35,7 +35,7 @@ function d1(sqlite) {
 test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, and independent admin access', async t => {
   const sqlite = new DatabaseSync(':memory:');
   t.after(() => sqlite.close());
-  const { default: worker } = await import('../src/worker.js');
+  const { default: worker } = await import('../src/entry.js');
   const origin = 'https://dink.example';
   const env = { DB: d1(sqlite), ADMIN_PASSWORD: 'synthetic-admin-secret' };
   let admin;
@@ -62,6 +62,9 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   const leagueBefore = await gives(200, '/api/league/report?player=1');
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0003_player_accounts.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0004_player_requests.sql'), 'utf8'));
+  // Existing guest corrections remain available for unclaimed players.
+  await gives(200, '/api/players/rename', { id: 2, name: 'Bo B' });
+  await gives(200, '/api/players/rename', { id: 2, name: 'Bo' });
   Object.assign(env, { WORKOS_CLIENT_ID: 'client_synthetic', WORKOS_API_KEY: 'sk_synthetic',
     WORKOS_REDIRECT_URI: origin + callback });
   assert.deepEqual(await gives(200, account), { enabled: true, signedIn: false, player: null });
@@ -147,7 +150,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
     }
     providerFailure = null;
     const result = await req(cb, null, { cookie: flow });
-    assert.equal(result.headers.get('Location'), email_verified ? '/#account' : '/#account-error=identity');
+    assert.equal(result.headers.get('Location'), email_verified ? '/#profile' : '/#account-error=identity');
     assert.equal((await req(cb, null, { cookie: flow })).headers.get('Location'), '/#account-error=exchange-request');
     if (!email_verified) return;
     const session = result.headers.getSetCookie().find(c => c.startsWith('__Host-dink-player='));
@@ -244,6 +247,28 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(200, roster, approve, { admin: true });
   await gives(409, roster, approve, { admin: true });
   assert.equal((await gives(200, account, null, { cookie: ava })).player.id, 1);
+  assert.equal((await gives(200, '/api/data')).players.find(p => p.id === 1).nameLocked, 1);
+  assert.equal((await gives(200, '/api/data')).players.find(p => p.id === 2).nameLocked, 0);
+  await gives(401, profile, { action: 'rename', name: 'Guest' });
+  await gives(403, profile, { action: 'rename', name: 'Bystander' }, { cookie: wrong });
+  await gives(403, '/api/players/rename', { id: 1, name: 'Avaa' });
+  await gives(403, '/api/players/rename', { id: 1, name: 'Avaa' }, { cookie: wrong });
+  await gives(409, profile, { action: 'rename', name: 'Bo' }, { cookie: ava });
+  await gives(400, profile, { action: 'rename', name: ' ' }, { cookie: ava });
+  // Even a forged ID only edits the linked owner's stable player ID.
+  const ownerRename = await gives(200, profile, { action: 'rename', id: 2, name: 'Ava Champion' }, { cookie: ava });
+  assert.deepEqual(ownerRename.player, { id: 1, name: 'Ava Champion' });
+  assert.equal(sqlite.prepare('SELECT name FROM players WHERE id=2').get().name, 'Bo');
+  assert.equal(sqlite.prepare('SELECT name FROM game_players WHERE player_id=1').get().name, 'Ava Champion');
+  const renamedReport = await gives(200, '/api/league/report?player=1');
+  assert.equal(renamedReport.name, 'Ava Champion');
+  assert.deepEqual(renamedReport.history, leagueBefore.history);
+  assert.deepEqual({ ...renamedReport.player, name: leagueBefore.player.name }, leagueBefore.player);
+  // Stable ID and game/rating values survive renaming; restore the display name
+  // before the original complete output comparison at the end of the test.
+  assert.equal((await gives(200, '/api/data')).games.find(g=>g.id===game.id).winner, 'a');
+  assert.equal((await gives(200, account, null, { cookie: ava })).player.name, 'Ava Champion');
+  await gives(200, '/api/admin/player/rename', { id: 1, name: 'Ava' }, { admin: true });
   assert.equal((await gives(200, account, null, { cookie: wrong })).pending, null);
   await gives(409, profile, request, { cookie: wrong });
   const made = await gives(200, profile, create, { cookie: wrong });
@@ -259,6 +284,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal(logout.searchParams.get('session_id'), 'session_synthetic');
   assert.equal(logout.searchParams.get('return_to'), origin + '/');
   assert.equal((await gives(200, account, null, { cookie: ava })).signedIn, false);
+  await gives(401, profile, { action: 'rename', name: 'After logout' }, { cookie: ava });
   assert.doesNotMatch(JSON.stringify(sqlite.prepare('SELECT * FROM player_account_sessions').all()), /do-not-store-this|other@example/);
   assert.deepEqual(await gives(200, '/api/league/report?player=1'), leagueBefore);
   assert.equal((await gives(200, '/api/data')).games.find(g => g.id === game.id).winner, 'a');

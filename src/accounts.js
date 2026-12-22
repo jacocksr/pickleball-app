@@ -1,3 +1,5 @@
+import { renamePlayer, PlayerRenameError } from './players.js';
+
 // The WorkOS hosted flow supplies the verified identity. An app session does not
 // confer administrator rights and never replaces an anonymous match edit token.
 const API = 'https://api.workos.com/user_management/';
@@ -170,13 +172,26 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     statements.push(db.prepare('INSERT INTO player_account_sessions(token_hash,workos_user_id,workos_session_id,email_key,expires_at) VALUES(?,?,?,?,?)')
       .bind(await sessionKey(env, token), user.id, sid, await emailKey(env, addr), Date.now() + SESSION_SECONDS * 1000));
     try { await db.batch(statements); } catch { return fail('session-db'); }
-    return redirect('/#account', [expired, setCookie(SESSION, token, SESSION_SECONDS)]);
+    return redirect('/#profile', [expired, setCookie(SESSION, token, SESSION_SECONDS)]);
   }
 
   if (req.method === 'POST' && path === '/api/account/profile') {
     const session = await currentSession(req, env);
     need(session, 'Sign in first.', 401);
     const uid = session.workos_user_id;
+    if (body.action === 'rename') {
+      const player = await linkedPlayer(db, uid);
+      need(player, 'Link your roster player before editing your profile.', 403, 'PROFILE_LINK');
+      need(typeof body.name === 'string', 'Enter a player name.');
+      try {
+        return json(await renamePlayer(req, env, { name: body.name }, {
+          playerId: player.id, workosUserId: uid, sessionHash: session.token_hash
+        }));
+      } catch (err) {
+        if (err instanceof PlayerRenameError) return json({ error: err.message, code: err.code }, err.status);
+        throw err;
+      }
+    }
     if (body.action === 'cancel') {
       await db.prepare('DELETE FROM player_requests WHERE workos_user_id=? AND id=?').bind(uid, String(body.id)).run();
       return json({ ok: true });
@@ -271,7 +286,7 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
 
   if (req.method === 'POST' && path === '/api/account/sign-out') {
     const session = await currentSession(req, env);
-    let next = '/#account';
+    let next = '/#profile';
     if (session) {
       await db.prepare('DELETE FROM player_account_sessions WHERE token_hash=?').bind(session.token_hash).run();
       next = API + 'sessions/logout?' + new URLSearchParams({ session_id: session.workos_session_id, return_to: url.origin + '/' });

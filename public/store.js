@@ -108,7 +108,7 @@
   function refresh() {
     return api('/api/data').then(function (d) {
       var live = {};
-      S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, here: !!S.here[p.id] }; });
+      S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, nameLocked: !!p.nameLocked, here: !!S.here[p.id] }; });
       Object.keys(S.here).forEach(function (k) { if (!live[k]) delete S.here[k]; });
       S.games = d.games;
       S.tournamentGames = Array.isArray(d.tournamentGames) ? d.tournamentGames : [];
@@ -134,7 +134,7 @@
     function gameKey(g) { return g.id + ':' + g.winner + ':' + g.score_a + '-' + g.score_b + ':' +
       g.a.concat(g.b).map(function (p) { return p.id + ':' + p.name; }).join(',') +
       ':' + g.revision + ':' + g.rated + ':' + g.canRate; }
-    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' +
+    return S.players.map(function (p) { return p.id + ':' + p.name + ':' + !!p.nameLocked; }).join(',') + '|' +
       S.games.map(gameKey).join('|') + '|' + S.tournamentGames.map(gameKey).join('|') + '|' +
       S.tournamentAvailable + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') +
       '|' + S.adminOn + '|' + S.editId;

@@ -2,7 +2,7 @@
   'use strict';
   var P = window.PB.store;
   var pendingKey = 'dink-pending-player-invite';
-  var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false;
+  var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false, profileEditId = null;
   var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false, inviteConfirmation = null;
   function $(id) { return document.getElementById(id); }
   function show(id, value) { $(id).hidden = !value; }
@@ -17,7 +17,7 @@
     if (match) {
       invite = match[1];
       try { sessionStorage.setItem(pendingKey, invite); } catch (e) {}
-      history.replaceState(null, '', '#account');
+      history.replaceState(null, '', '#profile');
     } else {
       try { if (!invite) invite = sessionStorage.getItem(pendingKey) || ''; } catch (e) {}
     }
@@ -29,29 +29,32 @@
     show('account-claim', false);
   }
   function renderStats() {
-    if ($('more-my-stats').hidden) return;
-    var p = data && data.player;
+    var p = data && data.signedIn && data.player;
+    show('account-stats-panel', p);
     if (!p) {
       statsPlayer = null;
       $('account-stats-detail').textContent = '';
       show('account-stats-detail', false);
-      $('account-stats-loading').textContent = !data ? 'Checking your player account…' :
-        data.unavailable ? 'Could not check your account. Try refreshing.' :
-        data.signedIn ? 'Link a roster player before opening My Stats.' : 'Sign in and link your player to see My Stats.';
-      show('account-stats-loading', true);
       return;
     }
+    if ($('view-profile').hidden) return;
     var focused = document.activeElement;
     if (statsPlayer === p.id && $('account-stats-detail').contains(focused)) return;
     var ok = window.PB.renderAccountStats(p.id);
     if (ok) statsPlayer = p.id;
     show('account-stats-detail', ok);
     show('account-stats-loading', !ok);
-    if (!ok) $('account-stats-loading').textContent = 'Waiting for the shared stats…';
+    if (!ok) $('account-stats-loading').textContent = 'Loading your shared stats…';
   }
   function render() {
     var enabled = data && data.enabled, signed = enabled && data.signedIn, player = signed && data.player;
-    show('account-card', enabled || (location.hash.indexOf('#account') === 0 && data));
+    $('account-card').classList.toggle('profile-signed-out', !!(enabled && !signed));
+    show('profile-welcome', enabled && !signed && !invite);
+    show('profile-guest-note', data && !signed);
+    show('profile-retry', data && data.unavailable);
+    show('profile-linked', player);
+    $('profile-linked-name').textContent = player ? player.name : '';
+    if (!player || profileEditId !== player.id) closeProfileEdit(false);
     $('account-email').textContent = signed && data.email ? ': ' + data.email : '';
     show('account-sign-in', enabled && !signed);
     show('account-sign-out', signed);
@@ -70,17 +73,16 @@
       select.value = prev;
       show('profile-request', data.roster.length > 0);
     }
-    show('account-open-stats', player);
     show('account-stats-link', player);
-    $('account-description').textContent = !enabled ?
-      (data && data.unavailable ? 'Could not check your account. Try refreshing.' : 'Player sign-in is not available here yet.') :
-      player ? 'Linked as ' + player.name + '. Your existing record and Elo follow you.' :
+    $('account-description').textContent = !data ? 'Checking your player account…' : !enabled ?
+      (data.unavailable ? 'Could not check your account. Try again.' : 'Player accounts are not enabled on this site yet.') :
+      player ? 'Your stats and Elo follow you across devices.' :
       signed && invite ? 'Review your invitation below.' :
       signed && data.pending ? 'Awaiting approval for ' + (data.pending.name || 'an unavailable player') + '.' +
         (data.pending.code ? ' Share your private claim code with your administrator.' : ' Cancel and submit a new request if you cannot see a code.') :
       signed ? 'Request your existing player record or create a new profile.' :
       invite ? 'Sign in with the email your invite was sent to, then confirm your player.' :
-      'Create an account or sign in to access your stats from any device.';
+      'You’re not signed in yet.';
     if (!signed || !invite) show('account-claim', false);
     if (!player) {
       statsPlayer = null;
@@ -113,7 +115,7 @@
       if (request !== revision) return;
       data = result;
       render();
-      if (!$('more-home').hidden && !$('view-more').hidden) readClaim();
+      if (!$('view-profile').hidden) readClaim();
     }).catch(function () {
       if (request !== revision) return;
       data = { unavailable: true };
@@ -139,12 +141,12 @@
         'session-db': 'DINK Teams could not save your session.'
       };
       var reason = failure[1];
-      history.replaceState(null, '', '#account');
+      history.replaceState(null, '', '#profile');
       status('account-status', Object.hasOwn(reasons, reason) ?
         reasons[reason] + ' Try again, or share this reference with an administrator: ' + reason + '.' :
         'Sign-in didn’t finish. Try again.', true);
     }
-    if (location.hash === '#account' || location.hash === '#my-stats' || location.hash === '#more' || location.hash === '#stats') {
+    if (location.hash === '#profile' || location.hash === '#account' || location.hash === '#my-stats' || location.hash === '#more' || location.hash === '#stats') {
       render();
       refresh();
     }
@@ -154,6 +156,8 @@
     $('account-confirm').disabled = value;
     $('account-dismiss').disabled = value;
     $('account-sign-out').disabled = value;
+    ['profile-edit-toggle', 'profile-edit-name', 'profile-edit-save', 'profile-edit-cancel',
+      'profile-refresh', 'profile-cancel'].forEach(function (id) { $(id).disabled = value; });
   }
   $('account-dismiss').addEventListener('click', function () { clearInvite(); render(); status('account-status', 'Invite closed. You can reopen the original link.'); $('account-title').focus(); });
   $('account-confirm').addEventListener('click', function () {
@@ -165,7 +169,7 @@
       clearInvite();
       status('account-status', 'Player linked. Your existing stats are ready.');
       render();
-      $('account-open-stats').focus();
+      $('account-title').focus({ preventScroll: true });
     }).catch(function (err) { status('account-status', err.message, true); }).finally(function () { setBusy(false); });
   });
   $('account-sign-out').addEventListener('click', function () {
@@ -176,7 +180,8 @@
       clearInvite();
       data = { enabled: true, signedIn: false };
       render();
-      location.assign(r.next);
+      try { sessionStorage.setItem('dink-return-profile', '1'); } catch (e) {}
+      location.assign(r.next === '/#account' ? '/#profile' : r.next);
     }).catch(function (err) {
       status('account-status', err.message, true);
     }).finally(function () { setBusy(false); });
@@ -191,7 +196,8 @@
       if (result.player) {
         $('profile-name').value = '';
         status('account-status', 'Profile created.');
-        P.refresh().catch(function () { status('account-status', 'Refresh to load the new roster.'); });
+        data.player = result.player;
+        window.PB.refreshStats().catch(function () { status('account-status', 'Refresh to load the new roster.'); });
       }
     }).catch(function (err) {
       status('account-status', err.message, true);
@@ -207,6 +213,56 @@
   };
   $('profile-cancel').onclick = function () { profileAction({ action: 'cancel', id: data.pending.id }); };
   $('profile-refresh').onclick = refresh;
+  $('profile-retry').onclick = refresh;
+
+  function closeProfileEdit(restoreFocus) {
+    profileEditId = null;
+    toggleInline($('profile-edit-panel'), false);
+    $('profile-edit-toggle').setAttribute('aria-expanded', 'false');
+    $('profile-edit-name').value = '';
+    status('profile-edit-status', '');
+    if (restoreFocus && !$('profile-linked').hidden) $('profile-edit-toggle').focus({ preventScroll: true });
+  }
+  $('profile-edit-toggle').onclick = function () {
+    if (accountBusy || !data || !data.signedIn || !data.player) return;
+    if (profileEditId !== null) return closeProfileEdit(true);
+    profileEditId = data.player.id;
+    $('profile-edit-name').value = data.player.name;
+    $('profile-edit-toggle').setAttribute('aria-expanded', 'true');
+    status('profile-edit-status', '');
+    toggleInline($('profile-edit-panel'), true);
+    if (window.matchMedia('(pointer: fine)').matches) $('profile-edit-name').focus({ preventScroll: true });
+  };
+  $('profile-edit-cancel').onclick = function () { if (!accountBusy) closeProfileEdit(true); };
+  $('profile-edit-form').addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !accountBusy) { event.preventDefault(); closeProfileEdit(true); }
+  });
+  $('profile-edit-form').addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (accountBusy || !data || !data.signedIn || !data.player || data.player.id !== profileEditId) return;
+    var name = $('profile-edit-name').value.trim().replace(/\s+/g, ' ');
+    if (!name || name.length > 20) {
+      status('profile-edit-status', 'Enter a name between 1 and 20 characters.', true);
+      return;
+    }
+    if (name === data.player.name) return closeProfileEdit(true);
+    setBusy(true);
+    ++revision;
+    status('profile-edit-status', '');
+    P.accountProfile({ action: 'rename', name: name }).then(function (result) {
+      data.player = result.player;
+      closeProfileEdit(false);
+      status('account-status', 'Profile updated.');
+      render();
+      return window.PB.refreshStats();
+    }).catch(function (err) {
+      status('profile-edit-status', err.message, true);
+    }).finally(function () {
+      setBusy(false);
+      if (profileEditId === null && !$('view-profile').hidden) $('profile-edit-toggle').focus({ preventScroll: true });
+      refresh();
+    });
+  });
 
   $('profile-copy-code').onclick = function () {
     var value = $('profile-code').textContent;
@@ -559,7 +615,7 @@
   window.PB.accounts = { renderStats: renderStats, refreshAdmin: refreshAdmin };
   window.addEventListener('hashchange', function () {
     route();
-    if (location.hash === '#more' || location.hash === '#account') refreshAdmin(true);
+    if (location.hash === '#more') refreshAdmin(true);
   });
   setInterval(function () {
     if (!document.hidden && !$('view-more').hidden && !$('more-home').hidden) refreshAdmin();

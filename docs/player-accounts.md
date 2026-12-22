@@ -7,22 +7,32 @@ A verified account links to an existing player ID, so no games or Elo need to be
 ## Registration and roster ownership
 
 Allow self-service sign-up in hosted AuthKit. A verified session can access
-one player profile. Under More, choose a roster name to request its history.
+one player profile. Open the Profile dock tab to sign up, request an existing
+roster name, create a profile, sign out, or view your own stats.
 Share the displayed request reference and eight-character private claim code
 with the administrator in person or through a known private contact. Under
 More → Administrator → Player approvals, the admin verifies the player's
 identity independently, opens Verify and approve, and enters the code.
-The code is bound to the exact pending request and its verified WorkOS account;
+The code appears in Profile. It is bound to the exact pending request and its verified WorkOS account;
 it is visible only to that requester and becomes invalid when the request is
 approved, canceled, or declined. This verifies control of the requesting
 account, not ownership of the roster name by itself. The administrator still
 needs to recognize the player or use a contact they already trust. Existing
 pending requests automatically get codes, without another D1 migration.
 
-Players can cancel or check status. A signed-in player sees their own verified
+Players can cancel or check status directly from Profile. A signed-in player sees their own verified
 email in the Player Account heading; it is retrieved from WorkOS, not stored as
 plaintext in D1 or included in public stats. Declining removes the request and
 allows a fresh request. Successful links close competing requests automatically.
+
+After approval, Profile shows the linked player's complete pickup and tournament
+statistics and the existing Elo report. Edit profile allows the linked account
+to change its own unique display name (1–20 characters) without changing the
+player ID, game results or rating. The server derives the target from the
+authenticated session. Guest name corrections are limited to unclaimed players;
+administrators can still correct any name. The shared roster remains under
+More → Players, and existing #players, #account, #my-stats and invite links work.
+No additional database migration is required for this name-only profile editor.
 
 An active invitation reserves the player until revoked or expired. Players
 with no existing record can create a unique public name (1–20 characters).
@@ -64,7 +74,7 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    choose a test roster player and enter the email address you'll sign in with.
    Copy the private link. Open it in a separate browser profile or private tab
    to verify the ordinary player experience. Use **Sign in with email**,
-   enter the WorkOS code, confirm the roster name, then open **My Stats**.
+   enter the WorkOS code, confirm the roster name, then view your stats in **Profile**.
    Check pickup, tournament and Elo against the existing player.
 6. Test on iPhone Safari and desktop and check delivery to iCloud, Outlook and
    Gmail before inviting the group. WorkOS's shared sender is best-effort.

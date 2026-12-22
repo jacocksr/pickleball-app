@@ -25,10 +25,10 @@
 <meta name="twitter:image" content="https://dink-teams.jacocksr.workers.dev/images/og-image.png">
 <script src="theme.js?v=adaptive-status-bar"></script>
 <link rel="stylesheet" href="styles.css?v=adaptive-status-bar"><link rel="stylesheet" href="sync.css"><link rel="stylesheet" href="errors.css"><link rel="stylesheet" href="tournament.css"><link rel="stylesheet" href="league.css"><link rel="stylesheet" href="elo-report.css?v=elo-toggle-sweep">
-<script defer src="store.js?v=hybrid1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=account-diagnostics1"></script><script defer src="accounts.js?v=claim-inline1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
-<link rel="stylesheet" href="accounts.css?v=claim-inline2">
+<script defer src="store.js?v=profile-tab1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=profile-tab1"></script><script defer src="accounts.js?v=profile-tab1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js?v=profile-tab1"></script><script defer src="easter.js"></script>
+<link rel="stylesheet" href="accounts.css?v=profile-tab1">
 </head><body>
-<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g fill="currentColor" stroke="none"><circle cx="12" cy="7.2" r="1.1"/><circle cx="7.6" cy="10" r="1.1"/><circle cx="16.4" cy="10" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="8.4" cy="15" r="1.1"/><circle cx="15.6" cy="15" r="1.1"/><circle cx="12" cy="16.8" r="1.1"/></g></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4v3h-4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol></svg>
+<svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g fill="currentColor" stroke="none"><circle cx="12" cy="7.2" r="1.1"/><circle cx="7.6" cy="10" r="1.1"/><circle cx="16.4" cy="10" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="8.4" cy="15" r="1.1"/><circle cx="15.6" cy="15" r="1.1"/><circle cx="12" cy="16.8" r="1.1"/></g></symbol><symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="7" r="4"/><path d="M4 21v-2a4 4 0 0 1 4-4h8a4 4 0 0 1 4 4v2"/></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4v3h-4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol></svg>
 <header class="top">
 <a class="brand" href="#play" aria-label="DINK TEAMS home"><svg class="ico logo" aria-hidden="true"><use href="#i-ball"/></svg><span class="brand-text"><b>DINK</b> <span>TEAMS</span></span></a>
 <button id="gear" class="iconbtn" type="button" aria-label="Settings" aria-expanded="false" aria-controls="settings"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg></button>
@@ -56,19 +56,77 @@
 <div id="results" class="results"></div>
 </section>
 
+<section class="view" id="view-profile" hidden>
+<h1 class="page-title">My <span class="accent">Profile</span></h1>
+<section class="card account-card" id="account-card" aria-labelledby="account-title">
+<div class="card-head"><span class="account-mark"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg></span><h2 id="account-title" tabindex="-1">Player Account<span id="account-email" class="account-email"></span></h2></div>
+<p class="muted" id="account-description">Checking your player account…</p>
+<div class="profile-welcome" id="profile-welcome" hidden>
+<h3>Your game. Your progress.</h3>
+<p class="muted">Claim your existing player record or create a new one. Your wins, match history and Elo follow you across devices.</p>
+<div class="profile-benefits"><span><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg> Personal stats</span><span><svg class="ico" aria-hidden="true"><use href="#i-trophy"/></svg> League Elo</span></div>
+</div>
+<div class="profile-linked" id="profile-linked" hidden>
+<div class="profile-linked-head"><h3 id="profile-linked-name"></h3><span class="profile-linked-badge"><span aria-hidden="true">✓</span> Linked</span></div>
+<button class="btn profile-edit-toggle" type="button" id="profile-edit-toggle" aria-expanded="false" aria-controls="profile-edit-panel">Edit profile</button>
+<div class="account-inline" id="profile-edit-panel" aria-hidden="true" inert><div class="account-inline-inner">
+<form id="profile-edit-form" class="account-inline-panel" novalidate>
+<label class="field">Player display name<input id="profile-edit-name" type="text" maxlength="20" autocomplete="off" autocapitalize="words" enterkeyhint="done" required></label>
+<p class="muted hint">Your games, stats and Elo stay linked to the same player.</p>
+<div class="row"><button class="btn primary" type="submit" id="profile-edit-save">Save profile</button><button class="btn" type="button" id="profile-edit-cancel">Cancel</button></div>
+<p class="status" id="profile-edit-status" role="status" hidden></p>
+</form></div></div></div>
+<div id="profile-options" hidden>
+<form id="profile-request">
+<label class="field">Already on the roster?<select id="profile-player" required></select></label>
+<button class="btn primary" type="submit">Request my existing stats</button>
+</form>
+<details><summary>New to the roster?</summary>
+<form id="profile-create">
+<label class="field">Public player name<input required maxlength="20" id="profile-name" autocomplete="off"></label>
+<p class="muted">This creates a new public record with no game history. If your name is missing above, check with an administrator first.</p>
+<button class="btn primary" type="submit">Create my profile</button>
+</form></details>
+</div>
+<div id="profile-pending" hidden>
+<div class="claim-proof" id="profile-proof" hidden>
+<div class="claim-proof-heading"><span class="claim-proof-label">Your private claim code</span><span class="muted hint" id="profile-request-ref"></span></div>
+<div class="claim-proof-row"><output id="profile-code" aria-label="Your claim code"></output><button class="btn small" type="button" id="profile-copy-code">Copy code</button></div>
+<p class="muted hint">Give this one-time code only to your administrator in person or through a known private contact.</p>
+</div>
+<div class="row"><button class="btn" type="button" id="profile-refresh">Check status</button>
+<button class="btn danger" type="button" id="profile-cancel">Cancel request</button></div>
+</div>
+<div class="row account-actions">
+<a id="account-sign-in" class="btn primary" href="/api/account/sign-in">Sign up or sign in with email</a>
+<button id="account-sign-out" class="btn" type="button" hidden>Sign out</button>
+</div>
+<p class="muted hint" id="profile-guest-note" hidden>You can still play and browse shared stats without an account.</p>
+<button class="btn" id="profile-retry" type="button" hidden>Try again</button>
+<div class="account-claim" id="account-claim" hidden><p id="account-claim-player"></p>
+<div class="row"><button id="account-confirm" class="btn primary" type="button">Link my player</button><button id="account-dismiss" class="btn danger" type="button">Cancel</button></div></div>
+<p id="account-status" class="status" role="status" hidden></p>
+</section>
+<section id="account-stats-panel" class="panel" aria-label="My player statistics" hidden>
+<p id="account-stats-loading" class="muted" role="status">Loading your stats…</p>
+<div id="account-stats-detail" hidden></div>
+</section>
+</section>
+
 <section class="view" id="view-players" hidden>
+<a class="more-back" href="#more"><span aria-hidden="true">‹</span> Back to More</a>
 <h1 class="page-title">Players</h1>
 <div class="panel">
 <form id="pForm" class="add-form" autocomplete="off"><label for="pName" class="sr-only">New player name</label><input id="pName" type="text" maxlength="20" placeholder="Add a new player" autocapitalize="words"><button class="btn primary" type="submit">Add</button></form>
 <p id="pMsg" class="status" role="status" aria-live="polite"></p>
-<p class="muted hint">Everyone sees this list. Use the switch to mark who is here today. Tap Edit to fix a name. Swipe a row left to ask for a player to be deleted. Only an administrator can delete.</p>
+<p class="muted hint">Everyone sees this list. Use the switch to mark who is here today. Tap Edit to fix an unclaimed name. Claimed profiles can be edited by their owner or an administrator. Swipe a row left to ask for a player to be deleted. Only an administrator can delete.</p>
 <ul id="roster" class="roster"></ul>
 <p id="rosterEmpty" class="muted empty">No players saved yet.</p>
 </div></section>
 
 <section class="view" id="view-stats" hidden>
 <h1 class="page-title">Win / Loss <span class="accent">Stats</span></h1>
-<a class="account-shortcut" href="#my-stats" id="account-stats-link" hidden><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg> My Stats <span aria-hidden="true">›</span></a>
+<a class="account-shortcut" href="#profile" id="account-stats-link" hidden><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg> My Stats <span aria-hidden="true">›</span></a>
 <div id="statFilters">
 <div class="stat-period-actions">
 <button class="btn small stat-period-toggle" type="button" id="statPeriodToggle" aria-controls="statPeriodForm" aria-expanded="false" aria-label="Dates: All time">
@@ -162,39 +220,11 @@
 <section class="view" id="view-more" hidden>
 <div id="more-home">
 <h1 class="page-title">More</h1>
-<section class="card account-card" id="account-card" aria-labelledby="account-title" hidden>
-<div class="card-head"><span class="account-mark"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span><h2 id="account-title" tabindex="-1">Player Account<span id="account-email" class="account-email"></span></h2></div>
-<p class="muted" id="account-description">Link your roster name to get to your stats from any device.</p>
-<div id="profile-options" hidden>
-<form id="profile-request">
-<label class="field">Already on the roster?<select id="profile-player" required></select></label>
-<button class="btn primary" type="submit">Request my existing stats</button>
-</form>
-<details><summary>New to the roster?</summary>
-<form id="profile-create">
-<label class="field">Public player name<input required maxlength="20" id="profile-name" autocomplete="off"></label>
-<p class="muted">This creates a new public record with no game history. If your name is missing above, check with an administrator first.</p>
-<button class="btn primary" type="submit">Create my profile</button>
-</form></details>
-</div>
-<div id="profile-pending" hidden>
-<div class="claim-proof" id="profile-proof" hidden>
-<div class="claim-proof-heading"><span class="claim-proof-label">Your private claim code</span><span class="muted hint" id="profile-request-ref"></span></div>
-<div class="claim-proof-row"><output id="profile-code" aria-label="Your claim code"></output><button class="btn small" type="button" id="profile-copy-code">Copy code</button></div>
-<p class="muted hint">Give this one-time code only to your administrator in person or through a known private contact.</p>
-</div>
-<div class="row"><button class="btn" type="button" id="profile-refresh">Check status</button>
-<button class="btn danger" type="button" id="profile-cancel">Cancel request</button></div>
-</div>
-<div class="row account-actions">
-<a id="account-sign-in" class="btn primary" href="/api/account/sign-in">Sign up or sign in with email</a>
-<a id="account-open-stats" class="btn primary" href="#my-stats" hidden>My Stats</a>
-<button id="account-sign-out" class="btn" type="button" hidden>Sign out</button>
-</div>
-<div class="account-claim" id="account-claim" hidden><p id="account-claim-player"></p>
-<div class="row"><button id="account-confirm" class="btn primary" type="button">Link my player</button><button id="account-dismiss" class="btn danger" type="button">Cancel</button></div></div>
-<p id="account-status" class="status" role="status" hidden></p>
-</section>
+<a id="more-players-link" class="card more-link" href="#players">
+<span class="more-link-icon"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg></span>
+<span class="more-link-copy"><strong>Players</strong><span class="muted">View and manage the shared roster</span></span>
+<span class="more-link-chevron" aria-hidden="true">›</span>
+</a>
 <a id="more-history-link" class="card more-link" href="#history">
 <span class="more-link-icon"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></span>
 <span class="more-link-copy"><strong>History</strong><span class="muted">Past games, scores, and errors</span></span>
@@ -246,13 +276,6 @@
 <div class="card"><div class="card-head"><span class="emoji" aria-hidden="true">&#8505;&#65039;</span><h2>About</h2></div>
 <p class="muted">Groups of 4 play doubles. Two left over play singles. Set how many courts you have and only that many matches are played. Everyone else waits, and the players who have waited longest go first in the next round.</p></div>
 </div>
-<section id="more-my-stats" aria-labelledby="my-stats-heading" hidden>
-<a class="more-back btn account-back" href="#account"><span aria-hidden="true">‹</span> Back to account</a>
-<h1 class="page-title" id="my-stats-heading" tabindex="-1">My <span class="accent">Stats</span></h1>
-<div id="account-stats-panel" class="panel">
-<p id="account-stats-loading" class="muted" role="status">Checking your player account…</p>
-<div id="account-stats-detail" hidden></div>
-</div></section>
 <section id="more-history" aria-labelledby="history-title" hidden>
 <a class="more-back" href="#more"><span aria-hidden="true">‹</span> Back to More</a>
 <h1 class="page-title" id="history-title" tabindex="-1">History</h1>
@@ -284,7 +307,7 @@
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <nav class="dock" aria-label="Main"><span id="dockInd" class="dock-ind" aria-hidden="true"></span>
-<a href="#players" data-tab="players"><svg class="ico" aria-hidden="true"><use href="#i-users"/></svg><span class="lbl">Players</span></a>
+<a href="#profile" data-tab="profile"><svg class="ico" aria-hidden="true"><use href="#i-user"/></svg><span class="lbl">Profile</span></a>
 <a href="#stats" data-tab="stats"><svg class="ico" aria-hidden="true"><use href="#i-chart"/></svg><span class="lbl">Stats</span></a>
 <a href="#play" data-tab="play" class="play"><span class="bubble"><svg class="ico" aria-hidden="true"><use href="#i-ball"/></svg></span><span class="lbl">Play</span></a>
 <a href="#league" data-tab="league"><svg class="ico" aria-hidden="true"><use href="#i-trophy"/></svg><span class="lbl">League</span></a>

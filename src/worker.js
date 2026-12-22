@@ -325,8 +325,12 @@ async function readData(db, req, env) {
   const admin = await isAdmin(req, env);
   const gameColumns = 'g.id,g.ts,g.type,g.winner,g.score_a,g.score_b';
   const recentGames = ' WHERE g.deleted_at IS NULL ORDER BY g.ts DESC, g.id DESC LIMIT 3000';
+  const hasLinks = !!await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='player_account_links'").first();
+  const roster = hasLinks
+    ? 'SELECT p.id,p.name,EXISTS(SELECT 1 FROM player_account_links l WHERE l.player_id=p.id AND l.workos_user_id IS NOT NULL) AS nameLocked FROM players p WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE'
+    : 'SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE';
   const res = await db.batch([
-    db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
+    db.prepare(roster),
     db.prepare(admin
       ? `SELECT ${gameColumns}, COALESCE(g.updated_at,g.created_at) AS revision, r.game_id IS NOT NULL AS rated,
           (${SCORED_DOUBLES} AND ${LEAGUE_DOUBLES_SIDES}) AS canRate

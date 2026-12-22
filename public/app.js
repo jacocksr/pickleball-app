@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var P = window.PB.store;
-  var TABS = ['players', 'stats', 'play', 'league', 'more'];
+  var TABS = ['profile', 'players', 'stats', 'play', 'league', 'more'];
   var TIMES = String.fromCharCode(215);
   var FLIP = String.fromCharCode(0x21C4);
   var MEDALS = [0x1F947, 0x1F948, 0x1F949].map(function (c) { return String.fromCodePoint(c); });
@@ -943,7 +943,7 @@
     var back = h('button', 'btn small', '\u2039 All players');
     back.type = 'button';
     back.addEventListener('click', onBack);
-    var title = h('h2', null, d.name);
+    var title = h('h2', null, mine ? 'Your stats' : d.name);
     title.tabIndex = -1;
     title.id = mine ? 'my-player-title' : 'playerTitle';
     if (!mine) head.appendChild(back);
@@ -952,7 +952,8 @@
     ed.type = 'button';
     ed.setAttribute('aria-label', 'Edit name for ' + d.name);
     ed.addEventListener('click', function () { editName(head, ed, d); });
-    if (!mine) head.appendChild(ed);
+    var rosterEntry = P.state().players.find(function (p) { return p.id === id; });
+    if (!mine && (P.isAdmin() || !rosterEntry || !rosterEntry.nameLocked)) head.appendChild(ed);
     box.appendChild(head);
     box.appendChild(window.PB.eloReport.button(id, d.name, box.id));
     if (day) box.appendChild(h('p', 'muted hint', statsPeriodLabel(day)));
@@ -1518,13 +1519,14 @@
   function show(tab, animate) {
     // Keep old History bookmarks working, but show the page under More.
     var history = tab === 'history', wasHistory = current === 'more' && !$('more-history').hidden;
-    var myStats = tab === 'my-stats', account = tab === 'account' || /^account-error(?:=|$)/.test(tab) || /^claim=/.test(tab);
-    if (history || account || myStats) tab = 'more';
+    var wasRoster = current === 'players';
+    var account = tab === 'account' || tab === 'my-stats' || /^account-error(?:=|$)/.test(tab) || /^claim=/.test(tab);
+    if (history) tab = 'more';
+    if (account) tab = 'profile';
     var tournament = tab === 'tournament';
     if (tournament) tab = 'league';
     if (TABS.indexOf(tab) < 0) tab = 'play';
-    $('more-home').hidden = history || myStats;
-    $('more-my-stats').hidden = !myStats;
+    $('more-home').hidden = history;
     if (wasHistory && !history && closeHistoryElo) closeHistoryElo(false);
     $('more-history').hidden = !history;
     var leagueSwitch = animate && current === 'league' && tab === 'league' && $('view-tournament').hidden === tournament;
@@ -1533,14 +1535,14 @@
     if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
     TABS.forEach(function (t) { $('view-' + t).hidden = t !== tab; });
     Array.prototype.forEach.call(dock.querySelectorAll('a'), function (a) {
-      if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.dataset.tab === (tab === 'players' ? 'more' : tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     if (tab === 'stats') { renderStats(); fitLeader(); }
     if (history) {
       renderHistory();
       if (animate) $('history-title').focus({ preventScroll: true });
-    } else if (myStats && animate) {
-      $('my-stats-heading').focus({ preventScroll: true });
+    } else if (tab === 'more' && wasRoster && animate) {
+      $('more-players-link').focus({ preventScroll: true });
     } else if (tab === 'more' && wasHistory && animate) {
       $('more-history-link').focus({ preventScroll: true });
     }
@@ -1793,6 +1795,12 @@
   $('roster').parentNode.insertBefore(pcard, $('pForm'));
   renderAll();
   renderResults(false);
+  try {
+    if (sessionStorage.getItem('dink-return-profile')) {
+      sessionStorage.removeItem('dink-return-profile');
+      if (!location.hash) history.replaceState(null, '', '#profile');
+    }
+  } catch (e) {}
   show(location.hash.slice(1), false);
   sync();
   setInterval(function () { if (!document.hidden) sync(); }, 45000);

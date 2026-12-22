@@ -94,3 +94,29 @@
 
 .claim-proof-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
 .claim-proof-heading .hint{margin:0;font-variant-numeric:tabular-nums;font-size:.76rem}
+
+/* Profile is the personal home; the same account and stats components remain
+   usable when a player returns from an older bookmark or invitation link. */
+#view-profile .account-card{padding:clamp(16px,4vw,24px)}
+#view-profile .account-mark{width:42px;height:42px;flex-basis:42px;border-radius:15px}
+#view-profile .account-mark .ico{width:26px;height:26px}
+#view-profile .account-description{line-height:1.45}
+.profile-welcome{margin:1rem 0;border:1px solid var(--line);background:linear-gradient(135deg,var(--brand-soft),var(--card));border-radius:18px;padding:clamp(14px,4vw,20px);animation:account-in .24s var(--ease) both}
+.profile-welcome h3{color:var(--navy);font-size:clamp(1.15rem,4.4vw,1.45rem);line-height:1.2;letter-spacing:-.02em}
+.profile-benefits{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:.8rem}
+.profile-benefits span{display:inline-flex;align-items:center;gap:.35rem;font-size:.84rem;font-weight:700;color:var(--ok);background:var(--card);border:1px solid var(--line);padding:.45rem .7rem;border-radius:999px}
+.profile-benefits .ico{width:17px;height:17px}
+#view-profile .profile-signed-out #account-sign-in{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;text-align:center}
+#profile-guest-note{font-size:.84rem;line-height:1.45}
+.profile-linked{margin:1rem 0 .6rem;padding:1rem;border:1px solid var(--line);background:var(--page);border-radius:16px;animation:account-in .24s var(--ease) both}
+.profile-linked-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem}
+.profile-linked-head h3{font-size:clamp(1.35rem,5vw,1.7rem);color:var(--navy);overflow-wrap:anywhere}
+.profile-linked-badge{display:inline-flex;gap:.3rem;align-items:center;font-size:.82rem;font-weight:700;background:var(--brand-soft);color:var(--ok);border:1px solid var(--line);border-radius:999px;padding:.25rem .65rem}
+#profile-edit-toggle{width:100%;text-align:center;background:var(--card);color:var(--ok);border:1px solid var(--line)}
+#profile-edit-toggle[aria-expanded=true]{background:var(--brand-soft);border-color:var(--brand)}
+#profile-edit-form .field{max-width:none}
+#profile-edit-form input{margin-top:.35rem}
+#profile-edit-form .row{margin-top:.6rem}
+#account-stats-panel .dhead h2{font-size:1.18rem}
+#account-stats-panel[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.profile-welcome,.profile-linked{animation:none}}
