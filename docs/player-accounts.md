@@ -34,10 +34,13 @@ administrators can still correct any name. The shared roster remains under
 More → Players, and existing #players, #account, #my-stats and invite links work.
 Profile appearance adds preset avatars, name fonts and accent colors, plus an
 optional 256px JPEG thumbnail. Uploads are cropped and re-encoded in the browser
-before submission; original files and metadata are not stored. The appearance is
-private to the linked account and is not returned by shared stats or admin lists.
-The name and appearance save together; another account cannot access an uploaded
-photo even if it later claims the same roster ID. The worker creates the additive
+before submission; original files and metadata are not stored. The selected avatar, name font and accent are public player-card preferences;
+uploaded photos are private by default and never included in the roster payload.
+A linked owner can explicitly enable “Show my photo on player cards” to share
+a resized thumbnail publicly through a separate image route. Turning sharing off
+or unlinking the account removes public access; changing photos resets consent.
+The name and appearance save together; another account cannot inherit a previous
+owner’s uploaded photo or sharing permission if it later claims the same roster ID. The worker creates the additive
 profile-style table idempotently on startup; the equivalent SQL migration
 [0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql)
 can also be applied explicitly.
@@ -46,6 +49,8 @@ adds the Garnet palette and support for bundled image avatars. Existing styles
 and uploaded photos remain readable from v1 until the owner's next save; that
 save writes the v2 preference and retires only the redundant v1 row in one
 transaction, with no roster or result changes.
+[0007_player_profile_photo_sharing.sql](../migrations/0007_player_profile_photo_sharing.sql)
+adds a separate opt-in consent table; existing uploads remain private.
 
 ### Add built-in WebP avatars
 
@@ -60,7 +65,14 @@ hyphenated filenames, e.g. `club-mascot.webp`. Add a record to
 The ID must match the filename stem exactly. The browser and server use this
 curated catalog (no remote links). The gallery stays hidden when empty;
 a preset selection stores only its ID, not a separate copy of the image.
-Only the account owner can see their own selected avatar in Profile.
+Preset art is visible in shared player cards. Animated WebP is preferred over
+GIF for file size and image quality. Use `club-mascot.webp` for the looping
+animation and `club-mascot-still.webp` for a static first frame, with catalog
+entry `{"id":"club-mascot","label":"Club mascot","animated":true}`.
+For GIF use `club-mascot.gif`, the same still WebP, and include
+`"format":"gif","animated":true`. The still image is selected automatically for
+Reduce Motion. Target 256–384px square, 1–3 seconds per seamless cycle, and
+ideally less than 200 KB per animation. Avoid flashing/strobing content.
 
 An active invitation reserves the player until revoked or expired. Players
 with no existing record can create a unique public name (1–20 characters).
@@ -83,8 +95,9 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    [0003_player_accounts.sql](../migrations/0003_player_accounts.sql) then
    [0004_player_requests.sql](../migrations/0004_player_requests.sql) and
    [0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql) and
-   [0006_player_profile_style_options.sql](../migrations/0006_player_profile_style_options.sql) before
-   enabling the new routes. All four are safe to reapply. Do not replay the
+   [0006_player_profile_style_options.sql](../migrations/0006_player_profile_style_options.sql) and
+   [0007_player_profile_photo_sharing.sql](../migrations/0007_player_profile_photo_sharing.sql) before
+   enabling the new routes. All five are safe to reapply. Do not replay the
    older migrations if their changes were applied by hand.
 4. Use the WorkOS **Staging** Client ID (`client_…`) and API key (`sk_test_…`)
    for this preview only, via the

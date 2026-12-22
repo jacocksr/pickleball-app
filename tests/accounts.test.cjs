@@ -292,7 +292,28 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal((await gives(200, account)).appearance, undefined);
   assert.equal((await gives(200, account, null, { admin: true })).appearance, undefined);
   assert.equal((await gives(200, account, null, { cookie: wrong })).appearance, undefined);
-  assert.ok(!JSON.stringify(await gives(200, '/api/data')).includes(image));
+  const sharedRoster = await gives(200, '/api/data');
+  assert.deepEqual(sharedRoster.players.find(p => p.id === 1).appearance, { avatar: 'initials', font: 'classic', color: 'garnet' });
+  assert.ok(!JSON.stringify(sharedRoster).includes(image));
+  assert.ok(!JSON.stringify(sharedRoster).includes('user_ava'));
+  assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+  // A legacy/private photo never becomes public by upgrading. Sharing is an
+  // explicit owner choice, with a separately requested image and no roster bytes.
+  await gives(200, profile, { ...update, appearance: { ...style, sharePhoto: true } }, { cookie: ava });
+  const shared = (await gives(200, '/api/data')).players.find(p => p.id === 1).appearance;
+  assert.equal(shared.avatar, 'photo');
+  assert.ok(Number.isSafeInteger(shared.photoRevision));
+  assert.equal(shared.photo, undefined);
+  assert.equal((await gives(200, account, null, { cookie: ava })).appearance.sharePhoto, true);
+  const art = await req('/api/player-avatar?player=1');
+  assert.equal(art.status, 200);
+  assert.equal(art.headers.get('content-type'), 'image/jpeg');
+  assert.equal(art.headers.get('cache-control'), 'no-store');
+  assert.equal(Buffer.from(await art.arrayBuffer()).toString('base64'), image.split(',')[1]);
+  assert.equal((await req('/api/player-avatar?player=2')).status, 404);
+  await gives(200, profile, update, { cookie: ava });
+  assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+  assert.equal((await gives(200, '/api/data')).players.find(p => p.id === 1).appearance.avatar, 'initials');
   assert.ok(!JSON.stringify(await gives(200, roster, null, { admin: true })).includes(image));
   assert.ok(!JSON.stringify(sqlite.prepare('SELECT * FROM audit').all()).includes(image));
   const otherSession = await login('user_ava', 'AVA@example.net');
@@ -302,6 +323,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal(combined.player.name, 'Ava Ace');
   assert.deepEqual(combined.appearance, withoutPhoto);
   assert.equal(sqlite.prepare('SELECT photo FROM player_profile_styles_v2 WHERE workos_user_id=?').get('user_ava').photo, null);
+  assert.deepEqual((await gives(200, '/api/data')).players.find(p => p.id === 1).appearance, { avatar: 'ball', font: 'sport', color: 'blue' });
   await gives(200, profile, update, { cookie: ava });
   const renamedReport = await gives(200, '/api/league/report?player=1');
   assert.equal(renamedReport.name, 'Ava Champion');
@@ -332,6 +354,10 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.doesNotMatch(JSON.stringify(sqlite.prepare('SELECT * FROM player_account_sessions').all()), /do-not-store-this|other@example/);
   assert.deepEqual(await gives(200, '/api/league/report?player=1'), leagueBefore);
   assert.equal((await gives(200, '/api/data')).games.find(g => g.id === game.id).winner, 'a');
+  // No stale styles from an unlinked account may decorate a roster record.
+  await gives(200, roster, { action: 'unlink', playerId: 1 }, { admin: true });
+  assert.equal((await gives(200, '/api/data')).players.find(p => p.id === 1).appearance, undefined);
+  assert.equal((await req('/api/player-avatar?player=1')).status, 404);
 });
 
 test('default avatar IDs are allowlisted and do not retain uploaded photos', async () => {

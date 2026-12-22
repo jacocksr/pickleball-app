@@ -1,0 +1,127 @@
+(function () {
+  'use strict';
+  var P = window.PB.store, catalog = null, request = null;
+  var avatars = ['initials','ball','trophy','player','photo'];
+  var fonts = ['dink','sport','classic'], colors = ['mint','blue','gold','plum','coral','slate','garnet'];
+  function isPreset(value) { return typeof value === 'string' && /^preset:[a-z0-9][a-z0-9-]{0,39}$/.test(value); }
+  function appearanceOf(value, privatePhoto) {
+    value = value || {};
+    var avatar = avatars.includes(value.avatar) || isPreset(value.avatar) ? value.avatar : 'initials';
+    var photo = privatePhoto && typeof value.photo === 'string' && value.photo.startsWith('data:image/jpeg;base64,') && value.photo.length <= 80000 ? value.photo : null;
+    var revision = !privatePhoto && Number.isSafeInteger(value.photoRevision) && value.photoRevision > 0 ? value.photoRevision : null;
+    if (avatar === 'photo' && !photo && !revision) avatar = 'initials';
+    return { avatar: avatar, font: fonts.includes(value.font) ? value.font : 'dink',
+      color: colors.includes(value.color) ? value.color : 'mint', photo: avatar === 'photo' ? photo : null,
+      ...(avatar === 'photo' && revision ? { photoRevision: revision } : {}),
+      ...(avatar === 'photo' && photo && value.sharePhoto === true ? { sharePhoto: true } : {}) };
+  }
+  function initials(name) {
+    var words = String(name || '').trim().split(/\s+/).filter(Boolean);
+    if (!words.length) return '?';
+    return (words.length > 1 ? Array.from(words[0])[0] + Array.from(words[words.length - 1])[0] : Array.from(words[0]).slice(0, 2).join('')).toUpperCase();
+  }
+  function loadCatalog() {
+    if (catalog) return Promise.resolve(catalog);
+    if (request) return request;
+    request = fetch('/images/avatars/catalog.json', { cache: 'no-store' }).then(function (res) {
+      if (!res.ok) throw new Error('Catalog unavailable');
+      return res.json();
+    }).then(function (entries) {
+      var seen = new Set();
+      catalog = (Array.isArray(entries) ? entries : []).filter(function (entry) {
+        if (!entry || !isPreset('preset:' + entry.id) || typeof entry.id !== 'string' ||
+            typeof entry.label !== 'string' || !entry.label.trim() || entry.label.length > 40 || seen.has(entry.id)) return false;
+        seen.add(entry.id);
+        return true;
+      }).map(function (entry) {
+        return { id: entry.id, label: entry.label, format: entry.format === 'gif' ? 'gif' : 'webp', animated: entry.animated === true || entry.format === 'gif' };
+      });
+      return catalog;
+    }).catch(function () { return []; }).finally(function () { request = null; });
+    return request;
+  }
+  // Animated presets carry a still WebP poster. The browser itself selects
+  // the motion source, including when the system's Reduce Motion changes.
+  function presetArt(entry, fallback) {
+    var img = document.createElement('img');
+    img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+    img.onerror = fallback;
+    var base = '/images/avatars/' + entry.id;
+    if (!entry.animated) { img.src = base + '.webp'; return img; }
+    var picture = document.createElement('picture'), source = document.createElement('source');
+    source.media = '(prefers-reduced-motion: no-preference)';
+    source.srcset = base + '.' + entry.format;
+    img.src = base + '-still.webp';
+    picture.append(source, img);
+    return picture;
+  }
+  function paintAvatar(avatarEl, name, appearance, playerId) {
+    var key = appearance.avatar === 'photo' ? appearance.photo || 'photo:' + playerId + ':' + appearance.photoRevision : appearance.avatar + ':' + initials(name);
+    if (avatarEl.profileKey === key) return;
+    avatarEl.profileKey = key;
+    avatarEl.replaceChildren();
+    function fallback() { if (avatarEl.profileKey === key) avatarEl.textContent = initials(name); }
+    if (appearance.avatar === 'photo' && (appearance.photo || appearance.photoRevision)) {
+      var img = document.createElement('img');
+      img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.onerror = fallback;
+      img.src = appearance.photo || '/api/player-avatar?player=' + encodeURIComponent(playerId) + '&v=' + appearance.photoRevision;
+      avatarEl.appendChild(img);
+    } else if (isPreset(appearance.avatar)) {
+      fallback();
+      function show(entries) {
+        if (avatarEl.profileKey !== key) return;
+        var entry = entries.find(function (e) { return 'preset:' + e.id === appearance.avatar; });
+        if (entry) avatarEl.replaceChildren(presetArt(entry, fallback));
+      }
+      if (catalog) show(catalog); else loadCatalog().then(show);
+    } else if (appearance.avatar === 'initials') fallback();
+    else {
+      var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+      svg.setAttribute('class', 'ico'); svg.setAttribute('aria-hidden', 'true');
+      var use = document.createElementNS('http://www.w3.org/2000/svg', 'use');
+      use.setAttribute('href', '#' + ({ ball: 'i-ball', trophy: 'i-trophy', player: 'i-user' }[appearance.avatar]));
+      svg.appendChild(use); avatarEl.appendChild(svg);
+    }
+  }
+  function paintIdentity(root, nameEl, avatarEl, name, appearance, playerId) {
+    root.dataset.color = appearance.color;
+    root.dataset.font = appearance.font;
+    nameEl.textContent = name;
+    paintAvatar(avatarEl, name, appearance, playerId);
+  }
+  // Resolve by stable ID against the current roster, never by a historical
+  // snapshot's name. No account/session data is available to shared cards.
+  function node(player, options) {
+    options = options || {};
+    var entry = P.state().players.find(function (p) { return p.id === player.id; });
+    var appearance = appearanceOf(entry && entry.appearance, false);
+    var root = document.createElement('span'), avatar = document.createElement('span'), name = document.createElement('span');
+    root.className = 'profile-identity player-identity' + (entry && entry.appearance ? ' identity-customized' : '') + (options.compact ? ' identity-compact' : '') + (options.card ? ' identity-card' : '');
+    avatar.className = 'profile-avatar'; avatar.setAttribute('aria-hidden', 'true');
+    name.className = 'profile-name';
+    // Never change the historical display name or scores; only its styling.
+    root.dataset.identityPlayer = String(player.id);
+    root.identityName = player.name;
+    root.append(avatar, name);
+    paintIdentity(root, name, avatar, player.name, appearance, player.id);
+    return root;
+  }
+  function team(players, separator, options) {
+    var result = document.createElement('span'); result.className = 'identity-team';
+    players.forEach(function (p, i) {
+      if (i && separator) result.append(document.createTextNode(separator));
+      result.append(node(p, options || { compact: true }));
+    });
+    return result;
+  }
+  function refresh() {
+    var roster = new Map(P.state().players.map(function (p) { return [String(p.id), p]; }));
+    document.querySelectorAll('.player-identity[data-identity-player]').forEach(function (root) {
+      var entry = roster.get(root.dataset.identityPlayer);
+      var appearance = appearanceOf(entry && entry.appearance, false);
+      root.classList.toggle('identity-customized', !!(entry && entry.appearance));
+      paintIdentity(root, root.querySelector('.profile-name'), root.querySelector('.profile-avatar'), root.identityName, appearance, root.dataset.identityPlayer);
+    });
+  }
+  window.PB.identity = { refresh: refresh, node: node, team: team, appearanceOf: appearanceOf, paint: paintIdentity, loadCatalog: loadCatalog, presetArt: presetArt };
+})();

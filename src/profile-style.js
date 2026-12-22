@@ -1,7 +1,7 @@
 import avatarCatalog from '../public/images/avatars/catalog.json' with { type: 'json' };
 
-// Small, private, owner-scoped preferences; no public roster data or uploaded
-// originals. Shared roster IDs and WorkOS identities remain independent.
+// Owner-scoped preferences. Only the allowlisted visual fields are projected
+// into the roster; uploaded photos require separate explicit permission.
 export const PROFILE_STYLE_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_styles (
   workos_user_id TEXT PRIMARY KEY,
   player_id INTEGER NOT NULL,
@@ -21,6 +21,10 @@ export const PROFILE_STYLE_V2_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profil
   photo TEXT,
   updated_at INTEGER NOT NULL,
   CHECK ((avatar='photo' AND photo IS NOT NULL AND length(photo)<=80000) OR (avatar<>'photo' AND photo IS NULL))
+)`;
+export const PROFILE_PHOTO_SHARING_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_photo_sharing (
+  workos_user_id TEXT PRIMARY KEY,
+  player_id INTEGER NOT NULL
 )`;
 export const DEFAULT_APPEARANCE = Object.freeze({ avatar: 'initials', font: 'dink', color: 'mint', photo: null });
 const AVATARS = new Set(['initials','ball','trophy','player','photo']);
@@ -71,7 +75,7 @@ export function validateAppearance(value, need, presets = PRESETS) {
   need(allowedAvatar(value.avatar, presets) && FONTS.has(value.font) && COLORS.has(value.color), 'Choose a supported avatar, name style and accent.');
   const photo = value.avatar === 'photo' ? value.photo : null;
   need(value.avatar !== 'photo' || boundedJpeg(photo), 'Upload a square profile photo using the image picker.');
-  return { avatar: value.avatar, font: value.font, color: value.color, photo };
+  return { avatar: value.avatar, font: value.font, color: value.color, photo, ...(value.avatar === 'photo' && value.sharePhoto === true ? { sharePhoto: true } : {}) };
 }
 
 export async function readAppearance(db, workosUserId, playerId) {
@@ -82,5 +86,27 @@ export async function readAppearance(db, workosUserId, playerId) {
     .bind(workosUserId, playerId).first();
   if (!row || !allowedAvatar(row.avatar) || !FONTS.has(row.font) || !COLORS.has(row.color) ||
       (row.avatar === 'photo' && !boundedJpeg(row.photo))) return { ...DEFAULT_APPEARANCE };
-  return { avatar: row.avatar, font: row.font, color: row.color, photo: row.avatar === 'photo' ? row.photo : null };
+  const shared = current && row.avatar === 'photo' && await db.prepare('SELECT 1 FROM player_profile_photo_sharing WHERE workos_user_id=? AND player_id=?').bind(workosUserId, playerId).first();
+  return { avatar: row.avatar, font: row.font, color: row.color, photo: row.avatar === 'photo' ? row.photo : null, ...(shared ? { sharePhoto: true } : {}) };
+}
+
+
+// Only linked, active player IDs are eligible; no email, account IDs, session
+// data or photo bytes are selected into the public roster.
+export function publicAppearance(row) {
+  if (!row.avatar || !FONTS.has(row.font) || !COLORS.has(row.color)) return null;
+  const sharedPhoto = row.avatar === 'photo' && Number.isSafeInteger(row.photoRevision) && row.photoRevision > 0;
+  const avatar = sharedPhoto || (row.avatar !== 'photo' && allowedAvatar(row.avatar)) ? row.avatar : 'initials';
+  return { avatar, font: row.font, color: row.color, ...(sharedPhoto ? { photoRevision: row.photoRevision } : {}) };
+}
+
+export async function sharedPhotoBytes(db, playerId) {
+  if (!await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='player_account_links'").first()) return null;
+  const row = await db.prepare(`SELECT v.photo FROM player_profile_styles_v2 v
+    JOIN player_profile_photo_sharing s ON s.workos_user_id=v.workos_user_id AND s.player_id=v.player_id
+    JOIN player_account_links l ON l.workos_user_id=v.workos_user_id AND l.player_id=v.player_id
+    JOIN players p ON p.id=v.player_id AND p.deleted_at IS NULL
+    WHERE v.player_id=? AND v.avatar='photo'`).bind(playerId).first();
+  if (!row || !boundedJpeg(row.photo)) return null;
+  return Uint8Array.from(atob(row.photo.slice('data:image/jpeg;base64,'.length)), c => c.charCodeAt(0));
 }

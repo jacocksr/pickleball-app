@@ -37,6 +37,7 @@
         rules.matchLabel(options.rounds, feed[0], feed[1]) : '';
       var name = el('span', 'tp-br-name', entrant !== null ? options.teamName(entrant) :
         match.bye ? 'Bye' : source || 'TBD');
+      if (entrant !== null && options.teamIdentity) name.replaceChildren(options.teamIdentity(entrant));
       if (winner) {
         var check = el('span', '', '✓ ');
         check.setAttribute('aria-hidden', 'true');

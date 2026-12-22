@@ -254,3 +254,63 @@
 .profile-preset-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,4.6rem),1fr));gap:.4rem}
 .profile-preset-option>span{min-height:78px;overflow-wrap:anywhere}
 .profile-preset-option img{width:44px;height:44px;object-fit:cover;border-radius:50%;border:1px solid var(--line);background:var(--card)}
+
+/* Shared player-card identities. Compact variants preserve score columns and
+   team/winner colors; the player's palette is scoped to their name/avatar. */
+.player-identity{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;vertical-align:middle;text-align:start}
+.player-identity .profile-avatar{width:32px;height:32px;font-size:.78rem;border-width:1.5px}
+.player-identity .profile-avatar .ico{width:18px;height:18px}
+.player-identity .profile-name{font-size:inherit;line-height:1.2;letter-spacing:0;white-space:normal;overflow-wrap:anywhere}
+.player-identity.identity-compact{gap:4px}
+.player-identity.identity-compact .profile-avatar{width:23px;height:23px;font-size:.59rem;border-width:1px}
+.player-identity.identity-compact .profile-avatar .ico{width:13px;height:13px}
+.profile-avatar picture{width:100%;height:100%;display:block}
+.identity-team{display:inline;max-width:100%;overflow-wrap:anywhere}
+.identity-team .player-identity{margin-block:2px}
+.chip.identity-roster-chip{background:var(--profile-tint);border-color:var(--profile-edge);padding:5px 6px 5px 7px;max-width:100%}
+.chip.identity-roster-chip>button{flex:none}
+.chip .player-identity{max-width:calc(100% - 34px)}
+.reg.identity-roster-chip{display:inline-flex;align-items:center;gap:5px;border-color:var(--profile-edge);color:var(--profile-ink);max-width:100%}
+.reg.identity-roster-chip:hover{background:var(--profile-tint)}
+.side .player-identity{width:100%}
+.side .player-identity .profile-name{font-weight:750}
+.side .btn .player-identity{width:auto}
+.rname .player-identity{font-size:1rem}
+.rname small{margin-inline-start:38px}
+.plink .player-identity{max-width:100%;vertical-align:middle}
+.plink .profile-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.dhead h2{white-space:normal}
+.dhead h2 .player-identity{font-size:inherit}
+.game .identity-team{line-height:1.55}
+.league-name .player-identity{font-size:inherit}
+.league-name .league-sub{margin-top:3px}
+.tp-team .identity-team,.tp-br-name .identity-team{display:block}
+.tp-team .identity-team .player-identity,.tp-br-name .identity-team .player-identity{max-width:100%}
+.tp-br-name .player-identity .profile-avatar{width:19px;height:19px;font-size:.52rem}
+.tp-br-name .player-identity .profile-avatar .ico{width:12px;height:12px}
+.tp-champion-name .profile-name{color:inherit}
+.profile-photo-sharing{display:flex;align-items:flex-start;gap:.65rem;padding:.7rem .8rem;background:var(--head);border:1px solid var(--line);border-radius:12px;margin-top:.6rem;cursor:pointer}
+.profile-photo-sharing[hidden]{display:none}
+.profile-photo-sharing input{flex:none;inline-size:19px;block-size:19px;margin:.12rem 0 0;accent-color:var(--brand)}
+.profile-photo-sharing strong{display:block;font-size:.9rem}
+.profile-photo-sharing small{display:block;margin-top:.2rem;color:var(--muted);line-height:1.4}
+.profile-preset-option picture{display:block;width:100%}
+.profile-preset-option small{font-size:.62rem;color:var(--muted)}
+@media(max-width:360px){.plink .player-identity{gap:3px}.plink .profile-avatar{width:19px;height:19px;font-size:.51rem}.plink .profile-avatar .ico{width:11px;height:11px}.dhead .player-identity .profile-avatar{width:26px;height:26px}.side .player-identity.identity-compact{gap:3px}}
+.player-identity:not(.identity-customized) .profile-name{color:var(--text)}
+.chip .player-identity .profile-avatar{width:28px;height:28px;font-size:.7rem}
+.chip .player-identity .profile-avatar .ico{width:16px;height:16px}
+td.name .plink{white-space:normal;overflow:visible}
+td.name .plink .profile-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.stat-report-entry .player-identity{flex:1;min-width:0}
+.stat-report-entry .player-identity .profile-name{color:var(--profile-ink);font-size:.9rem;flex:1}
+.stat-report-entry .player-identity:not(.identity-customized) .profile-name{color:var(--text)}
+.stat-report-entry .player-identity .profile-avatar{color:var(--profile-ink);font-size:.78rem}
+.profile-preset-option picture{display:grid;place-items:center}
+.tp-champion-name .player-identity .profile-name{color:inherit}
+/* Keep the identity column legible even on very narrow phones. Existing
+   horizontal table scrolling preserves the remaining statistics columns. */
+td.name{min-width:122px;white-space:normal}
+td.name .plink{width:100%}
+td.name .plink .player-identity{width:100%}
+td.name .plink .profile-name{overflow-wrap:break-word}

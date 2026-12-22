@@ -194,6 +194,9 @@
     var p = state.players.find(function (item) { return item.id === id; });
     return p ? p.name : 'Player';
   }
+  function teamIdentity(index) {
+    return window.PB.identity.team(state.teams[index].ids.map(function (id) { return { id: id, name: playerName(id) }; }), ' + ', { compact: true });
+  }
   function teamName(index) { return state.teams[index].ids.map(playerName).join(' + '); }
   function unpaired() {
     var used = state.teams.reduce(function (ids, team) { return ids.concat(team.ids); }, []);
@@ -248,7 +251,7 @@
     else {
       roster.appendChild(paragraph(waiting.length + (waiting.length === 1 ? ' player needs a partner.' : ' players need partners.')));
       waiting.forEach(function (p) {
-        var li = el('li', 'tp-line', p.name);
+        var li = el('li', 'tp-line'); li.appendChild(window.PB.identity.node(p));
         li.dataset.entry = 'player-' + p.id;
         var remove = button('Remove', function () {
           update(function (next) { next.players = next.players.filter(function (x) { return x.id !== p.id; }); }, p.name + ' removed.', 'tp-add');
@@ -269,7 +272,7 @@
     if (state.teams.length) {
       var teams = el('ul', 'tp-list');
       state.teams.forEach(function (team, i) {
-        var li = el('li', 'tp-line', teamName(i));
+        var li = el('li', 'tp-line'); li.appendChild(teamIdentity(i));
         li.dataset.entry = 'team-' + team.ids.slice().sort().join('-');
         var undo = button('Unpair', function () {
           update(function (next) { next.teams.splice(i, 1); }, 'Pair removed. Both players are available again.', 'tp-first');
@@ -392,7 +395,7 @@
     head.appendChild(row); table.appendChild(head);
     var body = el('tbody');
     rules.standings(state.teams.length, state.rounds).forEach(function (entry) {
-      var tr = el('tr'), team = el('th', '', teamName(entry.team));
+      var tr = el('tr'), team = el('th'); team.appendChild(teamIdentity(entry.team));
       team.scope = 'row';
       tr.dataset.team = entry.team;
       tr.appendChild(el('td', '', entry.rank)); tr.appendChild(team);
@@ -544,6 +547,7 @@
       var choice = button(teamName(match[side]), function () {
         setEditor(matchIndex, side);
       }, 'tp-team ' + (selected ? 'primary' : ''), 'tp-team-' + matchIndex + '-' + side);
+      choice.replaceChildren(teamIdentity(match[side]));
       choice.setAttribute('aria-pressed', String(Boolean(selected)));
       if (selected) choice.appendChild(winnerCheck());
       options.appendChild(choice);
@@ -616,7 +620,7 @@
       return group(a) - group(b) || b.wins - a.wins || a.team - b.team;
     });
     entries.forEach(function (entry) {
-      var tr = el('tr'), team = el('th', '', teamName(entry.team));
+      var tr = el('tr'), team = el('th'); team.appendChild(teamIdentity(entry.team));
       team.scope = 'row'; tr.appendChild(team);
       tr.appendChild(el('td', '', entry.wins)); tr.appendChild(el('td', '', entry.losses));
       var status = entry.team === champion ? 'Champion' : entry.losses >= limit ? 'Eliminated' :
@@ -682,7 +686,7 @@
     trophy.setAttribute('aria-hidden', 'true');
     var words = el('span', 'tp-champion-body');
     words.appendChild(el('span', 'tp-champion-label', 'Tournament champions'));
-    words.appendChild(el('strong', 'tp-champion-name', teamName(champion)));
+    var championName = el('strong', 'tp-champion-name'); championName.appendChild(teamIdentity(champion)); words.appendChild(championName);
     banner.appendChild(trophy);
     banner.appendChild(words);
   }
@@ -756,7 +760,7 @@
     content.appendChild(banner);
     if (activeView === 'bracket') {
       var graphic = window.DinkBracket.render({
-        rounds: state.rounds, round: roundIndex, roundName: roundName, teamName: teamName,
+        rounds: state.rounds, round: roundIndex, roundName: roundName, teamName: teamName, teamIdentity: teamIdentity,
         double: elimination() === 'double', lane: bracketLane, smooth: motionOK(), openMatch: openBracketMatch,
         selectLane: function (lane) {
           if (bracketLane === lane) return;

@@ -283,7 +283,10 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     }
     need(body.action === 'unlink' || body.action === 'revoke', 'Invalid action.');
     const condition = body.action === 'unlink' ? 'IS NOT NULL' : 'IS NULL';
-    const result = await db.prepare('DELETE FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition).bind(id).run();
+    const [, result] = await db.batch([
+      db.prepare('DELETE FROM player_profile_photo_sharing WHERE player_id=? AND EXISTS(SELECT 1 FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition + ')').bind(id,id),
+      db.prepare('DELETE FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition).bind(id)
+    ]);
     need(result.meta.changes === 1, 'The link changed. Refresh and try again.', 409);
     return json({ ok: true });
   }

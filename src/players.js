@@ -137,6 +137,10 @@ export async function renamePlayer(request, env, b, owner = null, appearance = n
     // of a photo the owner might have just removed.
     db.prepare('DELETE FROM player_profile_styles WHERE workos_user_id=? AND EXISTS (SELECT 1 FROM player_profile_styles_v2 v WHERE v.workos_user_id=? AND v.player_id=?) AND ' + check)
       .bind(owner.workosUserId, owner.workosUserId, id, id, name, ...args),
+    appearance.sharePhoto
+      ? db.prepare(`INSERT INTO player_profile_photo_sharing(workos_user_id,player_id) SELECT ?,? WHERE ${check}
+          ON CONFLICT(workos_user_id) DO UPDATE SET player_id=excluded.player_id`).bind(owner.workosUserId, id, id, name, ...args)
+      : db.prepare('DELETE FROM player_profile_photo_sharing WHERE workos_user_id=? AND ' + check).bind(owner.workosUserId, id, name, ...args),
     db.prepare('INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,?,?,?,? WHERE ' + check)
       .bind(Date.now(), actor, 'profile-customize', null, JSON.stringify({ id }), id, name, ...args)
   );

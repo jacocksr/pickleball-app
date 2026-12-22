@@ -1,6 +1,6 @@
 import { leagueStandings } from './league.js';
 import { accounts } from './accounts.js';
-import { PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA } from './profile-style.js';
+import { PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, publicAppearance, sharedPhotoBytes } from './profile-style.js';
 
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
@@ -12,7 +12,7 @@ const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-or
 const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
 const HIDDEN = ['/src', '/wrangler', '/package', '/readme', '/.'];
 const SCHEMA = [
-  PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA,
+  PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA,
   `CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, deleted_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER, score_a INTEGER, score_b INTEGER)`,
   `CREATE TABLE IF NOT EXISTS game_players(game_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), player_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(game_id, side, player_id))`,
@@ -329,7 +329,14 @@ async function readData(db, req, env) {
   const recentGames = ' WHERE g.deleted_at IS NULL ORDER BY g.ts DESC, g.id DESC LIMIT 3000';
   const hasLinks = !!await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='player_account_links'").first();
   const roster = hasLinks
-    ? 'SELECT p.id,p.name,EXISTS(SELECT 1 FROM player_account_links l WHERE l.player_id=p.id AND l.workos_user_id IS NOT NULL) AS nameLocked FROM players p WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE'
+    ? `SELECT p.id,p.name,l.workos_user_id IS NOT NULL AS nameLocked,
+        COALESCE(v.avatar,o.avatar) AS avatar,COALESCE(v.font,o.font) AS font,COALESCE(v.color,o.color) AS color,
+        CASE WHEN v.avatar='photo' AND s.player_id IS NOT NULL THEN v.updated_at END AS photoRevision
+        FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id AND l.workos_user_id IS NOT NULL
+        LEFT JOIN player_profile_styles_v2 v ON v.workos_user_id=l.workos_user_id AND v.player_id=p.id
+        LEFT JOIN player_profile_styles o ON o.workos_user_id=l.workos_user_id AND o.player_id=p.id
+        LEFT JOIN player_profile_photo_sharing s ON s.workos_user_id=l.workos_user_id AND s.player_id=p.id
+        WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE`
     : 'SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE';
   const res = await db.batch([
     db.prepare(roster),
@@ -361,7 +368,11 @@ async function readData(db, req, env) {
   }
   const tournamentAvailable = await tournamentStorageReady(db);
   const tournamentGames = tournamentAvailable ? await readTournamentGames(db) : [];
-  return { players: res[0].results, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: admin, canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
+  const players = res[0].results.map(row => {
+    const appearance = publicAppearance(row);
+    return { id: row.id, name: row.name, ...(hasLinks ? { nameLocked: row.nameLocked } : {}), ...(appearance ? { appearance } : {}) };
+  });
+  return { players, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: admin, canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
 }
 
 /* ---------- League standings ---------- */
@@ -651,6 +662,13 @@ async function api(request, env, url) {
   if (request.method === 'GET') {
     if (accountRoute) return accounts(request, env, url, null, adminAccounts && await isAdmin(request, env), need, json, cleanName, MAX_PLAYERS);
     if (path === '/api/data') return json(await readData(db, request, env));
+    if (path === '/api/player-avatar') {
+      const raw = url.searchParams.get('player'), id = Number(raw);
+      need(typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) && Number.isSafeInteger(id), 'Choose a player.');
+      const bytes = await sharedPhotoBytes(db, id);
+      if (!bytes) return json({ error: 'Avatar not found' }, 404);
+      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', ...SEC } });
+    }
     if (path === '/api/league') return json(await readLeague(db));
     if (path === '/api/league/report') {
       const raw = url.searchParams.get('player'), id = Number(raw);

@@ -124,8 +124,8 @@
     return history;
   }
 
-  function render(data) {
-    title.textContent = data.name;
+  function render(data, id) {
+    title.replaceChildren(window.PB.identity.node({ id: id, name: data.name }));
     var p = data.player;
     if (!p) {
       content.appendChild(el('p', 'elo-no-games', 'No rated games yet. Your Elo (ranking) and chart will appear after an administrator adds a scored pickup doubles game to League ratings.'));
@@ -166,7 +166,7 @@
       if (run !== serial || !dialog.open) return;
       if (!data || typeof data.name !== 'string' || !Array.isArray(data.history)) throw new Error('Report is unavailable.');
       status.textContent = '';
-      render(data);
+      render(data, id);
     }).catch(function () {
       if (run !== serial || !dialog.open) return;
       status.textContent = 'Couldn’t load this report.';
@@ -349,7 +349,7 @@
     button.append(makeFoil(), icon, label, arrow);
     button.addEventListener('click', function () {
       launchButton = button.id;
-      title.textContent = name;
+      title.replaceChildren(window.PB.identity.node({ id: id, name: name }));
       dialog.showModal();
       syncGold();
       dialog.scrollTop = 0;

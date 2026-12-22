@@ -34,6 +34,12 @@
     if (text != null) e.textContent = text;
     return e;
   }
+  function identity(p, compact) { return window.PB.identity.node(p, { compact: !!compact }); }
+  function identityTeam(list, sep) { return window.PB.identity.team(list, sep, { compact: true }); }
+  function rosterTint(root, identityNode) {
+    root.classList.add('profile-identity', 'identity-roster-chip');
+    root.dataset.color = identityNode.dataset.color;
+  }
   function names(list) { return list.map(function (p) { return p.name; }).join(' & '); }
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
 
@@ -160,7 +166,7 @@
     var next = {};
     here.forEach(function (p) {
       var li = h('li', 'chip' + (seen[p.id] ? '' : ' new'));
-      li.appendChild(h('span', null, p.name));
+      var ident = identity(p); rosterTint(li, ident); li.appendChild(ident);
       var b = h('button', null, TIMES);
       b.type = 'button';
       b.setAttribute('aria-label', 'Remove ' + p.name + ' from today');
@@ -181,7 +187,7 @@
     var regs = $('regulars');
     regs.innerHTML = '';
     away.forEach(function (p) {
-      var b = h('button', 'reg', '+ ' + p.name);
+      var b = h('button', 'reg'); var ident = identity(p, true); rosterTint(b, ident); b.append(document.createTextNode('+ '), ident);
       b.type = 'button';
       b.addEventListener('click', function () {
         var r = P.setHere(p.id, true);
@@ -354,7 +360,7 @@
 
   function pickBtn(p) {
     var on = picked === p.id;
-    var b = h('button', 'btn small ' + (on ? 'primary' : 'ghost'), p.name);
+    var b = h('button', 'btn small ' + (on ? 'primary' : 'ghost')); b.appendChild(identity(p, true));
     b.type = 'button';
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.addEventListener('click', function () {
@@ -444,7 +450,7 @@
       var t = h('div', 'sctile ' + side + (g.winner === side ? ' win' : ''));
       nums[side] = h('span', 'scn', g['score_' + side] == null ? '\u2013' : String(g['score_' + side]));
       t.appendChild(nums[side]);
-      t.appendChild(h('small', null, names(g[side])));
+      var participants = h('small'); participants.appendChild(identityTeam(g[side], ' & ')); t.appendChild(participants);
       tiles.appendChild(t);
       if (k === 0) tiles.appendChild(h('span', 'scdash', '\u2013'));
     });
@@ -582,7 +588,7 @@
 
   function errPlayerBtn(p, today) {
     var n = today[p.id] || 0, open = errPick === p.id;
-    var b = h('button', 'btn small errp' + (open ? ' on' : ''), p.name);
+    var b = h('button', 'btn small errp' + (open ? ' on' : '')); b.appendChild(identity(p, true));
     b.type = 'button';
     b.setAttribute('aria-expanded', open ? 'true' : 'false');
     b.setAttribute('aria-label', 'Log an error for ' + p.name + (n ? '. ' + count(n, 'error', 'errors') + ' today.' : '.'));
@@ -676,7 +682,7 @@
       ['a', 'b'].forEach(function (side, k) {
         if (m.type === 'twoone') {
           var col = h('div', 'side ' + side);
-          m[side].forEach(function (p) { col.appendChild(h('span', null, p.name)); });
+          m[side].forEach(function (p) { col.appendChild(identity(p, true)); });
           sides.appendChild(col);
           if (k === 0) sides.appendChild(h('div', 'vs', 'vs'));
           return;
@@ -687,7 +693,7 @@
         b.id = 'play-match-' + i + '-' + side;
         b.setAttribute('aria-pressed', m.winner === side ? 'true' : 'false');
         b.setAttribute('aria-label', names(m[side]) + (m.winner === side ? ', winner. Tap to undo.' : '. Tap if they won.'));
-        m[side].forEach(function (p) { b.appendChild(h('span', null, p.name)); });
+        m[side].forEach(function (p) { b.appendChild(identity(p, true)); });
         if (m.winner === side) b.appendChild(h('span', 'tag', '✓ Winner'));
         b.addEventListener('click', function (e) {
           var keyboard = e.detail === 0;
@@ -720,8 +726,10 @@
       if (animate) c.style.animationDelay = Math.min(r.matches.length, 12) * 90 + 'ms';
       var one = r.waiting.length === 1;
       c.appendChild(h('h3', null, r.courts > 0 ? 'Waiting' : 'Sitting out'));
-      if (one) c.appendChild(h('p', null, r.waiting[0].name + (r.courts > 0 ? ' waits this round and plays next.' : ' rests this round.')));
-      else c.appendChild(h('p', null, 'In line, first up first: ' + r.waiting.map(function (p) { return p.name; }).join(', ') + '.'));
+      var waiting = h('p');
+      if (one) waiting.append(identity(r.waiting[0], true), document.createTextNode(r.courts > 0 ? ' waits this round and plays next.' : ' rests this round.'));
+      else waiting.append(document.createTextNode('In line, first up first: '), identityTeam(r.waiting, ', '), document.createTextNode('.'));
+      c.appendChild(waiting);
       box.appendChild(c);
     }
     if (scoreFresh) {
@@ -755,7 +763,7 @@
       sw.appendChild(cb);
       sw.appendChild(h('span', 'slider'));
       li.appendChild(sw);
-      var nm = h('div', 'rname', p.name);
+      var nm = h('div', 'rname'); nm.appendChild(identity(p));
       nm.setAttribute('role', 'button');
       nm.tabIndex = 0;
       nm.setAttribute('data-pid', String(p.id));
@@ -996,7 +1004,7 @@
     var back = h('button', 'btn small', '\u2039 All players');
     back.type = 'button';
     back.addEventListener('click', onBack);
-    var title = h('h2', null, mine ? 'Your stats' : d.name);
+    var title = h('h2', null, mine ? 'Your stats' : null); if (!mine) title.appendChild(identity({ id: id, name: d.name }));
     title.tabIndex = -1;
     title.id = mine ? 'my-player-title' : 'playerTitle';
     if (!mine) head.appendChild(back);
@@ -1063,7 +1071,8 @@
         var row = h('div', 'game');
         var txt = h('div', 'txt');
         txt.appendChild(h('span', g.won ? 'w' : 'cold', g.won ? 'Won' : 'Lost'));
-        txt.appendChild(document.createTextNode((g.partner.length ? ' with ' + g.partner.join(' & ') : '') + ' vs ' + g.vs.join(' & ')));
+        if (g.partners && g.partners.length) txt.append(document.createTextNode(' with '), identityTeam(g.partners, ' & '));
+        txt.append(document.createTextNode(' vs '), identityTeam(g.opponents || [], ' & '));
         txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + (scoped || mine ? ' \u00b7 ' + (g.source === 'tournament' ? 'Tournament' : 'Pickup') : '') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
         row.appendChild(txt);
         recent.appendChild(row);
@@ -1221,7 +1230,7 @@
       players.sort(function (a, b) { return b.w - a.w || b.pct - a.pct || a.name.localeCompare(b.name); });
       players.filter(function (p) { return p.w > 0; }).slice(0, 3).forEach(function (p) {
         var item = h('li', 'stat-report-entry');
-        item.appendChild(h('strong', null, p.name));
+        item.appendChild(identity(p));
         item.appendChild(h('span', null, p.w + ' W · ' + p.l + ' L'));
         list.appendChild(item);
       });
@@ -1293,7 +1302,7 @@
       tr.addEventListener('click', function () { openPlayer(r.id); });
       tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' && by !== 'errmost' ? MEDALS[i] : String(i + 1)));
       var nm = h('td', 'name');
-      var pl = h('button', 'plink', r.name);
+      var pl = h('button', 'plink'); pl.appendChild(identity(r, true));
       pl.type = 'button';
       pl.setAttribute('data-pid', String(r.id));
       pl.setAttribute('aria-label', 'View stats for ' + r.name);
@@ -1416,8 +1425,8 @@
       var ws = g['score_' + win], ls = g['score_' + lose], scored = ws != null && ls != null;
       var row = h('div', 'game');
       var txt = h('div', 'txt');
-      txt.appendChild(h('span', 'w', names(g[win])));
-      txt.appendChild(document.createTextNode(' beat ' + names(g[lose])));
+      var winners = h('span', 'w identity-history-team'); winners.appendChild(identityTeam(g[win], ' & '));
+      txt.append(winners, document.createTextNode(' beat '), identityTeam(g[lose], ' & '));
       var meta = h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (scored ? ' \u00b7 ' + ws + '\u2013' + ls : ''));
       var canRate = P.isAdmin() && Number.isSafeInteger(g.revision) && (g.canRate || g.rated);
       if (canRate && g.rated) meta.append(document.createTextNode(' · '), h('span', 'history-rated', '✓ Rated'));
@@ -1485,7 +1494,7 @@
     var open = P.errorsOpen() || P.isAdmin();
     var row = h('div', 'game');
     var txt = h('div', 'txt');
-    txt.appendChild(document.createTextNode(compact ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : e.name));
+    if (compact) txt.appendChild(document.createTextNode(d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))); else txt.appendChild(identity({ id: e.player_id, name: e.name }, true));
     txt.appendChild(h('small', null, time));
     row.appendChild(txt);
     if (open) {
@@ -1832,6 +1841,7 @@
       renderAll();
       renderResults(false);
       if (window.PB.tournament) window.PB.tournament.refreshRoster();
+      window.PB.identity.refresh();
       if (window.PB.accounts) window.PB.accounts.renderStats();
     }
   }

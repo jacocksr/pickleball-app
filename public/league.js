@@ -27,7 +27,7 @@
     summary.hidden = !data.rows.length;
     $('league-provisional-note').hidden = !data.rows.some(function (p) { return p.provisional; });
     summary.replaceChildren(count(data.ratedGames, 'rated game'), count(data.rows.length, 'player'));
-    var key = JSON.stringify(data.rows);
+    var key = JSON.stringify(data.rows) + JSON.stringify(P.state().players.map(function (p) { return [p.id, p.appearance]; }));
     if (key === last) return;
     last = key;
     var open = new Set(Array.from(list.querySelectorAll('details[open]'), function (el) { return el.dataset.player; }));
@@ -45,7 +45,9 @@
       bar.addEventListener('click', function () {
         card.classList.toggle('league-reveal', !card.open);
       });
-      var name = node('span', 'league-name', (p.provisional ? '' : rank + '. ') + p.name);
+      var name = node('span', 'league-name');
+      if (!p.provisional) name.appendChild(document.createTextNode(rank + '. '));
+      name.appendChild(window.PB.identity.node(p));
       name.append(node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
       var elo = node('span', 'league-elo');
       elo.append(node('strong', '', fmt(p.elo)), node('span', '', p.provisional ? 'Provisional' : 'Elo (ranking)'));
@@ -126,7 +128,7 @@
         var check = node('input');
         check.type = 'checkbox';
         check.value = i;
-        var text = node('span', '', names(g.a) + ' vs ' + names(g.b));
+        var text = node('span'); text.append(window.PB.identity.team(g.a, ' + '), document.createTextNode(' vs '), window.PB.identity.team(g.b, ' + '));
         text.append(node('span', 'league-sub', (g.score_a == null || g.score_b == null ? 'No final score' : g.score_a + '–' + g.score_b) +
           ' · ' + (g.rated ? 'Approved' : 'Not rated')));
         row.append(check, text);

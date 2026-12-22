@@ -108,7 +108,7 @@
   function refresh() {
     return api('/api/data').then(function (d) {
       var live = {};
-      S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, nameLocked: !!p.nameLocked, here: !!S.here[p.id] }; });
+      S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, nameLocked: !!p.nameLocked, appearance: p.appearance || null, here: !!S.here[p.id] }; });
       Object.keys(S.here).forEach(function (k) { if (!live[k]) delete S.here[k]; });
       S.games = d.games;
       S.tournamentGames = Array.isArray(d.tournamentGames) ? d.tournamentGames : [];
@@ -134,7 +134,7 @@
     function gameKey(g) { return g.id + ':' + g.winner + ':' + g.score_a + '-' + g.score_b + ':' +
       g.a.concat(g.b).map(function (p) { return p.id + ':' + p.name; }).join(',') +
       ':' + g.revision + ':' + g.rated + ':' + g.canRate; }
-    return S.players.map(function (p) { return p.id + ':' + p.name + ':' + !!p.nameLocked; }).join(',') + '|' +
+    return S.players.map(function (p) { return p.id + ':' + p.name + ':' + !!p.nameLocked + ':' + JSON.stringify(p.appearance || null); }).join(',') + '|' +
       S.games.map(gameKey).join('|') + '|' + S.tournamentGames.map(gameKey).join('|') + '|' +
       S.tournamentAvailable + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') +
       '|' + S.adminOn + '|' + S.editId;
@@ -537,7 +537,7 @@
       if (out.byType[g.type]) out.byType[g.type][won ? 'w' : 'l']++;
       if (g.score_a != null && g.score_b != null) { out.sc++; out.pf += g['score_' + side]; out.pa += g['score_' + other]; }
       out.last = g.ts;
-      out.recent.unshift({ ts: g.ts, type: g.type, source: g.source || 'pickup', won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm) });
+      out.recent.unshift({ ts: g.ts, type: g.type, source: g.source || 'pickup', won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm), partners: g[side].filter(function (p) { return p.id !== id; }), opponents: g[other] });
     });
     out.recent = out.recent.slice(0, 5);
     out.pct = out.g ? out.w / out.g : 0;
