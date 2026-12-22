@@ -102,9 +102,13 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     if (!code || code.length > 2048) return fail('code-missing');
     let auth;
     try {
-      const exchange = await fetch(API + 'authenticate', { method: 'POST', redirect: 'error', headers: { 'Content-Type': 'application/json' },
+      // Workers with the current compatibility date reject redirect: 'error'
+      // before sending the request. Manual mode is supported on older runtimes
+      // and prevents the authorization code or API key following any redirect.
+      const exchange = await fetch(API + 'authenticate', { method: 'POST', redirect: 'manual', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ client_id: env.WORKOS_CLIENT_ID, client_secret: env.WORKOS_API_KEY, grant_type: 'authorization_code',
           code, code_verifier: verifier }), signal: AbortSignal.timeout(10000) });
+      if (exchange.status >= 300 && exchange.status < 400) return fail('exchange-service');
       if (!exchange.ok) {
         // WorkOS's OAuth error names are useful for troubleshooting without
         // exposing any returned descriptions, which may contain private data.
@@ -115,7 +119,7 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         return fail(exchange.status === 401 || exchange.status === 403 ? 'exchange-client' :
           exchange.status === 400 ? 'exchange-request' : 'exchange-service');
       }
-      auth = await exchange.json();
+      try { auth = await exchange.json(); } catch { return fail('exchange-service'); }
     } catch { return fail('exchange-network'); }
     const user = auth && auth.user, addr = user && email(user.email);
     const sid = auth && sessionIdFromWorkOS(auth.access_token);

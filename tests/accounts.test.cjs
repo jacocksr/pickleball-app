@@ -89,12 +89,16 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   const activeCodes = new Set();
   t.mock.method(global, 'fetch', async (url, options) => {
     assert.equal(url, 'https://api.workos.com/user_management/authenticate');
+    // Older Workers reject redirect: 'error' before any request is sent.
+    assert.equal(options.redirect, 'manual');
     const req = JSON.parse(options.body);
     exchangeCount++;
     assert.equal(req.client_secret, env.WORKOS_API_KEY);
     assert.equal(req.client_id, env.WORKOS_CLIENT_ID);
     assert.equal(req.grant_type, 'authorization_code');
     assert.equal(req.code_verifier, expectedVerifier);
+    if (providerFailure === 'fixture-redirect') return new Response(null, { status: 307, headers: { Location: 'https://untrusted.example/' } });
+    if (providerFailure === 'fixture-malformed') return new Response('not-json', { status: 200 });
     if (providerFailure) return Response.json({ error: providerFailure, error_description: 'private provider details' }, { status: 400 });
     if (activeCodes.has(req.code)) return new Response(null, { status: 400 });
     activeCodes.add(req.code);
@@ -124,7 +128,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
     assert.equal(exchangeCount, calls);
 
     const cb = callback + '?state=' + state + '&code=fixture-' + state;
-    for (const [type, reason] of [['invalid_client', 'exchange-client'], ['invalid_grant', 'exchange-grant'], ['private_unknown_error', 'exchange-request']]) {
+    for (const [type, reason] of [['invalid_client', 'exchange-client'], ['invalid_grant', 'exchange-grant'], ['private_unknown_error', 'exchange-request'], ['fixture-redirect', 'exchange-service'], ['fixture-malformed', 'exchange-service']]) {
       providerFailure = type;
       const failure = await req(cb, null, { cookie: flow });
       assert.equal(failure.status, 303);
