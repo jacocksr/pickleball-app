@@ -25,8 +25,8 @@
 <meta name="twitter:image" content="https://dink-teams.jacocksr.workers.dev/images/og-image.png">
 <script src="theme.js?v=adaptive-status-bar"></script>
 <link rel="stylesheet" href="styles.css?v=adaptive-status-bar"><link rel="stylesheet" href="sync.css"><link rel="stylesheet" href="errors.css"><link rel="stylesheet" href="tournament.css"><link rel="stylesheet" href="league.css"><link rel="stylesheet" href="elo-report.css?v=elo-toggle-sweep">
-<script defer src="store.js?v=hybrid1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=account-diagnostics1"></script><script defer src="accounts.js?v=account-polish1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
-<link rel="stylesheet" href="accounts.css?v=account-polish1">
+<script defer src="store.js?v=hybrid1"></script><script defer src="elo-report.js?v=elo-toggle-sweep"></script><script defer src="app.js?v=account-diagnostics1"></script><script defer src="accounts.js?v=claim-inline1"></script><script defer src="tournament-rules.js"></script><script defer src="tournament-bracket.js"></script><script defer src="tournament.js"></script><script defer src="tournament-admin.js"></script><script defer src="league.js?v=elo-toggle-sweep"></script><script defer src="feedback.js"></script><script defer src="roster.js"></script><script defer src="easter.js"></script>
+<link rel="stylesheet" href="accounts.css?v=claim-inline1">
 </head><body>
 <svg class="sprite" aria-hidden="true" focusable="false"><symbol id="i-ball" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><g fill="currentColor" stroke="none"><circle cx="12" cy="7.2" r="1.1"/><circle cx="7.6" cy="10" r="1.1"/><circle cx="16.4" cy="10" r="1.1"/><circle cx="12" cy="12" r="1.1"/><circle cx="8.4" cy="15" r="1.1"/><circle cx="15.6" cy="15" r="1.1"/><circle cx="12" cy="16.8" r="1.1"/></g></symbol><symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></symbol><symbol id="i-chart" viewBox="0 0 24 24"><path d="M5 20v-8M12 20V5M19 20v-5"/></symbol><symbol id="i-trophy" viewBox="0 0 24 24"><path d="M8 3h8v6a4 4 0 0 1-8 0V3ZM8 5H4v2a4 4 0 0 0 4 4m8-6h4v2a4 4 0 0 1-4 4m-4 2v5m-4 3h8m-6-3h4v3h-4z"/></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol><symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></symbol><symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></symbol></svg>
 <header class="top">
@@ -177,9 +177,14 @@
 <button class="btn primary" type="submit">Create my profile</button>
 </form></details>
 </div>
-<div class="row" id="profile-pending" hidden>
-<button class="btn" type="button" id="profile-refresh">Check status</button>
-<button class="btn danger" type="button" id="profile-cancel">Cancel request</button>
+<div id="profile-pending" hidden>
+<div class="claim-proof" id="profile-proof" hidden>
+<div class="claim-proof-heading"><span class="claim-proof-label">Your private claim code</span><span class="muted hint" id="profile-request-ref"></span></div>
+<div class="claim-proof-row"><output id="profile-code" aria-label="Your claim code"></output><button class="btn small" type="button" id="profile-copy-code">Copy code</button></div>
+<p class="muted hint">Give this one-time code only to your administrator in person or through a known private contact.</p>
+</div>
+<div class="row"><button class="btn" type="button" id="profile-refresh">Check status</button>
+<button class="btn danger" type="button" id="profile-cancel">Cancel request</button></div>
 </div>
 <div class="row account-actions">
 <a id="account-sign-in" class="btn primary" href="/api/account/sign-in">Sign up or sign in with email</a>
@@ -222,6 +227,11 @@
 <button class="btn small primary" id="account-admin-create" type="submit">Create invite link</button>
 </div>
 <div class="row"><button class="btn small danger" type="button" id="account-admin-revoke" hidden>Revoke pending invite</button><button class="btn small danger" type="button" id="account-admin-unlink" hidden>Unlink account</button></div>
+<div id="account-admin-confirmation" class="account-inline" aria-hidden="true" inert>
+<div class="account-inline-inner"><div class="account-inline-panel">
+<p id="account-admin-confirm-text" class="muted hint"></p>
+<div class="row"><button id="account-admin-confirm" type="button" class="btn small danger">Confirm</button><button id="account-admin-cancel" type="button" class="btn small">Cancel</button></div>
+</div></div></div>
 <p id="account-admin-status" class="status" role="status" hidden></p>
 <div id="account-admin-share" class="account-share" hidden>
 <label class="field">Private invite link<input type="text" id="account-admin-url" readonly></label>

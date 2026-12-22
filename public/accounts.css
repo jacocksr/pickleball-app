@@ -65,3 +65,30 @@
 .account-back{border-radius:999px;padding:.5rem .85rem;margin-bottom:.6rem}
 #profile-pending{gap:.45rem}
 #profile-pending .btn{font-size:.9rem;padding:.6rem .78rem}
+
+/* Private player code: legible and easy to copy, without revealing it to the admin list. */
+.claim-proof{
+  background:var(--brand-soft);border:1px solid var(--line);border-radius:16px;padding:.85rem;margin:.75rem 0;
+  animation:account-in .24s var(--ease) both
+}
+.claim-proof-label{display:block;color:var(--ok);font-size:.78rem;font-weight:700;letter-spacing:.035em;text-transform:uppercase}
+.claim-proof-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.3rem 0}
+#profile-code{font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.075em;color:var(--navy);font-size:1.35rem;user-select:all}
+.claim-proof .hint{margin:.4rem 0 0;line-height:1.4}
+#profile-pending>.row{gap:.45rem}
+.account-inline{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
+  transition:grid-template-rows .26s var(--ease),opacity .17s ease,visibility 0s .26s}
+.account-inline.open{grid-template-rows:1fr;opacity:1;visibility:visible;
+  transition:grid-template-rows .26s var(--ease),opacity .2s ease,visibility 0s}
+.account-inline-inner{min-height:0;overflow:hidden}
+.account-inline-panel{border-top:1px solid var(--line);padding:.75rem 0 .1rem;margin:.75rem 0 0}
+.account-inline-panel .hint{margin:0 0 .65rem;line-height:1.45}
+.account-inline-panel .field{margin:0 0 .55rem;max-width:300px}
+.claim-code-field input{margin-top:.4rem;text-transform:uppercase;letter-spacing:.075em;font-weight:700}
+.claim-code-field input::placeholder{color:var(--muted);font-weight:500}
+.account-inline-panel .row{margin:.55rem 0 0;gap:.45rem}
+.account-inline-panel .status{margin:.45rem 0 0}
+@media(prefers-reduced-motion:reduce){.account-inline,.account-inline.open{transition:none}.claim-proof{animation:none}}
+
+.claim-proof-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
+.claim-proof-heading .hint{margin:0;font-variant-numeric:tabular-nums;font-size:.76rem}

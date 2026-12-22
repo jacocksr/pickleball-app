@@ -3,7 +3,7 @@
   var P = window.PB.store;
   var pendingKey = 'dink-pending-player-invite';
   var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false;
-  var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false;
+  var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false, inviteConfirmation = null;
   function $(id) { return document.getElementById(id); }
   function show(id, value) { $(id).hidden = !value; }
   function status(id, message, error) {
@@ -57,7 +57,12 @@
     show('account-sign-out', signed);
     var choosing = signed && !player && !invite;
     show('profile-options', choosing && !data.pending);
-    show('profile-pending', choosing && data.pending);
+    var pending = choosing && data.pending;
+    show('profile-pending', pending);
+    var proof = pending && pending.code;
+    show('profile-proof', proof);
+    $('profile-code').textContent = proof ? proof.slice(0, 4) + '-' + proof.slice(4) : '';
+    $('profile-request-ref').textContent = proof ? 'Ref. ' + pending.id.slice(0, 8) : '';
     var select = $('profile-player'), prev = select.value;
     select.replaceChildren(new Option('Choose your name', ''));
     if (choosing && !data.pending) {
@@ -71,7 +76,8 @@
       (data && data.unavailable ? 'Could not check your account. Try refreshing.' : 'Player sign-in is not available here yet.') :
       player ? 'Linked as ' + player.name + '. Your existing record and Elo follow you.' :
       signed && invite ? 'Review your invitation below.' :
-      signed && data.pending ? 'Awaiting approval for ' + (data.pending.name || 'an unavailable player') + '. Give your administrator request ' + data.pending.id.slice(0, 8) + ' and confirm your sign-in email privately.' :
+      signed && data.pending ? 'Awaiting approval for ' + (data.pending.name || 'an unavailable player') + '.' +
+        (data.pending.code ? ' Share your private claim code with your administrator.' : ' Cancel and submit a new request if you cannot see a code.') :
       signed ? 'Request your existing player record or create a new profile.' :
       invite ? 'Sign in with the email your invite was sent to, then confirm your player.' :
       'Create an account or sign in to access your stats from any device.';
@@ -202,6 +208,171 @@
   $('profile-cancel').onclick = function () { profileAction({ action: 'cancel', id: data.pending.id }); };
   $('profile-refresh').onclick = refresh;
 
+  $('profile-copy-code').onclick = function () {
+    var value = $('profile-code').textContent;
+    if (!value) return;
+    function selectCode() {
+      var range = document.createRange();
+      range.selectNodeContents($('profile-code'));
+      window.getSelection().removeAllRanges();
+      window.getSelection().addRange(range);
+      status('account-status', 'Copy the selected code and share it privately.');
+    }
+    if (!navigator.clipboard) return selectCode();
+    navigator.clipboard.writeText(value).then(function () { status('account-status', 'Claim code copied. Share it privately.'); }).catch(selectCode);
+  };
+
+  function toggleInline(panel, open) {
+    panel.classList.toggle('open', open);
+    panel.inert = !open;
+    panel.setAttribute('aria-hidden', String(!open));
+    if (open) {
+      var initialScroll = window.scrollY;
+      var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+      setTimeout(function () {
+        if (!panel.classList.contains('open') || !panel.isConnected || Math.abs(window.scrollY - initialScroll) > 12) return;
+        var dock = document.querySelector('.dock');
+        var bottom = dock ? dock.getBoundingClientRect().top - 12 : window.innerHeight - 16;
+        var overflow = panel.getBoundingClientRect().bottom - bottom;
+        if (overflow > 0) window.scrollBy({ top: overflow, behavior: reduced ? 'auto' : 'smooth' });
+      }, reduced ? 0 : 270);
+    }
+  }
+
+  function reviewRow(request) {
+    var box = document.createElement('div');
+    box.className = 'account-review-row';
+    box.dataset.requestId = request.id;
+    var label = document.createElement('strong');
+    label.className = 'request-name';
+    label.textContent = request.name;
+    var detail = document.createElement('p');
+    detail.className = 'muted hint request-detail';
+    detail.textContent = 'Request ' + request.id.slice(0, 8) + ' · ' + new Date(request.created_at).toLocaleString();
+    box.append(label, detail);
+    var actions = document.createElement('div');
+    actions.className = 'row';
+    var approve = document.createElement('button'), decline = document.createElement('button');
+    approve.type = decline.type = 'button';
+    approve.className = 'btn small primary';
+    decline.className = 'btn small danger';
+    approve.textContent = 'Verify and approve';
+    decline.textContent = 'Decline';
+    var panel = document.createElement('div');
+    panel.className = 'account-inline';
+    panel.id = 'review-' + request.id;
+    [approve, decline].forEach(function (button) {
+      button.setAttribute('aria-expanded', 'false');
+      button.setAttribute('aria-controls', panel.id);
+    });
+    actions.append(approve, decline);
+    var inner = document.createElement('div');
+    inner.className = 'account-inline-inner';
+    var form = document.createElement('form');
+    form.className = 'account-inline-panel';
+    form.noValidate = true;
+    var info = document.createElement('p');
+    info.className = 'muted hint';
+    var field = document.createElement('label');
+    field.className = 'field claim-code-field';
+    field.textContent = 'Private claim code';
+    var input = document.createElement('input');
+    input.type = 'text';
+    input.maxLength = 12;
+    input.placeholder = 'ABCD-1234';
+    input.autocomplete = 'off';
+    input.autocapitalize = 'characters';
+    input.spellcheck = false;
+    field.append(input);
+    var controls = document.createElement('div');
+    controls.className = 'row';
+    var submit = document.createElement('button'), cancel = document.createElement('button');
+    submit.type = 'submit';
+    cancel.type = 'button';
+    cancel.className = 'btn small';
+    cancel.textContent = 'Cancel';
+    controls.append(submit, cancel);
+    var message = document.createElement('p');
+    message.className = 'status error';
+    message.hidden = true;
+    message.setAttribute('role', 'status');
+    form.append(info, field, controls, message);
+    inner.append(form);
+    panel.append(inner);
+    box.append(actions, panel);
+    toggleInline(panel, false);
+
+    var mode = '';
+    function setMode(action, returnFocus) {
+      if (adminBusy) return;
+      var old = mode;
+      mode = action === mode ? '' : action;
+      message.hidden = true;
+      message.textContent = '';
+      input.value = '';
+      input.setCustomValidity('');
+      approve.setAttribute('aria-expanded', String(mode === 'approve'));
+      decline.setAttribute('aria-expanded', String(mode === 'deny'));
+      if (mode) {
+        info.textContent = mode === 'approve' ?
+          'Ask ' + label.textContent + ' for their Player Account code in person or through a known private contact.' :
+          'Decline the claim for ' + label.textContent + '? The player may submit a new request.';
+        submit.textContent = mode === 'approve' ? 'Confirm approval' : 'Confirm decline';
+        submit.className = 'btn small ' + (mode === 'approve' ? 'primary' : 'danger');
+        field.hidden = mode !== 'approve';
+        input.required = mode === 'approve';
+        input.disabled = mode !== 'approve';
+      }
+      toggleInline(panel, !!mode);
+      if (mode === 'approve' && window.matchMedia('(pointer: fine)').matches) requestAnimationFrame(function () { if (mode === 'approve') input.focus({ preventScroll: true }); });
+      if (!mode && returnFocus) (old === 'approve' ? approve : decline).focus({ preventScroll: true });
+    }
+    approve.onclick = function () { setMode('approve', false); };
+    decline.onclick = function () { setMode('deny', false); };
+    cancel.onclick = function () { setMode('', true); };
+    input.addEventListener('input', function () { input.setCustomValidity(''); message.hidden = true; });
+    form.addEventListener('keydown', function (event) {
+      if (event.key === 'Escape') { event.preventDefault(); setMode('', true); }
+    });
+    form.addEventListener('submit', function (event) {
+      event.preventDefault();
+      if (!mode || adminBusy || !P.isAdmin()) return;
+      var action = mode;
+      var code = input.value.replace(/[\s-]/g, '').toUpperCase();
+      if (action === 'approve' && !/^[A-F0-9]{8}$/.test(code)) {
+        message.textContent = 'Enter the eight-character code shown in the player’s account.';
+        message.hidden = false;
+        input.focus({ preventScroll: true });
+        return;
+      }
+      adminBusy = true;
+      ++adminRevision;
+      [approve, decline, submit, cancel, input].forEach(function (b) { b.disabled = true; });
+      $('profile-review-refresh').disabled = true;
+      reviewLoadError = false;
+      status('profile-review-status', '');
+      message.hidden = true;
+      P.accountAdmin({ action: action, code: action === 'approve' ? code : undefined,
+        requestId: request.id, playerId: request.playerId }).then(function () {
+        if (!P.isAdmin()) return;
+        input.value = '';
+        status('profile-review-status', action === 'approve' ? 'Player linked.' : 'Request declined.');
+        refresh();
+        return loadAdmin();
+      }).catch(function (err) {
+        if (!P.isAdmin()) return;
+        message.textContent = err.message;
+        message.hidden = false;
+      }).finally(function () {
+        adminBusy = false;
+        $('profile-review-refresh').disabled = false;
+        [approve, decline, submit, cancel].forEach(function (b) { b.disabled = false; });
+        input.disabled = mode !== 'approve';
+      });
+    });
+    return box;
+  }
+
   function reviewRequests(requests) {
     var panel = $('profile-review');
     var signature = JSON.stringify(requests);
@@ -209,55 +380,17 @@
     count.textContent = String(requests.length);
     show('profile-review-count', requests.length > 0);
     $('profile-review-state').textContent = requests.length ?
-      'Verify the player and their sign-in email before approving a request.' : 'No pending player requests.';
+      'Verify the player independently, then enter their private claim code.' : 'No pending player requests.';
     if (reviewSignature === signature) return;
     reviewSignature = signature;
-    panel.replaceChildren();
+    var existing = new Map(Array.from(panel.children, function (node) { return [node.dataset.requestId, node]; }));
+    var live = new Set(requests.map(function (request) { return request.id; }));
+    existing.forEach(function (node, id) { if (!live.has(id)) node.remove(); });
+    // Preserve open confirmation rows and typed codes during background refresh.
     requests.forEach(function (request) {
-      var box = document.createElement('div');
-      box.className = 'account-review-row';
-      var label = document.createElement('strong');
-      label.textContent = request.name;
-      var detail = document.createElement('p');
-      detail.className = 'muted hint';
-      detail.textContent = 'Request ' + request.id.slice(0, 8) + ' · ' + new Date(request.created_at).toLocaleString();
-      box.append(label, detail);
-      var actions = document.createElement('div');
-      actions.className = 'row';
-      ['approve', 'deny'].forEach(function (action) {
-        var button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'btn small ' + (action === 'approve' ? 'primary' : 'danger');
-        button.textContent = action === 'approve' ? 'Verify and approve' : 'Decline';
-        button.onclick = function () {
-          if (adminBusy || !P.isAdmin()) return;
-          var addr;
-          if (action === 'approve') {
-            addr = prompt('Confirm the identity of ' + request.name + ' independently. Enter their known sign-in email to approve this link.');
-            if (!addr) return;
-          } else if (!confirm('Decline this request for ' + request.name + '?')) return;
-          adminBusy = true;
-          ++adminRevision;
-          Array.prototype.forEach.call(panel.querySelectorAll('button'), function (b) { b.disabled = true; });
-          reviewLoadError = false;
-          status('profile-review-status', '');
-          P.accountAdmin({ action: action, email: addr, requestId: request.id, playerId: request.playerId }).then(function () {
-            if (!P.isAdmin()) return;
-            status('profile-review-status', action === 'approve' ? 'Player linked.' : 'Request declined.');
-            refresh();
-            return loadAdmin();
-          }).catch(function (err) {
-            if (P.isAdmin()) status('profile-review-status', err.message, true);
-          }).finally(function () {
-            adminBusy = false;
-            $('profile-review-refresh').disabled = false;
-            Array.prototype.forEach.call(panel.querySelectorAll('button'), function (b) { b.disabled = false; });
-          });
-        };
-        actions.append(button);
-      });
-      box.append(actions);
-      panel.append(box);
+      var row = existing.get(request.id);
+      if (!row) panel.append(reviewRow(request));
+      else row.querySelector('.request-name').textContent = request.name;
     });
   }
   function clearShare() {
@@ -316,6 +449,7 @@
     ++adminRevision;
     adminLastLoad = 0;
     $('account-invites').open = false;
+    closeInviteConfirm();
     reviewRequests([]);
     reviewSignature = null;
     reviewLoadError = false;
@@ -332,9 +466,10 @@
   $('profile-review-refresh').onclick = function () { if (P.isAdmin() && !adminBusy) loadAdmin(); };
   $('account-invites').addEventListener('toggle', function () {
     if (this.open && !$('account-admin').hidden && !adminBusy) loadAdmin();
-    else { clearShare(); $('account-admin-email').value = ''; status('account-admin-status', ''); }
+    else { closeInviteConfirm(); clearShare(); $('account-admin-email').value = ''; status('account-admin-status', ''); }
   });
   $('account-admin-player').addEventListener('change', function () {
+    closeInviteConfirm();
     clearShare();
     $('account-admin-email').value = '';
     status('account-admin-status', '');
@@ -344,7 +479,7 @@
     var row = adminSelection();
     if (adminBusy || !row || !P.isAdmin()) return;
     var addr = $('account-admin-email').value;
-    var buttons = ['account-admin-create', 'account-admin-revoke', 'account-admin-unlink'];
+    var buttons = ['account-admin-create', 'account-admin-revoke', 'account-admin-unlink', 'account-admin-confirm', 'account-admin-cancel'];
     adminBusy = true;
     buttons.forEach(function (id) { $(id).disabled = true; });
     $('account-admin-player').disabled = true;
@@ -353,6 +488,7 @@
     return P.accountAdmin({ action: action, playerId: row.id, email: action === 'invite' ? addr : undefined }).then(function (r) {
       if (!P.isAdmin() || !$('account-invites').open) return;
       $('account-admin-player').disabled = false;
+      closeInviteConfirm();
       if (r.invite) {
         $('account-admin-url').value = r.invite;
         $('account-admin-email').value = '';
@@ -376,11 +512,40 @@
     e.preventDefault();
     if (!$('account-admin-invite').hidden) adminAction('invite');
   });
-  $('account-admin-revoke').addEventListener('click', function () {
-    if (confirm('Revoke this player’s pending invite?')) adminAction('revoke');
+  function closeInviteConfirm() {
+    inviteConfirmation = null;
+    toggleInline($('account-admin-confirmation'), false);
+    $('account-admin-revoke').setAttribute('aria-expanded', 'false');
+    $('account-admin-unlink').setAttribute('aria-expanded', 'false');
+  }
+  function openInviteConfirm(action) {
+    var row = adminSelection();
+    if (!row || adminBusy || !P.isAdmin()) return;
+    if (inviteConfirmation && inviteConfirmation.action === action) return closeInviteConfirm();
+    inviteConfirmation = { action: action, id: row.id };
+    $('account-admin-confirm-text').textContent = action === 'revoke' ?
+      'Revoke the pending invite for ' + row.name + '?' :
+      'Unlink ' + row.name + ' from their account? Their games and Elo stay unchanged.';
+    $('account-admin-confirm').textContent = action === 'revoke' ? 'Confirm revoke' : 'Confirm unlink';
+    $('account-admin-revoke').setAttribute('aria-expanded', String(action === 'revoke'));
+    $('account-admin-unlink').setAttribute('aria-expanded', String(action === 'unlink'));
+    toggleInline($('account-admin-confirmation'), true);
+  }
+  ['revoke', 'unlink'].forEach(function (action) {
+    var button = $('account-admin-' + action);
+    button.setAttribute('aria-expanded', 'false');
+    button.setAttribute('aria-controls', 'account-admin-confirmation');
+    button.onclick = function () { openInviteConfirm(action); };
   });
-  $('account-admin-unlink').addEventListener('click', function () {
-    if (confirm('Unlink this account? The player’s games and Elo will stay as they are.')) adminAction('unlink');
+  $('account-admin-confirm').onclick = function () {
+    var row = adminSelection(), pending = inviteConfirmation;
+    if (!pending || !row || row.id !== pending.id ||
+      (pending.action === 'revoke' ? row.status !== 'pending' : row.status !== 'linked')) return closeInviteConfirm();
+    adminAction(pending.action);
+  };
+  $('account-admin-cancel').onclick = closeInviteConfirm;
+  $('account-admin-confirmation').addEventListener('keydown', function (event) {
+    if (event.key === 'Escape') { event.preventDefault(); closeInviteConfirm(); }
   });
   $('account-admin-copy').addEventListener('click', function () {
     var el = $('account-admin-url');

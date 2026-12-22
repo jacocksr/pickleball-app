@@ -17,9 +17,28 @@ function email(value) {
   const e = typeof value === 'string' ? value.trim().toLowerCase() : '';
   return e.length <= 254 && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(e) ? e : '';
 }
-async function emailKey(env, value) {
+async function keyedHash(env, value) {
   const k = await crypto.subtle.importKey('raw', encoder.encode(env.WORKOS_API_KEY), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', k, encoder.encode('dink-player-email:' + value)));
+  return hex(await crypto.subtle.sign('HMAC', k, encoder.encode(value)));
+}
+async function emailKey(env, value) {
+  return keyedHash(env, 'dink-player-email:' + value);
+}
+// The private code is derived from this exact outstanding request and verified
+// identity, not its public reference. No plaintext code or new DB column is needed.
+async function claimCode(env, request) {
+  const hash = await keyedHash(env, 'dink-player-claim-code:v1:' + request.id + ':' + request.workos_user_id + ':' + request.email_key);
+  return hash.slice(0, 8).toUpperCase();
+}
+function normalizeCode(value) {
+  if (typeof value !== 'string' || value.length > 32) return '';
+  const code = value.replace(/[\s-]/g, '').toUpperCase();
+  return /^[A-F0-9]{8}$/.test(code) ? code : '';
+}
+function equalCode(a, b) {
+  let diff = a.length ^ b.length;
+  for (let i = 0; i < 8; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
 }
 async function sessionKey(env, value) {
   return hex(await digest('dink-player-session:' + env.WORKOS_CLIENT_ID + ':' + value));
@@ -85,8 +104,11 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     const player = session ? await linkedPlayer(db, session.workos_user_id) : null;
     const identity = session ? { email: await sessionEmail(env, session) } : {};
     if (session && !player) {
-      const pending = await db.prepare(`SELECT r.id,p.name FROM player_requests r LEFT JOIN players p
+      const request = await db.prepare(`SELECT r.id,r.workos_user_id,r.email_key,p.name FROM player_requests r LEFT JOIN players p
         ON p.id=r.player_id AND p.deleted_at IS NULL WHERE r.workos_user_id=?`).bind(session.workos_user_id).first();
+      // Only the signed-in requester receives the secret code, not the admin list.
+      const pending = request ? { id: request.id, name: request.name,
+        code: request.name && request.email_key === session.email_key ? await claimCode(env, request) : null } : null;
       const roster = await db.prepare(`SELECT p.id,p.name FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
         WHERE p.deleted_at IS NULL AND l.workos_user_id IS NULL AND COALESCE(l.invite_expires_at,0)<=?
         ORDER BY p.name COLLATE NOCASE`).bind(Date.now()).all();
@@ -209,18 +231,22 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         const result = await db.prepare('DELETE FROM player_requests WHERE id=? AND player_id=?').bind(requestId, id).run();
         need(result.meta.changes, 'Request already closed.', 409);
       } else {
-        const addr = email(body.email);
-        need(addr, 'Enter the email you verified with this player.');
+        const code = normalizeCode(body.code);
+        need(code, 'Enter the eight-character claim code.');
+        const request = await db.prepare('SELECT id,workos_user_id,email_key FROM player_requests WHERE id=? AND player_id=?')
+          .bind(requestId, id).first();
+        need(request, 'This request is already closed. Refresh the list.', 409);
+        need(equalCode(code, await claimCode(env, request)), 'That code does not match this request. Ask the player to check their code.', 409);
         const now = Date.now();
         const result = await db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
           SELECT p.id,r.workos_user_id,? FROM player_requests r JOIN players p ON p.id=r.player_id
-          WHERE r.id=? AND p.id=? AND p.deleted_at IS NULL AND r.email_key=?
+          WHERE r.id=? AND p.id=? AND p.deleted_at IS NULL AND r.workos_user_id=? AND r.email_key=?
           AND NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=r.workos_user_id)
           ON CONFLICT(player_id) DO UPDATE SET workos_user_id=excluded.workos_user_id,
             linked_at=excluded.linked_at,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
           WHERE player_account_links.workos_user_id IS NULL AND COALESCE(player_account_links.invite_expires_at,0)<=?`)
-          .bind(now, requestId, id, await emailKey(env, addr), now).run();
-        need(result.meta.changes, 'Email mismatch, active invite or closed request. Check before retrying.', 409);
+          .bind(now, requestId, id, request.workos_user_id, request.email_key, now).run();
+        need(result.meta.changes, 'Active invite, linked player or closed request. Refresh and check before retrying.', 409);
       }
       return json({ ok: true });
     }
