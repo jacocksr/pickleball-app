@@ -56,6 +56,47 @@ async function checkOverflow(p,tag){const d=await p.evaluate(()=>({vw:document.d
 async function adminLogin(p){await route(p,'more','#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
 async function selection(p,kind,value){await click(p,'label:has(input[name="profile-'+kind+'-choice"][value="'+value+'"])')}
 async function confirmAppearance(p,value){await p.waitForFunction(v=>document.querySelector('#profile-preview').dataset.color===v,value)}
+async function statsCardScrolling(){
+ // Add enough players with singles results to exceed the former 65vh cap.
+ // The smaller Doubles filter then proves the card shrinks dynamically.
+ const ids=[];
+ for(let i=0;i<24;i++){
+   const added=await api('/api/players',{name:'Long Fixture '+String(i+1).padStart(2,'0')});
+   ids.push(added.player.id);
+ }
+ for(let i=0;i<ids.length;i+=2)await api('/api/games',{id:'scroll-fixture-'+i,a:[ids[i]],b:[ids[i+1]],winner:'a',score_a:11,score_b:7});
+ for(const [width,theme] of [[320,'light'],[390,'dark'],[430,'light'],[1280,'dark']]){
+   const v=await context(width,theme,null,true),p=v.page;
+   await p.goto(origin+'/#stats');await p.waitForFunction(()=>document.querySelectorAll('#board tbody tr').length>=24);
+   async function measurement(){
+     return p.locator('#board').evaluate(el=>{
+       const style=getComputedStyle(el);
+       el.scrollTop=100;
+       const result={height:el.clientHeight,contentHeight:el.scrollHeight,scrollTop:el.scrollTop,overflowY:style.overflowY,maxHeight:style.maxHeight,rows:el.querySelectorAll('tbody tr').length,columns:el.querySelectorAll('thead th').length};
+       el.scrollTop=0;return result;
+     });
+   }
+   const full=await measurement();assert.equal(full.overflowY,'visible');assert.equal(full.maxHeight,'none');
+   assert.ok(full.height>=full.contentHeight-1&&full.scrollTop===0&&full.height>900,JSON.stringify(full));
+   assert.equal(full.columns,7);await checkOverflow(p,'long stats '+width);
+   await p.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+   const end=await p.evaluate(()=>({y:window.scrollY,bottom:document.querySelector('#board tbody tr:last-child').getBoundingClientRect().bottom,screen:innerHeight,dock:document.querySelector('.dock').getBoundingClientRect().top}));
+   assert.ok(end.y>0&&end.bottom<=end.dock+1,JSON.stringify(end));
+   await p.evaluate(()=>window.scrollTo(0,0));
+   await click(p,'#statSeg [data-f="doubles"]');
+   await p.waitForFunction(count=>document.querySelectorAll('#board tbody tr').length<count,full.rows);
+   const small=await measurement();assert.ok(small.height<full.height&&small.rows<=full.rows-24&&small.scrollTop===0,JSON.stringify(small));
+   await click(p,'#statSeg [data-f="all"]');
+   await p.waitForFunction(count=>document.querySelectorAll('#board tbody tr').length===count,full.rows);
+   await p.locator('#sortBy').selectOption('pct');
+   await click(p,'#board .plink');await visible(p,'#playerTitle');
+   await p.getByRole('button',{name:'‹ All players'}).click();
+   await p.waitForFunction(count=>document.querySelectorAll('#board tbody tr').length===count,full.rows);
+   const returned=await measurement();assert.equal(returned.overflowY,'visible');assert.equal(returned.maxHeight,'none');assert.ok(returned.height>=returned.contentHeight-1&&returned.scrollTop===0);
+   await v.c.close();console.log('PASS page-scroll leaderboard',width,full.rows+' rows',full.height+'px -> '+small.height+'px');
+ }
+}
+
 (async()=>{
  worker=(await import(pathToFileURL(path.join(root,'src/entry.js')).href)).default;
  // Initialize guest-only runtime, then explicitly apply all six account files twice.
@@ -247,6 +288,7 @@ async function confirmAppearance(p,value){await p.waitForFunction(v=>document.qu
  await p.locator('#admin-role-player').selectOption('1');await p.waitForFunction(()=>document.querySelector('#admin-role-action').textContent.includes('Revoke'));
  await click(p,'#admin-role-action');await click(p,'#admin-role-confirm');await textHas(p,'#admin-role-status','Administrator access removed');await delay(400);await click(p,'#adminLogout');await p.locator('#adminOut').waitFor({state:'hidden'});await route(p,'profile','#profile-linked');assert.equal(await p.locator('#profile-admin-badge').isVisible(),false);
  await u.c.close();console.log('PASS revoke admin, password exit, no remaining administrator access');
+ await statsCardScrolling();
  assert.deepEqual(errors,[]);
  console.log('ALL end-to-end browser scenarios passed (actual Worker + SQLite; mock WorkOS identity).');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();sqlite.close();global.fetch=origFetch});

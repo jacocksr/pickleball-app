@@ -310,8 +310,8 @@ td.name .plink .profile-name{white-space:normal;overflow:visible;text-overflow:c
 .stat-report-entry .player-identity .profile-avatar{color:var(--profile-ink);font-size:.78rem}
 .profile-preset-option picture{display:grid;place-items:center}
 .tp-champion-name .player-identity .profile-name{color:inherit}
-/* Keep the identity column legible even on very narrow phones. Existing
-   horizontal table scrolling preserves the remaining statistics columns. */
+/* Keep the identity column legible even on very narrow phones. The
+   responsive statistics table fits the available page width. */
 td.name{min-width:122px;white-space:normal}
 td.name .plink{width:100%}
 td.name .plink .player-identity{width:100%}
@@ -397,9 +397,12 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .league-name .league-sub,.league-elo span{font-size:.89rem}
 .league-elo strong{font-size:clamp(1.55rem,6vw,2.25rem)}
 
-/* Stats: large portraits and readable text, preserving all stat columns. */
+/* Stats: the standings grow with the filtered player count. The generic
+   .scroll class is reapplied by renderStats, so explicitly opt this board
+   out of the shared scrollbox even after refreshes and returning from detail. */
+#board{max-height:none;overflow:visible}
 #board:not(.detail)>table{font-size:1.1rem;font-variant-numeric:tabular-nums}
-#board:not(.detail)>table th{font-size:.84rem;letter-spacing:.025em;line-height:1.15}
+#board:not(.detail)>table th{font-size:.84rem;letter-spacing:.025em;line-height:1.15;top:var(--safe-top);z-index:1}
 #board .prow td{padding-block:.35rem}
 #board .prow td:not(.name){font-size:1.12rem;font-weight:600;white-space:nowrap}
 #board .stats-identity{grid-template-columns:67px minmax(0,1fr);gap:8px}
