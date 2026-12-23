@@ -1,4 +1,9 @@
 [
   {"id":"gc-smash","label":"Gamecock Smash"},
-  {"id":"gc-smash-animated","label":"Gamecock Smash","format":"gif","animated":true}
+  {"id":"gc-smash-animated","label":"Gamecock Smash","format":"gif","animated":true},
+  {"id":"dinkalot-animated","label":"Sir Dink-A-Lot","format":"gif","animated":true},
+  {"id":"dyed","label":"Do You Even Dink?!"},
+  {"id":"gc-flex-animated","label":"Gamecock Flex","format":"gif","animated":true},
+  {"id":"smashsquatch-animated","label":"Smashquatch","format":"gif","animated":true},
+  {"id":"tiger-netmag-animated","label":"Net Magnet","format":"gif","animated":true}
 ]
