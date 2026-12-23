@@ -323,61 +323,157 @@
     $('profile-share-photo').disabled = accountBusy || photoLoading;
     $('profile-remove-photo').disabled = accountBusy || photoLoading;
   }
+  var presetOpen = null, presetClosing = null;
+  function presetTitle(entry) { return entry.label.replace(/\s*\((still|animated)\)$/i, ''); }
+  function presetGroups(entries) {
+    var groups = new Map();
+    entries.forEach(function (entry) {
+      // The matching poster and motion file share a stem. Keep different
+      // artwork separate even if the display names happen to match.
+      var key = entry.id.replace(/(?:-animated-still|-animated|-still)$/, '') + ':' + presetTitle(entry).toLowerCase();
+      if (!groups.has(key)) groups.set(key, { key: key, title: presetTitle(entry), entries: [] });
+      groups.get(key).entries.push(entry);
+    });
+    return Array.from(groups.values()).map(function (group) {
+      group.entries.sort(function (a, b) { return Number(a.animated) - Number(b.animated); });
+      return group;
+    });
+  }
+  function presetArtSlot(entry, fallback, animate) {
+    var slot = document.createElement('span');
+    slot.className = 'profile-preset-art';
+    slot.appendChild(window.PB.identity.presetArt(entry, fallback, true));
+    if (animate && entry.animated) {
+      var picture = window.PB.identity.presetArt(entry, fallback);
+      picture.classList.add('profile-preset-motion');
+      var img = picture.querySelector('img');
+      function ready() { if (img.naturalWidth) picture.classList.add('ready'); }
+      img.addEventListener('load', ready);
+      slot.appendChild(picture);
+      if (img.complete) ready();
+    }
+    return slot;
+  }
+  function presetUnavailable() {
+    show('profile-preset-retry', true);
+    show('profile-preset-library', true);
+  }
+  function presetRadio(entry, title, animate) {
+    var label = document.createElement('label');
+    label.className = 'profile-choice profile-preset-option';
+    var radio = document.createElement('input');
+    radio.type = 'radio'; radio.name = 'profile-avatar-choice'; radio.value = 'preset:' + entry.id;
+    radio.disabled = accountBusy;
+    radio.setAttribute('aria-label', title + ', ' + (entry.animated ? 'Animated' : 'Still'));
+    var tile = document.createElement('span');
+    tile.appendChild(presetArtSlot(entry, presetUnavailable, animate));
+    if (!animate) tile.appendChild(document.createTextNode(title));
+    var motion = document.createElement('small'); motion.textContent = entry.animated ? 'Animated' : 'Still';
+    tile.appendChild(motion);
+    label.append(radio, tile);
+    return label;
+  }
   function renderPresetCatalog(entries) {
+    closePresetVariants(false, true);
     var list = $('profile-preset-choices');
     list.replaceChildren();
-    entries.forEach(function (entry) {
-      var label = document.createElement('label');
-      label.className = 'profile-choice profile-preset-option';
-      var radio = document.createElement('input');
-      radio.type = 'radio'; radio.name = 'profile-avatar-choice'; radio.value = 'preset:' + entry.id; radio.disabled = accountBusy;
+    presetGroups(entries).forEach(function (group) {
+      if (group.entries.length === 1) {
+        var label = presetRadio(group.entries[0], group.title, false);
+        label.classList.add('profile-preset-group');
+        list.appendChild(label);
+        return;
+      }
+      var button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'profile-choice profile-preset-option profile-preset-group profile-preset-trigger';
+      button.disabled = accountBusy;
+      button.setAttribute('aria-expanded', 'false');
+      button.group = group;
       var tile = document.createElement('span');
-      // Keep every tile's still poster beneath any selected motion preview.
-      // The poster remains visible while a larger animation is loading.
-      var slot = document.createElement('span');
-      slot.className = 'profile-preset-art';
-      label.presetEntry = entry;
-      label.presetSlot = slot;
-      var poster = window.PB.identity.presetArt(entry, function () {
-        label.remove();
-        presetCatalog = null;
-        show('profile-preset-retry', true);
-        show('profile-preset-library', true);
-      }, true);
-      slot.appendChild(poster);
-      tile.append(slot, document.createTextNode(entry.label.replace(/\s*\((still|animated)\)$/i, '')));
-      var motion = document.createElement('small'); motion.textContent = entry.animated ? 'Animated' : 'Still'; tile.appendChild(motion);
-      label.append(radio, tile); list.appendChild(label);
+      tile.append(presetArtSlot(group.entries[0], presetUnavailable, false), document.createTextNode(group.title));
+      var caption = document.createElement('small'); caption.className = 'profile-preset-caption';
+      caption.textContent = 'Choose style';
+      tile.appendChild(caption);
+      button.appendChild(tile);
+      button.onclick = function (event) {
+        if (!draftAppearance || accountBusy) return;
+        if (presetOpen && presetOpen.trigger === button) return closePresetVariants(true);
+        openPresetVariants(button, event.detail === 0);
+      };
+      list.appendChild(button);
     });
     show('profile-preset-library', list.children.length > 0);
+    syncPresetMotion();
+  }
+  function placePresetPanel(panel, trigger) {
+    var list = $('profile-preset-choices');
+    var tiles = Array.from(list.querySelectorAll(':scope > .profile-preset-group'));
+    var columns = getComputedStyle(list).gridTemplateColumns.split(' ').filter(Boolean).length || 1;
+    var last = tiles[Math.min(tiles.length - 1, (Math.floor(tiles.indexOf(trigger) / columns) + 1) * columns - 1)];
+    if (last && last.nextElementSibling !== panel) last.after(panel);
+  }
+  function closePresetVariants(restoreFocus, immediate) {
+    if (presetClosing && immediate) { presetClosing.remove(); presetClosing = null; }
+    if (!presetOpen) return;
+    var current = presetOpen;
+    presetOpen = null;
+    current.trigger.setAttribute('aria-expanded', 'false');
+    current.trigger.removeAttribute('aria-controls');
+    if (restoreFocus) current.trigger.focus({ preventScroll: true });
+    current.panel.querySelectorAll('.profile-preset-motion').forEach(function (picture) { picture.remove(); });
+    toggleInline(current.panel, false, true);
+    if (immediate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) current.panel.remove();
+    else {
+      presetClosing = current.panel;
+      setTimeout(function () { current.panel.remove(); if (presetClosing === current.panel) presetClosing = null; }, 270);
+    }
+  }
+  function openPresetVariants(trigger, keyboard) {
+    closePresetVariants(false, true);
+    var panel = document.createElement('div');
+    panel.id = 'profile-preset-variants';
+    panel.className = 'account-inline profile-preset-variants';
+    panel.inert = true;
+    panel.setAttribute('aria-hidden', 'true');
+    var inner = document.createElement('div'); inner.className = 'account-inline-inner';
+    var body = document.createElement('div'); body.className = 'profile-preset-variant-card';
+    var head = document.createElement('div'); head.className = 'profile-preset-variant-head';
+    var title = document.createElement('strong'); title.id = 'profile-preset-variant-title';
+    title.textContent = trigger.group.title;
+    var close = document.createElement('button'); close.type = 'button'; close.className = 'btn small profile-preset-done';
+    close.textContent = 'Done'; close.onclick = function () { closePresetVariants(true); };
+    head.append(title, close);
+    var choices = document.createElement('div'); choices.className = 'profile-preset-variant-choices';
+    choices.setAttribute('role', 'group'); choices.setAttribute('aria-labelledby', title.id);
+    trigger.group.entries.forEach(function (entry) { choices.appendChild(presetRadio(entry, trigger.group.title, true)); });
+    body.append(head, choices);
+    inner.appendChild(body); panel.appendChild(inner);
+    placePresetPanel(panel, trigger);
+    presetOpen = { trigger: trigger, panel: panel };
+    trigger.setAttribute('aria-expanded', 'true');
+    trigger.setAttribute('aria-controls', panel.id);
+    // Measure the closed grid before starting the existing inline transition.
+    panel.getBoundingClientRect();
+    renderDraft();
+    toggleInline(panel, true);
+    if (keyboard) {
+      var input = choices.querySelector('input:checked') || choices.querySelector('input');
+      if (input) input.focus({ preventScroll: true });
+    }
   }
   function syncPresetMotion() {
     var selected = draftAppearance && draftAppearance.avatar;
-    Array.prototype.forEach.call($('profile-preset-choices').children, function (label) {
-      var entry = label.presetEntry;
-      var active = entry && entry.animated && selected === 'preset:' + entry.id;
-      if (!active) {
-        if (label.motionPreview) { label.motionPreview.remove(); label.motionPreview = null; }
-        return;
-      }
-      // Leave an already-playing tile alone when a name, font or color changes.
-      if (label.motionPreview) return;
-      var picture = window.PB.identity.presetArt(entry, function () {
-        if (label.motionPreview === picture) {
-          picture.remove(); label.motionPreview = null;
-        }
-      });
-      picture.classList.add('profile-preset-motion');
-      label.motionPreview = picture;
-      var img = picture.querySelector('img');
-      function ready() {
-        if (label.motionPreview === picture && img.naturalWidth) picture.classList.add('ready');
-      }
-      img.addEventListener('load', ready);
-      label.presetSlot.appendChild(picture);
-      if (img.complete) ready();
+    $('profile-preset-choices').querySelectorAll('.profile-preset-trigger').forEach(function (trigger) {
+      var entry = trigger.group.entries.find(function (e) { return selected === 'preset:' + e.id; });
+      trigger.classList.toggle('selected', !!entry);
+      trigger.querySelector('.profile-preset-caption').textContent = entry ? (entry.animated ? 'Animated' : 'Still') : 'Choose style';
+      trigger.setAttribute('aria-label', trigger.group.title + (entry ? ', ' + (entry.animated ? 'Animated selected' : 'Still selected') : ', choose style'));
     });
   }
+  window.addEventListener('resize', function () {
+    if (presetOpen) placePresetPanel(presetOpen.panel, presetOpen.trigger);
+  });
   function loadPresetCatalog() {
     if (presetCatalog) return;
     if (presetRequest) return;
@@ -392,7 +488,7 @@
     }).finally(function () { presetRequest = null; });
   }
 
-  $('profile-preset-retry').onclick = loadPresetCatalog;
+  $('profile-preset-retry').onclick = function () { presetCatalog = null; loadPresetCatalog(); };
 
   function renderDraft() {
     if (!draftAppearance) return;
@@ -409,6 +505,7 @@
   function closeProfileEdit(restoreFocus) {
     profileEditId = null;
     draftAppearance = null;
+    closePresetVariants(false, true);
     syncPresetMotion();
     ++photoGeneration;
     photoLoading = false;
@@ -449,6 +546,7 @@
     var match = /^profile-(avatar|font|color)-choice$/.exec(input.name || '');
     if (!match || !draftAppearance || accountBusy || !input.checked) return;
     var kind = match[1];
+    if (kind === 'avatar' && presetOpen && !presetOpen.panel.contains(input)) closePresetVariants(false);
     draftAppearance[kind] = input.value;
     if (kind === 'avatar' && input.value !== 'photo') draftAppearance.sharePhoto = false;
     renderDraft();
@@ -493,6 +591,7 @@
   }
   $('profile-photo-tile').onclick = function () {
     if (!draftAppearance || accountBusy || photoLoading) return;
+    closePresetVariants(false);
     if (draftAppearance.photo) { draftAppearance.avatar = 'photo'; renderDraft(); }
     else $('profile-photo-file').click();
   };
@@ -502,6 +601,7 @@
   $('profile-photo-file').onchange = function () {
     var file = this.files && this.files[0];
     if (!file || !draftAppearance || accountBusy) { this.value = ''; return; }
+    closePresetVariants(false);
     var serial = ++photoGeneration;
     photoLoading = true;
     closePhotoConfirm();
@@ -572,7 +672,7 @@
   };
   $('profile-edit-cancel').onclick = function () { if (!accountBusy) closeProfileEdit(true); };
   $('profile-edit-form').addEventListener('keydown', function (event) {
-    if (event.key === 'Escape' && !accountBusy) { event.preventDefault(); closeProfileEdit(true); }
+    if (event.key === 'Escape' && !accountBusy) { event.preventDefault(); if (presetOpen) closePresetVariants(true); else closeProfileEdit(true); }
   });
   $('profile-edit-form').addEventListener('submit', function (event) {
     event.preventDefault();
@@ -1127,6 +1227,7 @@
 
   window.PB.accounts = { renderStats: renderStats, refreshAdmin: refreshAdmin };
   window.addEventListener('hashchange', function () {
+    closePresetVariants(false, true);
     route();
     if (location.hash === '#more') refreshAdmin(true);
   });

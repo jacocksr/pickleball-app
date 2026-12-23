@@ -110,15 +110,20 @@ hyphenated filenames, e.g. `club-mascot.webp`. Add a record to
 The ID must match the filename stem exactly. The browser and server use this
 curated catalog (no remote links). The gallery stays hidden when empty;
 a preset selection stores only its ID, not a separate copy of the image.
-Preset art is visible in shared player cards. Illustrated picker tiles use
-their still posters until selected. Only the selected animated tile plays,
-alongside the large live preview (and on shared cards after saving). This
-avoids downloading every animation just to browse the gallery. Animated WebP is preferred over
+Preset art is visible in shared player cards. Illustrated picker tiles show
+one portrait per character. Press a paired character to expand its Still and
+Animated options inline, with the animated option playing immediately. Only
+the open comparison loads its animation; closing it stops the gallery preview.
+The chosen style appears in the large live preview and on shared cards after saving. Animated WebP is preferred over
 GIF for file size and image quality. Use `club-mascot.webp` for the looping
 animation and `club-mascot-still.webp` for a static first frame, with catalog
 entry `{"id":"club-mascot","label":"Club mascot","animated":true}`.
 For GIF use `club-mascot.gif`, the same still WebP, and include
-`"format":"gif","animated":true`. The still image is selected automatically for
+`"format":"gif","animated":true`. Give the poster its own still entry
+(e.g. `{"id":"club-mascot-still","label":"Club mascot"}`) to offer both styles
+without a second gallery tile. IDs sharing the base stem (optional
+`-animated`, `-still` or `-animated-still` suffix) and label are grouped;
+retain existing IDs when adding variants. The still image is selected automatically for
 Reduce Motion. Target 256–384px square, 1–3 seconds per seamless cycle, and
 ideally less than 200 KB per animation. Avoid flashing/strobing content.
 

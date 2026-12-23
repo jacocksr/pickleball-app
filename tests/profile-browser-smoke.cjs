@@ -138,36 +138,73 @@ async function statsCardScrolling(){
  u.failed.pop();await click(p,'#profile-preset-retry');await visible(p,'#profile-preset-choices img');
  await p.locator('#profile-preset-choices').scrollIntoViewIfNeeded();await delay(500);
  assert.equal(u.requests.filter(x=>x.endsWith('.gif')).length,0,'Animated gallery loaded heavy GIF before selection');
- assert.equal(await p.locator('label:has(input[value="preset:gc-smash"]) small').textContent(),'Still');
- assert.equal(await p.locator('label:has(input[value="preset:gc-smash-animated"]) small').textContent(),'Animated');
- assert.ok(!(await p.locator('label:has(input[value="preset:gc-smash"])').textContent()).includes('(Still)'));
- await selection(p,'avatar','preset:gc-smash-animated');
- await p.waitForFunction(()=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith('.gif'));
+ const groupSelector='.profile-preset-trigger';
+ const smashTrigger=p.locator(groupSelector).filter({hasText:'Gamecock Smash'});
  const tileSelector='label:has(input[value="preset:gc-smash-animated"])';
+ // Browsing the gallery shows one portrait per character and no animation requests.
+ const groups=await p.locator(groupSelector).count();
+ assert.ok(groups>=6);
+ assert.equal(await smashTrigger.count(),1);
+ assert.equal(await p.locator('#profile-preset-variants').count(),0);
+ assert.equal(await p.locator('#profile-preset-choices input[value="preset:gc-smash"]').count(),0);
+ // Each new animated-only upload also has a selectable still variant from its poster.
+ for(const [title,still,motion] of [
+   ['Sir Dink-A-Lot','dinkalot-animated-still','dinkalot-animated'],
+   ['Do You Even Dink?!','dyed','dyed-animated'],
+   ['Gamecock Flex','gc-flex-animated-still','gc-flex-animated'],
+   ['Smashquatch','smashsquatch-animated-still','smashsquatch-animated'],
+   ['Net Magnet','tiger-netmag-animated-still','tiger-netmag-animated']
+ ]){
+   const trigger=p.locator(groupSelector).filter({hasText:title});
+   assert.equal(await trigger.count(),1);
+   await trigger.click();
+   assert.equal(await trigger.getAttribute('aria-expanded'),'true');
+   await p.waitForFunction(id=>{const img=document.querySelector('label:has(input[value="preset:'+id+'"]) .profile-preset-motion.ready img'); return img?.complete&&img.naturalWidth&&img.currentSrc.endsWith(id+'.gif')},motion);
+   assert.equal(await p.locator('#profile-preset-variants .profile-preset-option').count(),2);
+   await selection(p,'avatar','preset:'+still);
+   await p.waitForFunction(id=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith(id+'.webp'),still);
+   assert.equal(await trigger.locator('small').textContent(),'Still');
+   assert.equal(await p.locator('#profile-preset-variants .profile-preset-motion').count(),1);
+   await checkOverflow(p,title);
+   await click(p,'#profile-preset-variants .profile-preset-done');
+   await p.locator('#profile-preset-variants').waitFor({state:'detached'});
+ }
+ await smashTrigger.click();
+ assert.equal(await smashTrigger.getAttribute('aria-expanded'),'true');
+ assert.equal(await p.locator('label:has(input[value="preset:gc-smash"]) small').textContent(),'Still');
+ assert.equal(await p.locator(tileSelector+' small').textContent(),'Animated');
  const activeTile=p.locator(tileSelector);
- await p.waitForFunction(s=>{const img=document.querySelector(s+' .profile-preset-motion.ready img');return img?.complete && img.naturalWidth && img.currentSrc.endsWith('.gif')},tileSelector);
+ // Motion begins on opening the choices, before selecting either style.
+ await p.waitForFunction(s=>{const img=document.querySelector(s+' .profile-preset-motion.ready img');return img?.complete&&img.naturalWidth&&img.currentSrc.endsWith('.gif')},tileSelector);
  assert.equal(await p.locator('#profile-preset-choices .profile-preset-motion').count(),1);
  const tileArt=activeTile.locator('.profile-preset-art');
- await delay(250); // distinguish GIF frame changes from the tile's fade-in
+ await delay(330);
  assert.equal(await activeTile.locator('.profile-preset-art>img').evaluate(el=>getComputedStyle(el).visibility),'hidden');
  const startTile=await tileArt.screenshot();let tileMoved=false;
  for(let i=0;i<6;i++){await delay(400);if(!startTile.equals(await tileArt.screenshot())){tileMoved=true;break;}}
- assert.ok(tileMoved,'The selected gallery tile did not visibly animate');
+ assert.ok(tileMoved,'Opening the style comparison did not animate');
  await selection(p,'avatar','preset:gc-smash');
- assert.equal(await p.locator('#profile-preset-choices .profile-preset-motion').count(),0);
- assert.equal(await activeTile.locator('.profile-preset-art>img').evaluate(el=>getComputedStyle(el).visibility),'visible');
- assert.ok((await activeTile.locator('.profile-preset-art>img').evaluate(el=>el.currentSrc)).endsWith('-still.webp'));
+ await p.waitForFunction(()=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith('gc-smash.webp'));
+ assert.equal(await p.locator('#profile-preset-choices .profile-preset-motion').count(),1,'Still choice stopped the comparison');
  await selection(p,'avatar','preset:gc-smash-animated');
- await p.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('.gif'),tileSelector);
+ await p.waitForFunction(()=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith('gc-smash-animated.gif'));
+ assert.equal(await smashTrigger.locator('small').textContent(),'Animated');
  await p.evaluate(s=>window.testActiveTile=document.querySelector(s+' .profile-preset-motion'),tileSelector);
  await selection(p,'font','classic');await selection(p,'color','garnet');await confirmAppearance(p,'garnet');
- assert.ok(await p.evaluate(s=>window.testActiveTile===document.querySelector(s+' .profile-preset-motion'),tileSelector),'Unrelated edits restarted tile');
+ assert.ok(await p.evaluate(s=>window.testActiveTile===document.querySelector(s+' .profile-preset-motion'),tileSelector),'Unrelated edits restarted comparison');
  await p.emulateMedia({reducedMotion:'reduce'});
  await p.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('-still.webp'),tileSelector);
  await p.emulateMedia({reducedMotion:'no-preference'});
  await p.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('.gif'),tileSelector);
- await delay(250);
- console.log('PASS selected gallery tile moves, deselection shows poster, reduced motion and unrelated edits');
+ await p.keyboard.press('Escape');
+ await p.locator('#profile-preset-variants').waitFor({state:'detached'});
+ assert.equal(await smashTrigger.getAttribute('aria-expanded'),'false');
+ assert.equal(await p.locator('#profile-edit-toggle').getAttribute('aria-expanded'),'true');
+ assert.equal(await smashTrigger.locator('small').textContent(),'Animated');
+ await smashTrigger.click();
+ await p.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('.gif'),tileSelector);
+ await delay(330);
+ console.log('PASS grouped avatars, animated comparison before selection, Still/Animated, focus and reduced motion');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'profile-editor.png')});
  await p.locator('#profile-edit-name').fill('Richard Fixture Ace');
  // Simulate a transient account refresh while the editor is open; draft should remain.
@@ -181,7 +218,7 @@ async function statsCardScrolling(){
  await visible(motionOff.page,'#profile-avatar img');
  await motionOff.page.waitForFunction(()=>document.querySelector('#profile-avatar img').currentSrc.endsWith('-still.webp'));
  await click(motionOff.page,'#profile-edit-toggle');
- await motionOff.page.locator(tileSelector).scrollIntoViewIfNeeded();
+ await motionOff.page.locator(groupSelector).filter({hasText:'Gamecock Smash'}).click();
  await motionOff.page.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('-still.webp'),tileSelector);
  assert.equal(motionOff.requests.filter(url=>url.endsWith('.gif')).length,0);
  await motionOff.c.close();
