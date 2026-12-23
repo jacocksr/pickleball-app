@@ -3,6 +3,7 @@
   {"id":"gc-smash-animated","label":"Gamecock Smash","format":"gif","animated":true},
   {"id":"dinkalot-animated","label":"Sir Dink-A-Lot","format":"gif","animated":true},
   {"id":"dyed","label":"Do You Even Dink?!"},
+  {"id":"dyed-animated","label":"Do You Even Dink?!","format":"gif","animated":true},
   {"id":"gc-flex-animated","label":"Gamecock Flex","format":"gif","animated":true},
   {"id":"smashsquatch-animated","label":"Smashquatch","format":"gif","animated":true},
   {"id":"tiger-netmag-animated","label":"Net Magnet","format":"gif","animated":true}
