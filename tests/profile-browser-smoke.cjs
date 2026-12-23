@@ -151,7 +151,7 @@ async function statsCardScrolling(){
  for(const [title,still,motion] of [
    ['Sir Dink-A-Lot','dinkalot-animated-still','dinkalot-animated'],
    ['Do You Even Dink?!','dyed','dyed-animated'],
-   ['Gamecock Flex','gc-flex-animated-still','gc-flex-animated'],
+   ['In a Pickle','in-a-pickle-animated-still','in-a-pickle-animated'],
    ['Smashquatch','smashsquatch-animated-still','smashsquatch-animated'],
    ['Net Magnet','tiger-netmag-animated-still','tiger-netmag-animated']
  ]){
