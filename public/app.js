@@ -1563,10 +1563,17 @@
     });
   }
 
+  var showAdminPassword = false;
   function renderAdmin() {
-    var on = P.isAdmin();
-    $('adminIn').hidden = on;
+    var on = P.isAdmin(), password = P.isPasswordAdmin(), account = P.isPlayerAdmin();
+    $('adminIn').hidden = password;
     $('adminOut').hidden = !on;
+    $('admin-in-copy').textContent = account ? 'Your player account has administrator access. Use the password only to manage administrator permissions.' : 'Administrators can fix or delete any result and manage players.';
+    $('admin-password-toggle').hidden = !account || password;
+    $('admin-password-toggle').setAttribute('aria-expanded', String(showAdminPassword));
+    $('adminForm').hidden = !!(account && !showAdminPassword);
+    $('admin-state-copy').textContent = account ? 'Administrator access is linked to your player account.' : 'Administrator mode is on. You can change any result and delete players.';
+    $('adminLogout').textContent = password ? (account ? 'Exit password mode' : 'Sign out') : 'Sign out of player account';
     if (window.PB.tournament) window.PB.tournament.refreshAccess();
     if (window.PB.tournamentAdmin) window.PB.tournamentAdmin.refreshAccess();
     if (window.PB.league) window.PB.league.refreshAccess();
@@ -1783,18 +1790,29 @@
     status($('dataMsg'), 'Copy downloaded.', true);
   });
 
+  $('admin-password-toggle').addEventListener('click', function () {
+    showAdminPassword = !showAdminPassword; renderAdmin();
+  });
   $('adminForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var inp = $('adminPass');
     P.adminLogin(inp.value).then(function (r) {
       status($('adminMsg'), r.ok ? 'Signed in as administrator.' : r.msg, r.ok);
-      if (r.ok) inp.value = '';
+      if (r.ok) { inp.value = ''; showAdminPassword = false; }
       renderAll(); renderResults(false);
     });
   });
   $('adminLogout').addEventListener('click', function () {
+    if (!P.isPasswordAdmin() && P.isPlayerAdmin()) {
+      // End the account session, not just a cosmetic admin flag.
+      P.accountSignOut().then(function (r) {
+        try { sessionStorage.setItem('dink-return-profile', '1'); } catch (e) {}
+        location.assign(r.next === '/#account' ? '/#profile' : r.next);
+      }).catch(function (err) { status($('adminMsg'), err.message, false); });
+      return;
+    }
     P.adminLogout().then(function () {
-      status($('adminMsg'), 'Signed out.', true);
+      status($('adminMsg'), P.isPlayerAdmin() ? 'Password mode ended. Your player account still has administrator access.' : 'Signed out.', true);
       renderAll(); renderResults(false);
     });
   });

@@ -3,7 +3,7 @@
   var P = window.PB.store;
   var pendingKey = 'dink-pending-player-invite';
   var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false, profileEditId = null, draftAppearance = null, photoGeneration = 0, photoLoading = false, presetCatalog = null, presetRequest = null;
-  var setupChoice = null;
+  var setupChoice = null, registrationTrusted = null, roleConfirmation = null, canManageAdmins = false;
   var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false, inviteConfirmation = null;
   function $(id) { return document.getElementById(id); }
   function show(id, value) { $(id).hidden = !value; }
@@ -51,6 +51,7 @@
   var paintIdentity = window.PB.identity.paint;
   function renderIdentity(player) {
     show('profile-linked', player);
+    show('profile-admin-badge', !!(player && data && data.administrator));
     show('profile-edit-toggle', player);
     show('account-header', !player);
     show('account-description', !player);
@@ -107,6 +108,11 @@
       // Treat creation as a first-class path, not a hidden disclosure.
       // With no claimable names, open the new-player form automatically.
       paintSetupChoice(roster.length ? setupChoice : 'new', false);
+      var instant = data.trustedRegistration === true;
+      $('profile-claim-mode-copy').textContent = instant ?
+        'Only claim your own name. Your verified account will be linked immediately, including your existing stats and Elo (ranking).' :
+        'An administrator will verify your claim so your existing stats and Elo (ranking) stay with you.';
+      $('profile-request-submit').textContent = instant ? 'Confirm and link my player' : 'Request my existing stats';
     } else {
       paintSetupChoice(null, false);
     }
@@ -230,7 +236,7 @@
 
   function profileAction(payload) {
     if (accountBusy) return;
-    var statusId = payload.action === 'create' ? 'profile-create-status' : payload.action === 'request' ? 'profile-request-status' : 'account-status';
+    var statusId = payload.action === 'create' ? 'profile-create-status' : ['request','claim-roster'].includes(payload.action) ? 'profile-request-status' : 'account-status';
     setBusy(true);
     ++revision;
     status('account-status', '');
@@ -238,7 +244,7 @@
     P.accountProfile(payload).then(function (result) {
       if (result.player) {
         $('profile-name').value = '';
-        status('account-status', 'Your new player is on the roster. Welcome to DINK Teams!');
+        status('account-status', payload.action === 'claim-roster' ? 'Player linked! Your existing stats are ready.' : 'Your new player is on the roster. Welcome to DINK Teams!');
         data.player = result.player;
         data.appearance = null;
         render();
@@ -263,7 +269,8 @@
   };
   $('profile-request').onsubmit = function (event) {
     event.preventDefault();
-    profileAction({ action: 'request', playerId: Number($('profile-player').value) });
+    var instant = !!(data && data.trustedRegistration === true);
+    profileAction({ action: instant ? 'claim-roster' : 'request', playerId: Number($('profile-player').value), ...(instant ? { confirm: true } : {}) });
   };
   $('profile-create').onsubmit = function (event) {
     event.preventDefault();
@@ -732,8 +739,125 @@
     show('account-admin-invite', canInvite);
     $('account-admin-email').required = canInvite;
     show('account-admin-revoke', row && row.status === 'pending');
-    show('account-admin-unlink', row && row.status === 'linked');
+    show('account-admin-unlink', row && row.status === 'linked' && (!row.administrator || P.isPasswordAdmin()));
     return row;
+  }
+  function paintRegistration(trusted) {
+    registrationTrusted = trusted === true;
+    $('registration-trusted').setAttribute('aria-pressed', String(registrationTrusted));
+    $('registration-approval').setAttribute('aria-pressed', String(!registrationTrusted));
+    $('registration-trusted').disabled = adminBusy;
+    $('registration-approval').disabled = adminBusy;
+    $('registration-mode-description').textContent = registrationTrusted ?
+      'Verified players can confirm their own unclaimed name and link it immediately. Existing links and invitations remain protected.' :
+      'Existing players request their name and share a private code. An administrator approves each claim.';
+  }
+  function changeRegistration(trusted) {
+    if (adminBusy || !P.isAdmin() || registrationTrusted === trusted) return;
+    adminBusy = true;
+    ++adminRevision;
+    paintRegistration(registrationTrusted);
+    status('registration-status', 'Saving…');
+    P.accountAdmin({ action: 'set-registration', trusted: trusted }).then(function (result) {
+      paintRegistration(result.trustedRegistration);
+      status('registration-status', trusted ? 'Instant self-claims are enabled.' : 'Private-code approval is required.');
+      refresh();
+    }).catch(function (err) {
+      status('registration-status', err.message, true);
+    }).finally(function () {
+      adminBusy = false;
+      paintRegistration(registrationTrusted);
+      loadAdmin();
+    });
+  }
+  $('registration-trusted').onclick = function () { changeRegistration(true); };
+  $('registration-approval').onclick = function () { changeRegistration(false); };
+
+  function closeRoleConfirm() {
+    roleConfirmation = null;
+    toggleInline($('admin-role-confirmation'), false, true);
+    $('admin-role-action').setAttribute('aria-expanded', 'false');
+  }
+  function selectedRole() {
+    var id = Number($('admin-role-player').value);
+    return adminRows.find(function (r) { return r.id === id && r.status === 'linked'; });
+  }
+  function paintRoleSelection() {
+    var row = selectedRole(), btn = $('admin-role-action');
+    show('admin-role-action', !!row && canManageAdmins);
+    $('admin-role-state').textContent = row ? (row.administrator ? 'This linked account is an administrator.' : 'This linked account is a regular player.') : 'Choose a linked player.';
+    btn.textContent = row && row.administrator ? 'Revoke administrator access' : 'Grant administrator access';
+    btn.className = 'btn small ' + (row && row.administrator ? 'danger' : 'primary');
+    btn.disabled = adminBusy;
+    $('admin-role-player').disabled = adminBusy;
+    if (roleConfirmation && (!row || row.id !== roleConfirmation.id || !!row.administrator !== roleConfirmation.wasAdmin)) closeRoleConfirm();
+  }
+  function paintAdminRoles(canManage) {
+    canManageAdmins = canManage === true && P.isPasswordAdmin();
+    show('admin-role-manager', canManageAdmins);
+    if (!canManageAdmins) { closeRoleConfirm(); return; }
+    var select = $('admin-role-player'), previous = select.value;
+    select.replaceChildren(new Option('Choose a linked player', ''));
+    adminRows.filter(function (p) { return p.status === 'linked'; }).forEach(function (p) {
+      select.add(new Option(p.name + (p.administrator ? ' · Administrator' : ''), p.id));
+    });
+    if (previous && Array.from(select.options).some(function (o) { return o.value === previous; })) select.value = previous;
+    else if (data && data.player && adminRows.some(function (p) { return p.id === data.player.id && p.status === 'linked'; })) select.value = String(data.player.id);
+    paintRoleSelection();
+  }
+  $('admin-role-player').onchange = function () {
+    closeRoleConfirm(); status('admin-role-status', ''); paintRoleSelection();
+  };
+  $('admin-role-action').onclick = function () {
+    var row = selectedRole();
+    if (!row || adminBusy || !canManageAdmins || !P.isPasswordAdmin()) return;
+    if (roleConfirmation) return closeRoleConfirm();
+    roleConfirmation = { id: row.id, wasAdmin: !!row.administrator };
+    $('admin-role-confirm-text').textContent = row.administrator ?
+      'Remove administrator access from ' + row.name + '? Their player account, games and stats are unchanged.' :
+      'Grant ' + row.name + ' administrator access? This account can manage players, games, tournaments and League ratings whenever signed in.';
+    $('admin-role-confirm').textContent = row.administrator ? 'Confirm revoke' : 'Confirm grant';
+    $('admin-role-confirm').className = 'btn small ' + (row.administrator ? 'danger' : 'primary');
+    $('admin-role-action').setAttribute('aria-expanded', 'true');
+    toggleInline($('admin-role-confirmation'), true);
+    $('admin-role-confirm').focus({ preventScroll: true });
+  };
+  $('admin-role-cancel').onclick = function () {
+    closeRoleConfirm(); $('admin-role-action').focus({ preventScroll: true });
+  };
+  $('admin-role-confirm').onclick = function () {
+    var row = selectedRole(), confirm = roleConfirmation;
+    if (adminBusy || !row || !confirm || confirm.id !== row.id || !canManageAdmins || !P.isPasswordAdmin()) return;
+    adminBusy = true;
+    ++adminRevision;
+    ['admin-role-player','admin-role-action','admin-role-confirm','admin-role-cancel'].forEach(function (id) { $(id).disabled = true; });
+    status('admin-role-status', '');
+    P.accountAdmin({ action: confirm.wasAdmin ? 'revoke-admin' : 'grant-admin', playerId: row.id }).then(function () {
+      closeRoleConfirm();
+      status('admin-role-status', confirm.wasAdmin ? 'Administrator access removed.' : row.name + ' can now administer DINK Teams when signed in.');
+      return window.PB.refreshStats();
+    }).catch(function (err) {
+      status('admin-role-status', err.message, true);
+    }).finally(function () {
+      adminBusy = false;
+      ['admin-role-player','admin-role-action','admin-role-confirm','admin-role-cancel'].forEach(function (id) { $(id).disabled = false; });
+      refresh(); loadAdmin();
+    });
+  };
+
+  function paintClaimHistory(events) {
+    var list = $('registration-history-list');
+    list.replaceChildren();
+    if (!events.length) { list.appendChild(Object.assign(document.createElement('p'), { className: 'muted hint', textContent: 'No recent registration events.' })); return; }
+    var labels = { trusted: 'Instant self-claim', code: 'Private-code approval', invite: 'Private invitation', 'new-player': 'New player' };
+    events.forEach(function (event) {
+      var row = document.createElement('div');
+      row.className = 'registration-history-row';
+      var title = document.createElement('strong'); title.textContent = event.name || 'Player #' + event.id;
+      var meta = document.createElement('small'); meta.textContent = (labels[event.method] || 'Linked') + ' · ' + new Date(event.ts).toLocaleString();
+      row.append(title,meta);
+      list.appendChild(row);
+    });
   }
   function loadAdmin() {
     var request = ++adminRevision;
@@ -742,6 +866,8 @@
     return P.accountAdmin().then(function (result) {
       if (request !== adminRevision || !P.isAdmin()) return;
       reviewRequests(result.requests || []);
+      paintRegistration(result.trustedRegistration);
+      paintClaimHistory(result.recentClaims || []);
       if (reviewLoadError) status('profile-review-status', '');
       reviewLoadError = false;
       if (JSON.stringify(adminRows) !== JSON.stringify(result.players)) {
@@ -749,11 +875,12 @@
         var select = $('account-admin-player'), prev = select.value;
         select.replaceChildren(new Option('Choose a player', ''));
         adminRows.forEach(function (p) {
-          select.add(new Option(p.name + (p.status === 'linked' ? ' · Linked' : p.status === 'pending' ? ' · Invite pending' : ''), p.id));
+          select.add(new Option(p.name + (p.status === 'linked' ? (p.administrator ? ' · Administrator' : ' · Linked') : p.status === 'pending' ? ' · Invite pending' : ''), p.id));
         });
         select.value = prev;
         adminSelection();
       }
+      paintAdminRoles(result.canManageAdmins);
     }).catch(function (err) {
       if (request !== adminRevision || !P.isAdmin()) return;
       reviewLoadError = true;
@@ -767,9 +894,10 @@
     var panel = $('account-admin');
     var visible = !!(data && data.enabled && P.isAdmin());
     if (visible) {
-      var first = panel.hidden;
+      var first = panel.hidden, accessChanged = P.isPasswordAdmin() !== canManageAdmins;
       panel.hidden = false;
-      if (!adminBusy && (first || force || Date.now() - adminLastLoad >= 30000)) loadAdmin();
+      if (!P.isPasswordAdmin()) paintAdminRoles(false);
+      if (!adminBusy && (first || force || accessChanged || Date.now() - adminLastLoad >= 30000)) loadAdmin();
       return;
     }
     if (panel.hidden) return;
@@ -778,6 +906,9 @@
     adminLastLoad = 0;
     $('account-invites').open = false;
     closeInviteConfirm();
+    paintAdminRoles(false);
+    $('registration-history').open = false;
+    paintClaimHistory([]);
     reviewRequests([]);
     reviewSignature = null;
     reviewLoadError = false;

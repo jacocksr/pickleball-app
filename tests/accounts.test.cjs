@@ -206,6 +206,32 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   const profile = account + '/profile';
   const request = { action: 'request', playerId: 1 };
   const create = { action: 'create', name: 'New player' };
+  // Trusted registration is on by default but never bypasses verified
+  // sign-in, a current invitation, an existing link or one account/one player.
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0008_player_registration_admins.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0008_player_registration_admins.sql'), 'utf8'));
+  assert.equal((await gives(200, account, null, { cookie: ava })).trustedRegistration, true);
+  const instant = { action: 'claim-roster', playerId: 2, confirm: true };
+  await gives(401, profile, instant);
+  await gives(400, profile, { ...instant, confirm: false }, { cookie: ava });
+  await gives(403, profile, instant, { cookie: ava, origin: 'https://other.example' });
+  const reserved = await makeInvite(2);
+  await gives(409, profile, instant, { cookie: wrong });
+  await gives(200, roster, { action: 'revoke', playerId: 2 }, { admin: true });
+  const instantResults = await Promise.all([req(profile, instant, { cookie: ava }), req(profile, instant, { cookie: wrong })]);
+  assert.equal(instantResults.filter(r=>r.ok).length, 1);
+  const winnerCookie = instantResults[0].ok ? ava : wrong;
+  const winnerProfile = await gives(200, account, null, { cookie: winnerCookie });
+  assert.deepEqual(winnerProfile.player, { id: 2, name: 'Bo' });
+  assert.equal(winnerProfile.administrator, undefined);
+  await gives(409, profile, { ...instant, playerId: 1 }, { cookie: winnerCookie });
+  assert.ok((await gives(200, roster, null, { admin: true })).recentClaims.some(r=>r.id===2&&r.method==='trusted'));
+  await gives(200, roster, { action: 'unlink', playerId: 2 }, { admin: true });
+  assert.equal((await gives(200, account, null, { cookie: winnerCookie })).player, null);
+  await gives(401, roster, { action: 'set-registration', trusted: false }, { cookie: ava });
+  await gives(200, roster, { action: 'set-registration', trusted: false }, { admin: true });
+  assert.equal((await gives(200, account, null, { cookie: ava })).trustedRegistration, false);
+  await gives(409, profile, instant, { cookie: ava });
   await gives(401, profile, create);
   await gives(403, profile, create, { cookie: wrong, origin: 'https://other.example' });
   await gives(409, profile, { ...create, name: ' aVA ' }, { cookie: wrong });
@@ -364,6 +390,35 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(409, profile, { ...create, name: 'Second' }, { cookie: wrong });
   assert.equal(sqlite.prepare("SELECT count(*) n FROM players WHERE name_key='second'").get().n, 0);
 
+  // Account-based administrator capability is granted only by a password
+  // administrator, follows the exact authenticated account link across devices,
+  // and is checked against the database on each protected request.
+  const grant = { action: 'grant-admin', playerId: 1 };
+  await gives(401, roster, grant, { cookie: ava });
+  await gives(403, roster, grant, { admin: true, origin: 'https://other.example' });
+  await gives(409, roster, { action:'grant-admin', playerId: 2 }, { admin: true });
+  await gives(200, roster, grant, { admin: true });
+  assert.equal((await gives(200, account, null, { cookie: ava })).administrator, true);
+  assert.equal((await gives(200, account, null, { cookie: otherSession })).administrator, true);
+  const flags = await gives(200, '/api/data', null, { cookie: ava });
+  assert.equal(flags.admin,true); assert.equal(flags.playerAdmin,true); assert.equal(flags.passwordAdmin,false);
+  assert.equal((await gives(200, '/api/data')).admin,false);
+  assert.equal((await gives(200, roster, null, { cookie: ava })).canManageAdmins,false);
+  assert.equal((await gives(200, roster, null, { admin: true })).canManageAdmins,true);
+  await gives(200, '/api/admin/audit', null, { cookie: ava });
+  await gives(200, '/api/admin/tickets', null, { cookie: ava });
+  await gives(200, '/api/admin/player/rename', { id:2, name:'Bo' }, { cookie: ava });
+  // A role cannot grant another role or revoke/erase a protected administrator.
+  await gives(403, roster, { action:'grant-admin', playerId:made.player.id }, { cookie:ava });
+  await gives(200, roster, { action:'grant-admin', playerId:made.player.id }, { admin:true });
+  await gives(403, roster, { action:'unlink', playerId:made.player.id }, { cookie:ava });
+  await gives(403, '/api/admin/player/delete', { id:made.player.id }, { cookie:ava });
+  await gives(403, roster, { action:'revoke-admin', playerId:made.player.id }, { cookie:ava });
+  await gives(200, roster, { action:'revoke-admin', playerId:made.player.id }, { admin:true });
+  await gives(401, '/api/admin/audit', null, { cookie:wrong });
+  await gives(200, roster, { action:'set-registration', trusted:true }, { cookie:ava });
+  assert.equal((await gives(200, roster, null, { cookie:ava })).trustedRegistration,true);
+
   const exit = await req(account + '/sign-out', {}, { cookie: ava });
   assert.equal(exit.status, 200);
   assert.match(exit.headers.getSetCookie()[0], /Max-Age=0/);
@@ -372,12 +427,16 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal(logout.searchParams.get('session_id'), 'session_synthetic');
   assert.equal(logout.searchParams.get('return_to'), origin + '/');
   assert.equal((await gives(200, account, null, { cookie: ava })).signedIn, false);
+  await gives(401, '/api/admin/audit', null, { cookie:ava });
+  assert.equal((await gives(200, '/api/data', null, { cookie:otherSession })).playerAdmin,true);
   await gives(401, profile, { action: 'rename', name: 'After logout' }, { cookie: ava });
   assert.doesNotMatch(JSON.stringify(sqlite.prepare('SELECT * FROM player_account_sessions').all()), /do-not-store-this|other@example/);
   assert.deepEqual(await gives(200, '/api/league/report?player=1'), leagueBefore);
   assert.equal((await gives(200, '/api/data')).games.find(g => g.id === game.id).winner, 'a');
-  // No stale styles from an unlinked account may decorate a roster record.
+  // No stale styles or administrator grants from an unlinked account may survive.
   await gives(200, roster, { action: 'unlink', playerId: 1 }, { admin: true });
+  assert.equal(sqlite.prepare('SELECT 1 FROM player_account_admins WHERE player_id=1').get(), undefined);
+  await gives(401, '/api/admin/audit', null, { cookie:otherSession });
   assert.equal((await gives(200, '/api/data')).players.find(p => p.id === 1).appearance, undefined);
   assert.equal((await req('/api/player-avatar?player=1')).status, 404);
 });

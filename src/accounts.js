@@ -1,5 +1,6 @@
 import { renamePlayer, PlayerRenameError } from './players.js';
 import { readAppearance, validateAppearance } from './profile-style.js';
+import { accountSettings as settings, currentSession, sessionKey, cookie, isPlayerAdmin, isPasswordAdmin, trustedRegistration, isGrantedPlayer } from './admin-access.js';
 
 // The WorkOS hosted flow supplies the verified identity. An app session does not
 // confer administrator rights and never replaces an anonymous match edit token.
@@ -43,14 +44,7 @@ function equalCode(a, b) {
   for (let i = 0; i < 8; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
   return diff === 0;
 }
-async function sessionKey(env, value) {
-  return hex(await digest('dink-player-session:' + env.WORKOS_CLIENT_ID + ':' + value));
-}
 async function inviteKey(value) { return hex(await digest('dink-player-invite:' + value)); }
-function cookie(req, key) {
-  const entry = (req.headers.get('Cookie') || '').split(';').map(s => s.trim()).find(s => s.startsWith(key + '='));
-  return entry ? entry.slice(key.length + 1) : '';
-}
 function setCookie(key, value, seconds) {
   return key + '=' + value + '; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=' + seconds;
 }
@@ -58,11 +52,6 @@ function redirect(location, cookies = []) {
   const headers = new Headers({ Location: location, 'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer' });
   cookies.forEach(c => headers.append('Set-Cookie', c));
   return new Response(null, { status: 303, headers });
-}
-function settings(env, url) {
-  return /^client_[A-Za-z0-9_]+$/.test(env.WORKOS_CLIENT_ID || '') &&
-    /^sk_[A-Za-z0-9_]+$/.test(env.WORKOS_API_KEY || '') &&
-    url.protocol === 'https:' && env.WORKOS_REDIRECT_URI === url.origin + '/api/account/callback';
 }
 function sessionIdFromWorkOS(value) {
   // This token comes directly from the authenticated WorkOS HTTPS exchange,
@@ -72,12 +61,6 @@ function sessionIdFromWorkOS(value) {
     const sid = JSON.parse(atob(part)).sid;
     return typeof sid === 'string' && /^session_[a-zA-Z0-9_]{1,120}$/.test(sid) ? sid : '';
   } catch { return ''; }
-}
-async function currentSession(req, env) {
-  const token = cookie(req, SESSION);
-  if (!TOKEN.test(token)) return null;
-  return env.DB.prepare('SELECT token_hash,workos_user_id,workos_session_id,email_key FROM player_account_sessions WHERE token_hash=? AND expires_at>?')
-    .bind(await sessionKey(env, token), Date.now()).first();
 }
 // Fetch only the authenticated visitor's verified identity. Email addresses
 // remain with WorkOS; the D1 session still stores only an HMAC for claims.
@@ -98,6 +81,14 @@ function linkedPlayer(db, uid) {
   return db.prepare('SELECT p.id,p.name FROM player_account_links l JOIN players p ON p.id=l.player_id WHERE l.workos_user_id=? AND p.deleted_at IS NULL').bind(uid).first();
 }
 
+async function claimAudit(db, uid, now, method) {
+  const ref = hex(await digest('dink-claim-owner:' + uid)).slice(0, 24);
+  return db.prepare(`INSERT INTO audit(ts,actor,action,game_id,detail)
+    SELECT ?,?,'player-claim',NULL,json_object('id',p.id,'name',p.name,'method',?)
+    FROM player_account_links l JOIN players p ON p.id=l.player_id
+    WHERE l.workos_user_id=? AND l.linked_at=? AND p.deleted_at IS NULL`)
+    .bind(now, 'player:' + ref, method, uid, now);
+}
 export async function accounts(req, env, url, body, admin, need, json, cleanName, maxPlayers) {
   const path = url.pathname, db = env.DB;
   const enabled = settings(env, url);
@@ -115,10 +106,10 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
       const roster = await db.prepare(`SELECT p.id,p.name FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
         WHERE p.deleted_at IS NULL AND l.workos_user_id IS NULL AND COALESCE(l.invite_expires_at,0)<=?
         ORDER BY p.name COLLATE NOCASE`).bind(Date.now()).all();
-      return json({ enabled: true, signedIn: true, player: null, pending, roster: roster.results, ...identity });
+      return json({ enabled: true, signedIn: true, player: null, pending, roster: roster.results, trustedRegistration: await trustedRegistration(db), ...identity });
     }
     const appearance = player ? await readAppearance(db, session.workos_user_id, player.id) : null;
-    return json({ enabled: true, signedIn: !!session, player, ...identity, ...(appearance ? { appearance } : {}) });
+    return json({ enabled: true, signedIn: !!session, player, ...identity, ...(appearance ? { appearance } : {}), ...(player && await isPlayerAdmin(req, env) ? { administrator: true } : {}) });
   }
   need(enabled, 'Player sign-in has not been set up on this site.', 503, 'NO_PLAYER_AUTH');
 
@@ -222,6 +213,25 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     const now = Date.now();
     const available = `NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=?)
       AND NOT EXISTS (SELECT 1 FROM player_requests WHERE workos_user_id=?)`;
+    if (body.action === 'claim-roster') {
+      need(body.confirm === true && Number.isSafeInteger(body.playerId) && body.playerId > 0, 'Confirm that this is your own roster player.');
+      need(await trustedRegistration(db), 'An administrator now needs to approve your claim. Refresh and request your existing stats.', 409, 'APPROVAL_REQUIRED');
+      // The mode, active session, unclaimed link, expired/absent invite and
+      // unused account are checked inside the same atomic link statement.
+      const statement = db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
+        SELECT p.id,?,? FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
+        WHERE p.id=? AND p.deleted_at IS NULL AND l.workos_user_id IS NULL
+          AND COALESCE(l.invite_expires_at,0)<=? AND ${available}
+          AND COALESCE((SELECT trusted_claims FROM player_registration_settings WHERE id=1),1)=1
+          AND EXISTS (SELECT 1 FROM player_account_sessions WHERE token_hash=? AND workos_user_id=? AND expires_at>?)
+        ON CONFLICT(player_id) DO UPDATE SET workos_user_id=excluded.workos_user_id,
+          linked_at=excluded.linked_at,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
+        WHERE player_account_links.workos_user_id IS NULL AND COALESCE(player_account_links.invite_expires_at,0)<=?
+        RETURNING player_id`).bind(uid,now,body.playerId,now,uid,uid,session.token_hash,uid,now,now);
+      const [linked] = await db.batch([statement, await claimAudit(db,uid,now,'trusted')]);
+      need(linked.results.length === 1, 'That player or the registration mode changed. Refresh and try again.', 409, 'CLAIM_UNAVAILABLE');
+      return json({ player: await linkedPlayer(db,uid) });
+    }
     if (body.action === 'request') {
       need(Number.isSafeInteger(body.playerId), 'Choose a roster player.');
       const result = await db.prepare(`INSERT INTO player_requests(id,workos_user_id,email_key,player_id,created_at)
@@ -244,7 +254,8 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         .bind(name, marker, now, uid, uid, key, maxPlayers),
       db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
         SELECT id,?,? FROM players WHERE name_key=?`).bind(uid, now, marker),
-      db.prepare('UPDATE players SET name_key=? WHERE name_key=?').bind(key, marker)
+      db.prepare('UPDATE players SET name_key=? WHERE name_key=?').bind(key, marker),
+      await claimAudit(db,uid,now,'new-player')
     ]);
     need(created.results.length, 'Check for a pending request, an existing name or a full roster.', 409);
     return json({ player: created.results[0] });
@@ -255,14 +266,45 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     if (req.method === 'GET') {
       const rows = await db.prepare(`SELECT p.id,p.name,CASE WHEN l.workos_user_id IS NOT NULL THEN 'linked'
         WHEN l.invite_expires_at>? THEN 'pending' ELSE 'unlinked' END AS status
+        , l.linked_at AS linkedAt,
+        EXISTS(SELECT 1 FROM player_account_admins a WHERE a.player_id=p.id AND a.workos_user_id=l.workos_user_id AND a.linked_at=l.linked_at) AS administrator
         FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE`)
         .bind(Date.now()).all();
       const requests = await db.prepare(`SELECT r.id,p.id AS playerId,p.name,r.created_at FROM player_requests r
         JOIN players p ON p.id=r.player_id WHERE p.deleted_at IS NULL ORDER BY r.created_at`).all();
-      return json({ players: rows.results, requests: requests.results });
+      const events = await db.prepare("SELECT ts,detail FROM audit WHERE action='player-claim' ORDER BY id DESC LIMIT 20").all();
+      const recentClaims = events.results.map(r => { try { return { ts: r.ts, ...JSON.parse(r.detail) }; } catch { return null; } }).filter(Boolean);
+      return json({ players: rows.results, requests: requests.results, trustedRegistration: await trustedRegistration(db),
+        canManageAdmins: await isPasswordAdmin(req,env), recentClaims });
+    }
+    if (body.action === 'set-registration') {
+      need(typeof body.trusted === 'boolean', 'Choose a registration mode.');
+      const now = Date.now();
+      await db.batch([
+        db.prepare(`INSERT INTO player_registration_settings(id,trusted_claims,updated_at) VALUES(1,?,?)
+          ON CONFLICT(id) DO UPDATE SET trusted_claims=excluded.trusted_claims,updated_at=excluded.updated_at`).bind(body.trusted ? 1 : 0,now),
+        db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) VALUES(?,'admin','registration-mode',NULL,?)").bind(now,JSON.stringify({ trusted: body.trusted }))
+      ]);
+      return json({ ok: true, trustedRegistration: body.trusted });
     }
     const id = Number(body.playerId);
     need(Number.isSafeInteger(id) && id > 0, 'Choose a player.');
+    if (body.action === 'grant-admin' || body.action === 'revoke-admin') {
+      need(await isPasswordAdmin(req,env), 'Sign in with the administrator password to manage administrator access.', 403, 'PASSWORD_ADMIN');
+      const now = Date.now(), granting = body.action === 'grant-admin';
+      const mutation = granting
+        ? db.prepare(`INSERT INTO player_account_admins(player_id,workos_user_id,linked_at,granted_at)
+          SELECT p.id,l.workos_user_id,l.linked_at,? FROM players p JOIN player_account_links l ON l.player_id=p.id
+          WHERE p.id=? AND p.deleted_at IS NULL AND l.workos_user_id IS NOT NULL AND l.linked_at IS NOT NULL
+          ON CONFLICT(player_id) DO UPDATE SET workos_user_id=excluded.workos_user_id,linked_at=excluded.linked_at,granted_at=excluded.granted_at`).bind(now,id)
+        : db.prepare('DELETE FROM player_account_admins WHERE player_id=?').bind(id);
+      const [result] = await db.batch([mutation,
+        db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,'password-admin',?,NULL,? WHERE changes()=1")
+          .bind(now,body.action,JSON.stringify({ id }))
+      ]);
+      need(result.meta.changes === 1, granting ? 'Choose a linked, active player first.' : 'Administrator access was already removed.', 409);
+      return json({ ok: true });
+    }
     if (body.action === 'approve' || body.action === 'deny') {
       const requestId = String(body.requestId);
       if (body.action === 'deny') {
@@ -276,14 +318,15 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         need(request, 'This request is already closed. Refresh the list.', 409);
         need(equalCode(code, await claimCode(env, request)), 'That code does not match this request. Ask the player to check their code.', 409);
         const now = Date.now();
-        const result = await db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
+        const statement = db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
           SELECT p.id,r.workos_user_id,? FROM player_requests r JOIN players p ON p.id=r.player_id
           WHERE r.id=? AND p.id=? AND p.deleted_at IS NULL AND r.workos_user_id=? AND r.email_key=?
           AND NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=r.workos_user_id)
           ON CONFLICT(player_id) DO UPDATE SET workos_user_id=excluded.workos_user_id,
             linked_at=excluded.linked_at,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
           WHERE player_account_links.workos_user_id IS NULL AND COALESCE(player_account_links.invite_expires_at,0)<=?`)
-          .bind(now, requestId, id, request.workos_user_id, request.email_key, now).run();
+          .bind(now, requestId, id, request.workos_user_id, request.email_key, now);
+        const [result] = await db.batch([statement, await claimAudit(db,request.workos_user_id,now,'code')]);
         need(result.meta.changes, 'Active invite, linked player or closed request. Refresh and check before retrying.', 409);
       }
       return json({ ok: true });
@@ -301,8 +344,11 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
       return json({ invite: url.origin + '/#claim=' + token });
     }
     need(body.action === 'unlink' || body.action === 'revoke', 'Invalid action.');
+    if (body.action === 'unlink') need(await isPasswordAdmin(req,env) || !await isGrantedPlayer(db,id),
+      'Use the administrator password to unlink an administrator.', 403, 'PASSWORD_ADMIN');
     const condition = body.action === 'unlink' ? 'IS NOT NULL' : 'IS NULL';
-    const [, result] = await db.batch([
+    const [,, result] = await db.batch([
+      db.prepare('DELETE FROM player_account_admins WHERE player_id=? AND EXISTS(SELECT 1 FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition + ')').bind(id,id),
       db.prepare('DELETE FROM player_profile_photo_sharing WHERE player_id=? AND EXISTS(SELECT 1 FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition + ')').bind(id,id),
       db.prepare('DELETE FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition).bind(id)
     ]);
@@ -335,12 +381,13 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     need(!await db.prepare('SELECT 1 AS found FROM player_account_links WHERE workos_user_id=?').bind(session.workos_user_id).first(),
       'This account is already linked. Ask an administrator before changing players.', 409);
     if (!body.confirm) return json({ player });
-    const result = await db.prepare(`UPDATE player_account_links SET workos_user_id=?,linked_at=?,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
+    const statement = db.prepare(`UPDATE player_account_links SET workos_user_id=?,linked_at=?,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
       WHERE player_id=? AND invite_hash=? AND email_key=? AND invite_expires_at>? AND workos_user_id IS NULL
         AND EXISTS (SELECT 1 FROM players WHERE id=? AND deleted_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=?)
         AND EXISTS (SELECT 1 FROM player_account_sessions WHERE token_hash=? AND expires_at>?)`)
-      .bind(session.workos_user_id, now, player.id, key, session.email_key, now, player.id, session.workos_user_id, session.token_hash, now).run();
+      .bind(session.workos_user_id, now, player.id, key, session.email_key, now, player.id, session.workos_user_id, session.token_hash, now);
+    const [result] = await db.batch([statement, await claimAudit(db,session.workos_user_id,now,'invite')]);
     need(result.meta.changes === 1, 'The invite or account changed. Reopen the invite and try again.', 409);
     return json({ player });
   }

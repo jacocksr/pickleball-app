@@ -1,10 +1,20 @@
 # DINK Teams player accounts
 
 Player sign-in is optional. It does not make the public roster or stats private,
-grant admin rights, or move the device's lineup and edit permissions to an account.
-A verified account links to an existing player ID, so no games or Elo need to be migrated.
+automatically grant admin rights, or move the device's lineup and edit permissions to an account.
+A verified account links to an existing or new player ID, so no games or Elo need to be migrated.
 
 ## Registration and roster ownership
+
+Administrators can choose **Instant claims** (the default) or **Approval code**
+under More → Administrator → Player registration. Instant claims allow a verified,
+unlinked account to select its own unclaimed roster name and explicitly confirm
+the link immediately. Approval code preserves the original private eight-character
+request/approval workflow. A pending request is not automatically linked when the
+mode changes; it can be canceled and resubmitted. An active invitation, a linked
+player, or a linked account cannot be claimed again. New roster players continue
+to create unique fresh profiles without administrator approval. Recent registrations
+appear in the administrator card; they do not expose email or claim codes.
 
 Allow self-service sign-up in hosted AuthKit. A verified session can access
 one player profile. Open the Profile dock tab to sign up, request an existing
@@ -27,7 +37,7 @@ email in the Player Account heading; it is retrieved from WorkOS, not stored as
 plaintext in D1 or included in public stats. Declining removes the request and
 allows a fresh request. Successful links close competing requests automatically.
 
-After approval, Profile shows the linked player's complete pickup and tournament
+After linking, Profile shows the linked player's complete pickup and tournament
 statistics and the existing Elo report. Edit profile allows the linked account
 to change its own unique display name (1–20 characters) without changing the
 player ID, game results or rating. The server derives the target from the
@@ -56,6 +66,23 @@ save writes the v2 preference and retires only the redundant v1 row in one
 transaction, with no roster or result changes.
 [0007_player_profile_photo_sharing.sql](../migrations/0007_player_profile_photo_sharing.sql)
 adds a separate opt-in consent table; existing uploads remain private.
+
+## Player-account administrators
+
+The original Cloudflare administrator password remains the role-grant authority.
+In the preview, sign into your verified linked player account and then sign in
+with the existing administrator password in More. Under **Administrator accounts**,
+select your own linked player (preselected when available), choose **Grant
+administrator access** and confirm. Exit password mode to verify that the player
+account now has administrator tools independently. No player is promoted solely
+by their name, email, or claiming a roster player. A grant is tied to the exact
+WorkOS account and active player link, checked server-side on every protected
+request. Password administrators can revoke grants; unlinking or deleting a
+player removes their grant, and expired or signed-out sessions lose access.
+Account administrators can manage registration, approvals, games, errors, ratings,
+tournaments and feedback, but only the password administrator can grant/revoke
+roles or remove an administrator's player link.
+
 
 ### Add built-in WebP avatars
 
@@ -101,8 +128,9 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    [0004_player_requests.sql](../migrations/0004_player_requests.sql) and
    [0005_player_profile_styles.sql](../migrations/0005_player_profile_styles.sql) and
    [0006_player_profile_style_options.sql](../migrations/0006_player_profile_style_options.sql) and
-   [0007_player_profile_photo_sharing.sql](../migrations/0007_player_profile_photo_sharing.sql) before
-   enabling the new routes. All five are safe to reapply. Do not replay the
+   [0007_player_profile_photo_sharing.sql](../migrations/0007_player_profile_photo_sharing.sql) and
+   [0008_player_registration_admins.sql](../migrations/0008_player_registration_admins.sql) before
+   enabling the new routes. All six are safe to reapply. Do not replay the
    older migrations if their changes were applied by hand.
 4. Use the WorkOS **Staging** Client ID (`client_…`) and API key (`sk_test_…`)
    for this preview only, via the
@@ -119,7 +147,7 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    branch build finish. Leave the production Worker configuration alone.
 5. Open the [preview](https://dt-update-dink-teams.jacocksr.workers.dev/#profile) in a separate browser profile.
    Sign up or sign in with email and verify the WorkOS code. Test both choices:
-   - **I've played before**: request an existing unclaimed test roster name. In the administrator browser, open More → Administrator → Player approvals. Verify the player independently, then enter their private claim code. Check pickup, tournament and Elo against their existing player record.
+   - **I've played before**: with Instant claims enabled, confirm an unclaimed test roster name and verify the immediate link, stats and Elo. Switch to Approval code and repeat with another account. In More → Administrator → Player approvals, verify the player independently and enter their private claim code. Check pickup, tournament and Elo against their existing record.
    - **I'm a new player**: enter a unique name, create the player, and verify that the new linked profile has no game history and appears in the shared roster. The new player is not automatically added to today's lineup. Duplicate names must not create another record.
    - Separately test the older invite-link flow: More → Administrator → Link player accounts, choose a known test player and verified email, and open the private link in the intended account.
 6. Test on iPhone Safari and desktop and check delivery to iCloud, Outlook and
@@ -134,7 +162,7 @@ sign-out; changes in the WorkOS admin dashboard do not immediately end an
 existing DINK session. An administrator can remove a player's app link immediately.
 
 Production activation is separate: use the production WorkOS environment,
-the production callback and sign-out URLs, the five production D1 account migrations (0003–0007, verify which are already applied), and
+the production callback and sign-out URLs, the six production D1 account migrations (0003–0008, verify which are already applied), and
 production Worker bindings. Do not reuse staging IDs or secrets there.
 
 ## WorkOS management in Codex
