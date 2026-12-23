@@ -45,11 +45,13 @@ authenticated session. Guest name corrections are limited to unclaimed players;
 administrators can still correct any name. The shared roster remains under
 More → Players, and existing #players, #account, #my-stats and invite links work.
 Profile appearance adds preset avatars, name fonts and accent colors, plus an
-optional 256px JPEG thumbnail. Uploads are cropped and re-encoded in the browser
+optional 256px JPEG thumbnail or animated GIF (center-cropped, adaptively compressed,
+20-second maximum loop; 80,000-character existing storage limit). Uploads are cropped and re-encoded in the browser
 before submission; original files and metadata are not stored. The selected avatar, name font and accent are public player-card preferences;
 uploaded photos are private by default and never included in the roster payload.
 A linked owner can explicitly enable “Show my photo on player cards” to share
-a resized thumbnail publicly through a separate image route. Turning sharing off
+a resized thumbnail publicly through a separate image route. GIFs play in the profile
+and shared cards, with a first-frame-only version for reduced-motion preferences. Turning sharing off
 or unlinking the account removes public access; changing photos resets consent.
 Use Delete photo → Delete now in the personal photo card to remove the saved
 image immediately from both the account and shared player cards without saving
@@ -66,6 +68,17 @@ save writes the v2 preference and retires only the redundant v1 row in one
 transaction, with no roster or result changes.
 [0007_player_profile_photo_sharing.sql](../migrations/0007_player_profile_photo_sharing.sql)
 adds a separate opt-in consent table; existing uploads remain private.
+
+### Animated photo codec maintenance
+
+The browser loads the locally bundled GIF codecs only when a GIF is selected.
+Original user files are never transmitted. To rebuild the pinned codec bundle,
+install `gifuct-js@2.1.2`, `js-binary-schema-parser@2.0.3`, `gifenc@1.0.3` and
+`esbuild` in a temporary directory and run esbuild on
+`scripts/avatar-gif-codecs.js` with `--bundle --platform=browser --format=esm
+--minify --outfile=public/vendor/avatar-gif-codecs.js` (with NODE_PATH pointing
+to that directory's node_modules). License notices are in
+`public/vendor/avatar-gif-codecs-LICENSE.txt`. No new D1 migration is required.
 
 ## Player-account administrators
 

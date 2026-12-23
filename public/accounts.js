@@ -305,9 +305,12 @@
     show('profile-photo-manager', hasPhoto);
     var thumb = $('profile-photo-thumb');
     if (hasPhoto) {
-      if (thumb.getAttribute('src') !== draftAppearance.photo) thumb.src = draftAppearance.photo;
+      if (thumb.photoKey !== draftAppearance.photo) {
+        thumb.photoKey = draftAppearance.photo;
+        thumb.replaceChildren(window.PB.identity.photoArt(draftAppearance.photo));
+      }
     } else {
-      thumb.removeAttribute('src');
+      thumb.photoKey = null; thumb.replaceChildren();
       closePhotoConfirm();
     }
     $('profile-photo-state').textContent = persisted ? 'Saved to your account' : 'Not saved yet';
@@ -337,8 +340,8 @@
         show('profile-preset-retry', true);
         show('profile-preset-library', true);
       }, true);
-      tile.append(picture, document.createTextNode(entry.label));
-      if (entry.animated) { var motion = document.createElement('small'); motion.textContent = 'Animated'; tile.appendChild(motion); }
+      tile.append(picture, document.createTextNode(entry.label.replace(/\s*\((still|animated)\)$/i, '')));
+      var motion = document.createElement('small'); motion.textContent = entry.animated ? 'Animated' : 'Still'; tile.appendChild(motion);
       label.append(radio, tile); list.appendChild(label);
     });
     show('profile-preset-library', list.children.length > 0);
@@ -416,10 +419,15 @@
     if (kind === 'avatar' && input.value !== 'photo') draftAppearance.sharePhoto = false;
     renderDraft();
   });
-  function preparePhoto(file) {
+  async function preparePhoto(file, serial) {
+    if (!file || !file.size || file.size > 15 * 1024 * 1024) throw new Error('Choose a photo smaller than 15 MB.');
+    var magic = String.fromCharCode(...new Uint8Array(await file.slice(0,6).arrayBuffer()));
+    if (/^GIF8[79]a$/.test(magic) || file.type === 'image/gif' || /\.gif$/i.test(file.name)) {
+      var codec = await import('./avatar-gif-upload.js?v=gif1');
+      return codec.prepareGif(file, function () { return serial !== photoGeneration; });
+    }
+    if (file.type && (!file.type.startsWith('image/') || file.type === 'image/svg+xml')) throw new Error('Choose a JPG, PNG, GIF or other camera image.');
     return new Promise(function (resolve, reject) {
-      if (!file || !file.size || file.size > 15 * 1024 * 1024) return reject(new Error('Choose a photo smaller than 15 MB.'));
-      if (file.type && (!file.type.startsWith('image/') || file.type === 'image/svg+xml')) return reject(new Error('Choose a JPG, PNG or other camera image.'));
       var reader = new FileReader();
       reader.onerror = function () { reject(new Error('Could not read that photo. Try another image.')); };
       reader.onload = function () {
@@ -459,25 +467,25 @@
   };
   $('profile-photo-file').onchange = function () {
     var file = this.files && this.files[0];
-    this.value = '';
-    if (!file || !draftAppearance || accountBusy) return;
+    if (!file || !draftAppearance || accountBusy) { this.value = ''; return; }
     var serial = ++photoGeneration;
     photoLoading = true;
     closePhotoConfirm();
     updatePhotoControls();
     status('profile-photo-status', 'Preparing your photo…');
-    preparePhoto(file).then(function (photo) {
+    preparePhoto(file, serial).then(function (photo) {
       if (serial !== photoGeneration || !draftAppearance) return;
       draftAppearance.photo = photo;
       draftAppearance.sharePhoto = false;
       draftAppearance.avatar = 'photo';
-      status('profile-photo-status', 'Photo ready. Save your profile to keep it.');
+      status('profile-photo-status', photo.startsWith('data:image/gif;base64,') ? 'GIF ready. Save your profile to keep it.' : 'Photo ready. Save your profile to keep it.');
     }).catch(function (err) {
       if (serial !== photoGeneration || !draftAppearance) return;
       status('profile-photo-status', err.message, true);
     }).finally(function () {
       if (serial !== photoGeneration || !draftAppearance) return;
       photoLoading = false;
+      $('profile-photo-file').value = '';
       renderDraft();
     });
   };

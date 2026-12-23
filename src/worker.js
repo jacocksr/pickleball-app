@@ -657,9 +657,9 @@ async function api(request, env, url) {
     if (path === '/api/player-avatar') {
       const raw = url.searchParams.get('player'), id = Number(raw);
       need(typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) && Number.isSafeInteger(id), 'Choose a player.');
-      const bytes = await sharedPhotoBytes(db, id);
-      if (!bytes) return json({ error: 'Avatar not found' }, 404);
-      return new Response(bytes, { headers: { 'Content-Type': 'image/jpeg', 'Cache-Control': 'no-store', ...SEC } });
+      const photo = await sharedPhotoBytes(db, id, url.searchParams.get('still') === '1');
+      if (!photo) return json({ error: 'Avatar not found' }, 404);
+      return new Response(photo.bytes, { headers: { 'Content-Type': photo.type, 'Cache-Control': 'no-store', ...SEC } });
     }
     if (path === '/api/league') return json(await readLeague(db));
     if (path === '/api/league/report') {

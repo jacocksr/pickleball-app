@@ -1,3 +1,4 @@
+import { gifBytes, stillGif, MAX_AVATAR_CHARS } from '../public/avatar-gif.js';
 import avatarCatalog from '../public/images/avatars/catalog.json' with { type: 'json' };
 
 // Owner-scoped preferences. Only the allowlisted visual fields are projected
@@ -37,9 +38,9 @@ function allowedAvatar(value, presets = PRESETS) {
   return AVATARS.has(value) || (typeof value === 'string' && value.startsWith('preset:') &&
     SLUG.test(value.slice(7)) && presets.has(value.slice(7)));
 }
-const MAX_PHOTO = 80000;
+const MAX_PHOTO = MAX_AVATAR_CHARS;
 
-// The browser crops and re-encodes photos into a 256px square JPEG. Reject
+// The browser crops and re-encodes static photos into square JPEGs. Reject
 // arbitrary URLs, SVGs, large payloads, and images that declare larger pixels
 // even if a modified client bypasses that processing.
 function boundedJpeg(value) {
@@ -70,11 +71,13 @@ function boundedJpeg(value) {
   return false;
 }
 
+function boundedPhoto(value) { return boundedJpeg(value) || !!gifBytes(value); }
+
 export function validateAppearance(value, need, presets = PRESETS) {
   need(value && typeof value === 'object' && !Array.isArray(value), 'Choose a profile appearance.');
   need(allowedAvatar(value.avatar, presets) && FONTS.has(value.font) && COLORS.has(value.color), 'Choose a supported avatar, name style and accent.');
   const photo = value.avatar === 'photo' ? value.photo : null;
-  need(value.avatar !== 'photo' || boundedJpeg(photo), 'Upload a square profile photo using the image picker.');
+  need(value.avatar !== 'photo' || boundedPhoto(photo), 'Upload a square profile photo using the image picker.');
   return { avatar: value.avatar, font: value.font, color: value.color, photo, ...(value.avatar === 'photo' && value.sharePhoto === true ? { sharePhoto: true } : {}) };
 }
 
@@ -85,7 +88,7 @@ export async function readAppearance(db, workosUserId, playerId) {
   const row = current || await db.prepare('SELECT avatar,font,color,photo FROM player_profile_styles WHERE workos_user_id=? AND player_id=?')
     .bind(workosUserId, playerId).first();
   if (!row || !allowedAvatar(row.avatar) || !FONTS.has(row.font) || !COLORS.has(row.color) ||
-      (row.avatar === 'photo' && !boundedJpeg(row.photo))) return { ...DEFAULT_APPEARANCE };
+      (row.avatar === 'photo' && !boundedPhoto(row.photo))) return { ...DEFAULT_APPEARANCE };
   const shared = current && row.avatar === 'photo' && await db.prepare('SELECT 1 FROM player_profile_photo_sharing WHERE workos_user_id=? AND player_id=?').bind(workosUserId, playerId).first();
   return { avatar: row.avatar, font: row.font, color: row.color, photo: row.avatar === 'photo' ? row.photo : null, ...(shared ? { sharePhoto: true } : {}) };
 }
@@ -100,13 +103,16 @@ export function publicAppearance(row) {
   return { avatar, font: row.font, color: row.color, ...(sharedPhoto ? { photoRevision: row.photoRevision } : {}) };
 }
 
-export async function sharedPhotoBytes(db, playerId) {
+export async function sharedPhotoBytes(db, playerId, still = false) {
   if (!await db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='player_account_links'").first()) return null;
   const row = await db.prepare(`SELECT v.photo FROM player_profile_styles_v2 v
     JOIN player_profile_photo_sharing s ON s.workos_user_id=v.workos_user_id AND s.player_id=v.player_id
     JOIN player_account_links l ON l.workos_user_id=v.workos_user_id AND l.player_id=v.player_id
     JOIN players p ON p.id=v.player_id AND p.deleted_at IS NULL
     WHERE v.player_id=? AND v.avatar='photo'`).bind(playerId).first();
-  if (!row || !boundedJpeg(row.photo)) return null;
-  return Uint8Array.from(atob(row.photo.slice('data:image/jpeg;base64,'.length)), c => c.charCodeAt(0));
+  if (!row) return null;
+  const gif = gifBytes(row.photo);
+  if (gif) return { bytes: still ? stillGif(gif) : gif, type: 'image/gif' };
+  if (!boundedJpeg(row.photo)) return null;
+  return { bytes: Uint8Array.from(atob(row.photo.slice('data:image/jpeg;base64,'.length)), c => c.charCodeAt(0)), type: 'image/jpeg' };
 }

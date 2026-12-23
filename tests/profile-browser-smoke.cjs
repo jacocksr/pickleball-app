@@ -92,6 +92,9 @@ async function confirmAppearance(p,value){await p.waitForFunction(v=>document.qu
  u.failed.pop();await click(p,'#profile-preset-retry');await visible(p,'#profile-preset-choices img');
  await p.locator('#profile-preset-choices').scrollIntoViewIfNeeded();await delay(500);
  assert.equal(u.requests.filter(x=>x.endsWith('.gif')).length,0,'Animated gallery loaded heavy GIF before selection');
+ assert.equal(await p.locator('label:has(input[value="preset:gc-smash"]) small').textContent(),'Still');
+ assert.equal(await p.locator('label:has(input[value="preset:gc-smash-animated"]) small').textContent(),'Animated');
+ assert.ok(!(await p.locator('label:has(input[value="preset:gc-smash"])').textContent()).includes('(Still)'));
  await selection(p,'avatar','preset:gc-smash-animated');
  await p.waitForFunction(()=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith('.gif'));
  await selection(p,'font','classic');await selection(p,'color','garnet');await confirmAppearance(p,'garnet');
@@ -132,7 +135,7 @@ async function confirmAppearance(p,value){await p.waitForFunction(v=>document.qu
  await route(p,'profile','#profile-edit-toggle');await click(p,'#profile-edit-toggle');
  const image=fs.readFileSync(root+'/public/images/avatars/gc-smash.webp');
  await p.locator('#profile-photo-file').setInputFiles({name:'fixture.webp',mimeType:'image/webp',buffer:image});
- await visible(p,'#profile-photo-manager');await textHas(p,'#profile-photo-state','Not saved yet');assert.equal(await p.locator('#profile-share-photo').isChecked(),false);
+ await p.locator('#profile-photo-manager').waitFor({state:'visible',timeout:20000}).catch(async e=>{console.log('Photo status:',await p.locator('#profile-photo-status').textContent(),'Page errors:',errors);throw e});await textHas(p,'#profile-photo-state','Not saved yet');assert.equal(await p.locator('#profile-share-photo').isChecked(),false);
  await click(p,'#profile-edit-save');await textHas(p,'#account-status','Profile updated');await delay(300);
  let publicStyle=(await api('/api/data')).players.find(p=>p.id===1).appearance;assert.equal(publicStyle.avatar,'initials');
  await click(p,'#profile-edit-toggle');await visible(p,'#profile-photo-manager');await p.locator('#profile-share-photo').check();await click(p,'#profile-edit-save');await textHas(p,'#account-status','Profile updated');await delay(300);
@@ -140,6 +143,45 @@ async function confirmAppearance(p,value){await p.waitForFunction(v=>document.qu
  await click(p,'#profile-edit-toggle');await click(p,'#profile-remove-photo');await visible(p,'#profile-delete-confirm');await click(p,'#profile-delete-cancel');assert.equal(sqlite.prepare('SELECT avatar FROM player_profile_styles_v2 WHERE player_id=1').get().avatar,'photo');
  await click(p,'#profile-remove-photo');await click(p,'#profile-delete-confirm');await textHas(p,'#profile-photo-status','Photo deleted');assert.equal(sqlite.prepare('SELECT photo FROM player_profile_styles_v2 WHERE player_id=1').get().photo,null);
  await click(p,'#profile-edit-cancel');await checkOverflow(p,'profile');console.log('PASS upload/crop, explicit sharing, cancellation, permanent photo deletion');
+ // Use the actual bundled multi-megabyte Gamecock GIF as a representative
+ // user upload, not a pre-compressed small fixture.
+ await click(p,'#profile-edit-toggle');
+ const largeGif=fs.readFileSync(root+'/public/images/avatars/gc-smash-animated.gif');
+ await p.locator('#profile-photo-file').setInputFiles({name:'personal.gif',mimeType:'image/gif',buffer:largeGif});
+ await p.waitForFunction(()=>document.querySelector('#profile-photo-status')?.textContent.includes('GIF ready'),null,{timeout:90000}).catch(async e=>{console.log('GIF status:',await p.locator('#profile-photo-status').textContent(),'Page errors:',errors);throw e});
+ await p.waitForFunction(()=>document.querySelector('#profile-preview-avatar img')?.currentSrc.startsWith('data:image/gif;base64,'));
+ const gifSrc=await p.locator('#profile-preview-avatar img').evaluate(el=>el.currentSrc);
+ const {inspectGif,gifBytes}=await import('../public/avatar-gif.js');
+ const metadata=inspectGif(gifBytes(gifSrc),{avatar:true});
+ assert.ok(metadata.frames>1);assert.ok(gifSrc.length<=80000);assert.ok(metadata.duration>=7800&&metadata.duration<=8200,JSON.stringify(metadata));
+ console.log('GIF compressed',largeGif.length,'bytes to',gifBytes(gifSrc).length,'bytes',metadata);
+ // Check actual pixel changes across the playing preview, then reduced-motion
+ // uses the first-frame-only source for both preview and saved photo.
+ const portrait=p.locator('#profile-preview-avatar');
+ const initial=await portrait.screenshot();let changed=false;
+ for(let i=0;i<6;i++){await delay(400);if(!initial.equals(await portrait.screenshot())){changed=true;break;}}
+ assert.ok(changed,'The uploaded GIF did not visibly animate');
+ await p.emulateMedia({reducedMotion:'reduce'});
+ await p.waitForFunction(src=>document.querySelector('#profile-preview-avatar img')?.currentSrc!==src,gifSrc);
+ const poster=await p.locator('#profile-preview-avatar img').evaluate(el=>el.currentSrc);
+ assert.equal(inspectGif(gifBytes(poster),{avatar:true}).frames,1);
+ await p.emulateMedia({reducedMotion:'no-preference'});
+ await click(p,'#profile-edit-save');await p.waitForFunction(()=>document.querySelector('#profile-edit-toggle')?.getAttribute('aria-expanded')==='false').catch(async e=>{console.log('Save status:',await p.locator('#profile-edit-status').textContent());throw e});
+ assert.ok((await api('/api/account',null,{cookie:token})).appearance.photo===gifSrc,'GIF did not persist');
+ assert.equal((await api('/api/data')).players.find(p=>p.id===1).appearance.avatar,'initials');
+ await p.reload();await visible(p,'#profile-linked');
+ await p.waitForFunction(()=>document.querySelector('#profile-avatar img')?.currentSrc.startsWith('data:image/gif;base64,'));
+ await click(p,'#profile-edit-toggle');await p.locator('#profile-share-photo').check();await click(p,'#profile-edit-save');await p.waitForFunction(()=>document.querySelector('#profile-edit-toggle')?.getAttribute('aria-expanded')==='false');
+ const motionGuest=await context(390,'dark',null);await motionGuest.page.goto(origin+'/#stats');await visible(motionGuest.page,'#board [data-identity-player="1"] img');
+ const guestImg=motionGuest.page.locator('#board [data-identity-player="1"] img').first();
+ await guestImg.scrollIntoViewIfNeeded();await motionGuest.page.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"] img')?.complete);
+ assert.ok((await guestImg.evaluate(el=>el.currentSrc)).includes('/api/player-avatar?player=1'));
+ await motionGuest.page.emulateMedia({reducedMotion:'reduce'});
+ await motionGuest.page.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"] img')?.currentSrc.includes('still=1'));
+ await motionGuest.c.close();
+ await click(p,'#profile-edit-toggle');await click(p,'#profile-remove-photo');await click(p,'#profile-delete-confirm');await textHas(p,'#profile-photo-status','Photo deleted');
+ await click(p,'#profile-edit-cancel');
+ console.log('PASS uploaded GIF motion, reduced motion, persistence and explicit sharing');
  // Grant account admin through password, test toggling modes and stale confirmation.
  await adminLogin(p);await p.locator('#admin-role-player').selectOption('1');await click(p,'#admin-role-action');await visible(p,'#admin-role-confirm');await click(p,'#admin-role-confirm');
  await textHas(p,'#admin-role-status','can now administer');await p.waitForFunction(()=>document.querySelector('#adminLogout').textContent.includes('Exit password mode'));

@@ -7,7 +7,7 @@
   function appearanceOf(value, privatePhoto) {
     value = value || {};
     var avatar = avatars.includes(value.avatar) || isPreset(value.avatar) ? value.avatar : 'initials';
-    var photo = privatePhoto && typeof value.photo === 'string' && value.photo.startsWith('data:image/jpeg;base64,') && value.photo.length <= 80000 ? value.photo : null;
+    var photo = privatePhoto && typeof value.photo === 'string' && /^data:image\/(jpeg|gif);base64,/.test(value.photo) && value.photo.length <= 80000 ? value.photo : null;
     var revision = !privatePhoto && Number.isSafeInteger(value.photoRevision) && value.photoRevision > 0 ? value.photoRevision : null;
     if (avatar === 'photo' && !photo && !revision) avatar = 'initials';
     return { avatar: avatar, font: fonts.includes(value.font) ? value.font : 'dink',
@@ -66,6 +66,34 @@
     picture.append(source, img);
     return picture;
   }
+  // Public photos use the same explicit opt-in endpoint for either format.
+  // GIFs have a first-frame-only version for reduced motion (including
+  // uploads that are private and never sent to that public endpoint).
+  function photoArt(photo, publicURL, fallback) {
+    var img = document.createElement('img');
+    img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
+    if (typeof publicURL === 'function') { fallback = publicURL; publicURL = null; }
+    img.onerror = fallback || null;
+    if (photo && !photo.startsWith('data:image/gif;base64,')) { img.src = photo; return img; }
+    var picture = document.createElement('picture'), source = document.createElement('source');
+    source.media = '(prefers-reduced-motion: no-preference)';
+    picture.append(source,img);
+    function configure(motion,still) {
+      source.srcset = motion; img.src = still;
+      img.onerror = function () {
+        if (source.parentNode && img.currentSrc === new URL(motion, location.href).href) {
+          source.remove(); img.onerror = fallback || null; img.src = still;
+        } else if (fallback) fallback();
+      };
+    }
+    if (publicURL) configure(publicURL,publicURL + '&still=1');
+    else import('./avatar-gif.js').then(function (gif) {
+      var bytes = gif.gifBytes(photo);
+      if (!bytes) throw new Error('Invalid GIF');
+      configure(photo,gif.gifURL(gif.stillGif(bytes)));
+    }).catch(function () { if (fallback) fallback(); });
+    return picture;
+  }
   function animateChange(el) {
     if (!el.isConnected || !el.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     if (el.identityMotion) el.identityMotion.cancel();
@@ -84,10 +112,8 @@
     if (interactive && changed) animateChange(avatarEl);
     function fallback() { if (avatarEl.profileKey === key) avatarEl.textContent = initials(name); }
     if (appearance.avatar === 'photo' && (appearance.photo || appearance.photoRevision)) {
-      var img = document.createElement('img');
-      img.alt = ''; img.loading = 'lazy'; img.decoding = 'async'; img.onerror = fallback;
-      img.src = appearance.photo || '/api/player-avatar?player=' + encodeURIComponent(playerId) + '&v=' + appearance.photoRevision;
-      avatarEl.appendChild(img);
+      var art = photoArt(appearance.photo, appearance.photo ? null : '/api/player-avatar?player=' + encodeURIComponent(playerId) + '&v=' + appearance.photoRevision, fallback);
+      avatarEl.appendChild(art);
     } else if (isPreset(appearance.avatar)) {
       fallback();
       function show(entries) {
@@ -159,5 +185,5 @@
       paintIdentity(root, root.querySelector('.profile-name'), root.querySelector('.profile-avatar'), root.identityName, appearance, root.dataset.identityPlayer);
     });
   }
-  window.PB.identity = { refresh: refresh, node: node, team: team, appearanceOf: appearanceOf, paint: paintIdentity, loadCatalog: loadCatalog, presetArt: presetArt };
+  window.PB.identity = { refresh: refresh, node: node, team: team, appearanceOf: appearanceOf, paint: paintIdentity, loadCatalog: loadCatalog, presetArt: presetArt, photoArt: photoArt };
 })();

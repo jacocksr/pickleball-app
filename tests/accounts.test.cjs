@@ -339,6 +339,30 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal(art.headers.get('cache-control'), 'no-store');
   assert.equal(Buffer.from(await art.arrayBuffer()).toString('base64'), image.split(',')[1]);
   assert.equal((await req('/api/player-avatar?player=2')).status, 404);
+  // Animated uploads use the existing bounded storage, retain both frames,
+  // and obey the same owner consent and deletion rules as ordinary photos.
+  const { GIFEncoder } = await import('../public/vendor/avatar-gif-codecs.js');
+  const { inspectGif, gifURL } = await import('../public/avatar-gif.js');
+  const animation = GIFEncoder(), palette = [[255,0,0],[0,255,0]];
+  animation.writeFrame(new Uint8Array(64),8,8,{palette,delay:200,colorDepth:2});
+  animation.writeFrame(new Uint8Array(64).fill(1),8,8,{delay:200,colorDepth:2});
+  animation.finish();
+  const gif = gifURL(animation.bytes());
+  const animationStyle = {...style,photo:gif};
+  const malformed = animation.bytes(); malformed[6] = 0xff; malformed[7] = 0xff;
+  await gives(400,profile,{...update,appearance:{...animationStyle,photo:gifURL(malformed)}},{cookie:ava});
+  await gives(400,profile,{...update,appearance:{...animationStyle,photo:gifURL(animation.bytes().subarray(0,-1))}},{cookie:ava});
+  await gives(200,profile,{...update,appearance:animationStyle},{cookie:ava});
+  assert.equal((await gives(200,account,null,{cookie:ava})).appearance.photo,gif);
+  assert.equal((await req('/api/player-avatar?player=1')).status,404);
+  assert.equal((await req('/api/player-avatar?player=1&still=1')).status,404);
+  await gives(200,profile,{...update,appearance:{...animationStyle,sharePhoto:true}},{cookie:ava});
+  assert.ok(!JSON.stringify(await gives(200,'/api/data')).includes(gif));
+  const moving = await req('/api/player-avatar?player=1'), still = await req('/api/player-avatar?player=1&still=1');
+  assert.equal(moving.headers.get('content-type'),'image/gif');
+  assert.equal(still.headers.get('content-type'),'image/gif');
+  assert.equal(inspectGif(new Uint8Array(await moving.arrayBuffer()),{avatar:true}).frames,2);
+  assert.equal(inspectGif(new Uint8Array(await still.arrayBuffer()),{avatar:true}).frames,1);
   // Deletion is owner-only, immediate, and scoped to the saved photo. A
   // forged target cannot touch another account, and public access is revoked.
   await gives(401, profile, { action: 'delete-photo' });

@@ -346,9 +346,9 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .profile-avatar-choices .profile-choice .ico{width:30px;height:30px}
 .profile-avatar-choices .avatar-initial-demo{font-size:1.42rem}
 .profile-preset-choices{grid-template-columns:repeat(auto-fill,minmax(min(100%,6.5rem),1fr))}
-.profile-preset-option>span{min-height:130px;font-size:.88rem;overflow-wrap:anywhere}
+.profile-preset-option>span{min-height:130px;font-size:.88rem;overflow-wrap:anywhere;justify-content:flex-start}
 .profile-preset-option img{width:80px;height:80px;max-width:100%;aspect-ratio:1}
-.profile-preset-option small{font-size:.72rem}
+.profile-preset-option small{font-size:.72rem;margin-top:auto}
 .player-identity{font-size:1.2em;gap:8px}
 .player-identity .profile-avatar{width:56px;height:56px;font-size:1.24rem}
 .player-identity .profile-avatar .ico{width:32px;height:32px}
@@ -500,7 +500,8 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .profile-photo-manager{margin:.65rem 0;padding:.75rem;background:var(--head);border:1px solid var(--line);border-radius:14px}
 .profile-photo-manager[hidden]{display:none}
 .profile-photo-summary{display:flex;align-items:center;gap:.65rem}
-.profile-photo-summary img{width:64px;height:64px;border-radius:50%;object-fit:cover;border:1px solid var(--line);background:var(--card);flex:none}
+.profile-photo-summary #profile-photo-thumb{display:block;width:64px;height:64px;border-radius:50%;overflow:hidden;border:1px solid var(--line);background:var(--card);flex:none}
+.profile-photo-summary picture,.profile-photo-summary img{display:block;width:100%;height:100%;object-fit:cover}
 .profile-photo-summary strong{display:block;font-size:1.08rem}
 .profile-photo-summary small{display:block;color:var(--muted);font-size:.78rem;line-height:1.35}
 .profile-photo-manager .profile-photo-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin:.65rem 0 0}
