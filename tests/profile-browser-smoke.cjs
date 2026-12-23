@@ -97,7 +97,31 @@ async function confirmAppearance(p,value){await p.waitForFunction(v=>document.qu
  assert.ok(!(await p.locator('label:has(input[value="preset:gc-smash"])').textContent()).includes('(Still)'));
  await selection(p,'avatar','preset:gc-smash-animated');
  await p.waitForFunction(()=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith('.gif'));
+ const tileSelector='label:has(input[value="preset:gc-smash-animated"])';
+ const activeTile=p.locator(tileSelector);
+ await p.waitForFunction(s=>{const img=document.querySelector(s+' .profile-preset-motion.ready img');return img?.complete && img.naturalWidth && img.currentSrc.endsWith('.gif')},tileSelector);
+ assert.equal(await p.locator('#profile-preset-choices .profile-preset-motion').count(),1);
+ const tileArt=activeTile.locator('.profile-preset-art');
+ await delay(250); // distinguish GIF frame changes from the tile's fade-in
+ assert.equal(await activeTile.locator('.profile-preset-art>img').evaluate(el=>getComputedStyle(el).visibility),'hidden');
+ const startTile=await tileArt.screenshot();let tileMoved=false;
+ for(let i=0;i<6;i++){await delay(400);if(!startTile.equals(await tileArt.screenshot())){tileMoved=true;break;}}
+ assert.ok(tileMoved,'The selected gallery tile did not visibly animate');
+ await selection(p,'avatar','preset:gc-smash');
+ assert.equal(await p.locator('#profile-preset-choices .profile-preset-motion').count(),0);
+ assert.equal(await activeTile.locator('.profile-preset-art>img').evaluate(el=>getComputedStyle(el).visibility),'visible');
+ assert.ok((await activeTile.locator('.profile-preset-art>img').evaluate(el=>el.currentSrc)).endsWith('-still.webp'));
+ await selection(p,'avatar','preset:gc-smash-animated');
+ await p.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('.gif'),tileSelector);
+ await p.evaluate(s=>window.testActiveTile=document.querySelector(s+' .profile-preset-motion'),tileSelector);
  await selection(p,'font','classic');await selection(p,'color','garnet');await confirmAppearance(p,'garnet');
+ assert.ok(await p.evaluate(s=>window.testActiveTile===document.querySelector(s+' .profile-preset-motion'),tileSelector),'Unrelated edits restarted tile');
+ await p.emulateMedia({reducedMotion:'reduce'});
+ await p.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('-still.webp'),tileSelector);
+ await p.emulateMedia({reducedMotion:'no-preference'});
+ await p.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('.gif'),tileSelector);
+ await delay(250);
+ console.log('PASS selected gallery tile moves, deselection shows poster, reduced motion and unrelated edits');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'profile-editor.png')});
  await p.locator('#profile-edit-name').fill('Richard Fixture Ace');
  // Simulate a transient account refresh while the editor is open; draft should remain.
@@ -105,10 +129,14 @@ async function confirmAppearance(p,value){await p.waitForFunction(v=>document.qu
  assert.equal(await p.locator('#profile-edit-name').inputValue(),'Richard Fixture Ace');u.failed.pop();
  await click(p,'#profile-edit-save');await textHas(p,'#profile-linked-name','Richard Fixture Ace');await delay(350);
  assert.equal(sqlite.prepare('SELECT avatar FROM player_profile_styles_v2 WHERE player_id=1').get().avatar,'preset:gc-smash-animated');
+ assert.equal(await p.locator('#profile-preset-choices .profile-preset-motion').count(),0,'Closing the editor left a tile playing');
  console.log('PASS instant roster claim, linked stats, animated gallery preview, draft recovery, save');
  const motionOff=await context(320,'light',token,true);await motionOff.page.goto(origin+'/#profile');
  await visible(motionOff.page,'#profile-avatar img');
  await motionOff.page.waitForFunction(()=>document.querySelector('#profile-avatar img').currentSrc.endsWith('-still.webp'));
+ await click(motionOff.page,'#profile-edit-toggle');
+ await motionOff.page.locator(tileSelector).scrollIntoViewIfNeeded();
+ await motionOff.page.waitForFunction(s=>document.querySelector(s+' .profile-preset-motion img')?.currentSrc.endsWith('-still.webp'),tileSelector);
  assert.equal(motionOff.requests.filter(url=>url.endsWith('.gif')).length,0);
  await motionOff.c.close();
  console.log('PASS saved avatar on another browser with Reduce Motion uses the still poster');

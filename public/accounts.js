@@ -332,19 +332,51 @@
       var radio = document.createElement('input');
       radio.type = 'radio'; radio.name = 'profile-avatar-choice'; radio.value = 'preset:' + entry.id; radio.disabled = accountBusy;
       var tile = document.createElement('span');
-      // Keep the picker lightweight; the selected large live preview and
-      // the actual player cards still play the full animation.
-      var picture = window.PB.identity.presetArt(entry, function () {
+      // Keep every tile's still poster beneath any selected motion preview.
+      // The poster remains visible while a larger animation is loading.
+      var slot = document.createElement('span');
+      slot.className = 'profile-preset-art';
+      label.presetEntry = entry;
+      label.presetSlot = slot;
+      var poster = window.PB.identity.presetArt(entry, function () {
         label.remove();
         presetCatalog = null;
         show('profile-preset-retry', true);
         show('profile-preset-library', true);
       }, true);
-      tile.append(picture, document.createTextNode(entry.label.replace(/\s*\((still|animated)\)$/i, '')));
+      slot.appendChild(poster);
+      tile.append(slot, document.createTextNode(entry.label.replace(/\s*\((still|animated)\)$/i, '')));
       var motion = document.createElement('small'); motion.textContent = entry.animated ? 'Animated' : 'Still'; tile.appendChild(motion);
       label.append(radio, tile); list.appendChild(label);
     });
     show('profile-preset-library', list.children.length > 0);
+  }
+  function syncPresetMotion() {
+    var selected = draftAppearance && draftAppearance.avatar;
+    Array.prototype.forEach.call($('profile-preset-choices').children, function (label) {
+      var entry = label.presetEntry;
+      var active = entry && entry.animated && selected === 'preset:' + entry.id;
+      if (!active) {
+        if (label.motionPreview) { label.motionPreview.remove(); label.motionPreview = null; }
+        return;
+      }
+      // Leave an already-playing tile alone when a name, font or color changes.
+      if (label.motionPreview) return;
+      var picture = window.PB.identity.presetArt(entry, function () {
+        if (label.motionPreview === picture) {
+          picture.remove(); label.motionPreview = null;
+        }
+      });
+      picture.classList.add('profile-preset-motion');
+      label.motionPreview = picture;
+      var img = picture.querySelector('img');
+      function ready() {
+        if (label.motionPreview === picture && img.naturalWidth) picture.classList.add('ready');
+      }
+      img.addEventListener('load', ready);
+      label.presetSlot.appendChild(picture);
+      if (img.complete) ready();
+    });
   }
   function loadPresetCatalog() {
     if (presetCatalog) return;
@@ -371,11 +403,13 @@
         input.checked = input.value === draftAppearance[kind];
       });
     });
+    syncPresetMotion();
     updatePhotoControls();
   }
   function closeProfileEdit(restoreFocus) {
     profileEditId = null;
     draftAppearance = null;
+    syncPresetMotion();
     ++photoGeneration;
     photoLoading = false;
     toggleInline($('profile-edit-panel'), false);

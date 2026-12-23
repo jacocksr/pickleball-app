@@ -349,6 +349,13 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .profile-preset-option>span{min-height:130px;font-size:.88rem;overflow-wrap:anywhere;justify-content:flex-start}
 .profile-preset-option img{width:80px;height:80px;max-width:100%;aspect-ratio:1}
 .profile-preset-option small{font-size:.72rem;margin-top:auto}
+.profile-preset-art{position:relative;display:grid;place-items:center;width:80px;max-width:100%;aspect-ratio:1;flex:none}
+.profile-preset-art>img,.profile-preset-art picture img{display:block;width:100%;height:100%}
+.profile-preset-art .profile-preset-motion{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .18s var(--ease)}
+.profile-preset-art .profile-preset-motion.ready{opacity:1}
+/* Avoid the poster showing through transparent animated artwork after fade-in. */
+.profile-preset-art:has(.profile-preset-motion.ready)>img{visibility:hidden;transition:visibility 0s linear .18s}
+@media(prefers-reduced-motion:reduce){.profile-preset-art .profile-preset-motion,.profile-preset-art:has(.profile-preset-motion.ready)>img{transition:none}}
 .player-identity{font-size:1.2em;gap:8px}
 .player-identity .profile-avatar{width:56px;height:56px;font-size:1.24rem}
 .player-identity .profile-avatar .ico{width:32px;height:32px}
