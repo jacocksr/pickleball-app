@@ -436,6 +436,18 @@ async function changeLeague(db, b) {
 }
 
 /* ---------- Writes ---------- */
+// Account migrations are optional on guest-only installations. Only clean
+// records while this specific soft deletion is still current in the batch.
+async function deletedPlayerCleanup(db, id, deletedAt) {
+  const tables = await db.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name IN ('player_requests','player_account_links')`).all();
+  const names = new Set(tables.results.map(row => row.name));
+  return ['player_account_admins', 'player_profile_photo_sharing',
+    ...['player_requests', 'player_account_links'].filter(name => names.has(name))]
+    .map(table => db.prepare(`DELETE FROM ${table} WHERE player_id=?
+      AND EXISTS (SELECT 1 FROM players WHERE id=? AND deleted_at=?)`).bind(id, id, deletedAt));
+}
+
 async function addPlayer(db, b) {
   const name = cleanName(b.name), key = name.toLowerCase();
   let row = await db.prepare('SELECT id,name,deleted_at FROM players WHERE name_key=?').bind(key).first();
@@ -445,7 +457,12 @@ async function addPlayer(db, b) {
     await db.prepare('INSERT OR IGNORE INTO players(name,name_key,created_at) VALUES(?,?,?)').bind(name, key, Date.now()).run();
     row = await db.prepare('SELECT id,name,deleted_at FROM players WHERE name_key=?').bind(key).first();
   } else if (row.deleted_at) {
-    await db.prepare('UPDATE players SET deleted_at=NULL WHERE id=?').bind(row.id).run();
+    // Older deletions may still have a link. Never clear a guest's newly
+    // restored and re-claimed record if another request restored it first.
+    await db.batch([
+      ...await deletedPlayerCleanup(db, row.id, row.deleted_at),
+      db.prepare('UPDATE players SET deleted_at=NULL WHERE id=? AND deleted_at=?').bind(row.id, row.deleted_at)
+    ]);
   }
   return { ok: true, player: { id: row.id, name: row.name } };
 }
@@ -738,7 +755,7 @@ async function api(request, env, url) {
     const [result] = await db.batch([
       db.prepare('UPDATE players SET deleted_at=? WHERE id=? AND deleted_at IS NULL AND ' + guard).bind(now,id,...(passwordAdmin ? [] : [id])),
       db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,'admin','delete-player',NULL,? WHERE changes()=1").bind(now,JSON.stringify({ id })),
-      db.prepare('DELETE FROM player_account_admins WHERE player_id=? AND EXISTS(SELECT 1 FROM players WHERE id=? AND deleted_at IS NOT NULL)').bind(id,id)
+      ...await deletedPlayerCleanup(db, id, now)
     ]);
     need(result.meta.changes === 1, 'The player or administrator access changed. Refresh and try again.', 409);
     return json({ ok: true });

@@ -60,6 +60,11 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   const gameRow = (await gives(200, '/api/data', null, { admin: true })).games.find(g => g.id === game.id);
   await gives(200, '/api/admin/league', { include: true, games: [{ id: game.id, revision: gameRow.revision }] }, { admin: true });
   const leagueBefore = await gives(200, '/api/league/report?player=1');
+  await t.test('guest roster restoration still works before account migrations', async () => {
+    const guest = (await gives(200, '/api/players', { name: 'Guest test' })).player;
+    await gives(200, '/api/admin/player/delete', { id: guest.id }, { admin: true });
+    assert.deepEqual((await gives(200, '/api/players', { name: guest.name })).player, guest);
+  });
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0003_player_accounts.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0004_player_requests.sql'), 'utf8'));
   // Existing guest corrections remain available for unclaimed players.
@@ -189,10 +194,11 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal((await gives(200, '/api/data', null, { cookie: ava })).admin, false);
   await gives(401, roster, null, { cookie: ava });
   await gives(409, roster, { action: 'invite', playerId: 1, email: 'other@example.net' }, { admin: true });
+  const linkedAt = async id => (await gives(200, roster, null, { admin: true })).players.find(p => p.id === id).linkedAt;
   const second = await makeInvite(2);
   await gives(409, account + '/claim', { token: second, confirm: true }, { cookie: ava });
 
-  await gives(200, roster, { action: 'unlink', playerId: 1 }, { admin: true });
+  await gives(200, roster, { action: 'unlink', playerId: 1, linkedAt: await linkedAt(1) }, { admin: true });
   assert.equal((await gives(200, account, null, { cookie: ava })).player, null);
   await gives(404, account + '/claim', { token: invite, confirm: true }, { cookie: ava });
   await gives(200, roster, { action: 'revoke', playerId: 2 }, { admin: true });
@@ -226,7 +232,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.equal(winnerProfile.administrator, undefined);
   await gives(409, profile, { ...instant, playerId: 1 }, { cookie: winnerCookie });
   assert.ok((await gives(200, roster, null, { admin: true })).recentClaims.some(r=>r.id===2&&r.method==='trusted'));
-  await gives(200, roster, { action: 'unlink', playerId: 2 }, { admin: true });
+  await gives(200, roster, { action: 'unlink', playerId: 2, linkedAt: await linkedAt(2) }, { admin: true });
   assert.equal((await gives(200, account, null, { cookie: winnerCookie })).player, null);
   await gives(401, roster, { action: 'set-registration', trusted: false }, { cookie: ava });
   await gives(200, roster, { action: 'set-registration', trusted: false }, { admin: true });
@@ -419,7 +425,6 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   // Account-based administrator capability is granted only by a password
   // administrator, follows the exact authenticated account link across devices,
   // and is checked against the database on each protected request.
-  const linkedAt = async id => (await gives(200, roster, null, { admin: true })).players.find(p => p.id === id).linkedAt;
   const grant = { action: 'grant-admin', playerId: 1, linkedAt: await linkedAt(1) };
   await gives(401, roster, grant, { cookie: ava });
   await gives(403, roster, grant, { admin: true, origin: 'https://other.example' });
@@ -442,7 +447,7 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(403, roster, { action:'grant-admin', playerId:made.player.id }, { cookie:ava });
   const newGrant = { action:'grant-admin', playerId:made.player.id, linkedAt:await linkedAt(made.player.id) };
   await gives(200, roster, newGrant, { admin:true });
-  await gives(403, roster, { action:'unlink', playerId:made.player.id }, { cookie:ava });
+  await gives(403, roster, { ...newGrant, action:'unlink' }, { cookie:ava });
   await gives(403, '/api/admin/player/delete', { id:made.player.id }, { cookie:ava });
   await gives(403, roster, { action:'revoke-admin', playerId:made.player.id }, { cookie:ava });
   await gives(409, roster, { ...newGrant, action:'revoke-admin', linkedAt: newGrant.linkedAt-1 }, { admin:true });
@@ -466,11 +471,89 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.deepEqual(await gives(200, '/api/league/report?player=1'), leagueBefore);
   assert.equal((await gives(200, '/api/data')).games.find(g => g.id === game.id).winner, 'a');
   // No stale styles or administrator grants from an unlinked account may survive.
-  await gives(200, roster, { action: 'unlink', playerId: 1 }, { admin: true });
+  await gives(200, roster, { action: 'unlink', playerId: 1, linkedAt: await linkedAt(1) }, { admin: true });
   assert.equal(sqlite.prepare('SELECT 1 FROM player_account_admins WHERE player_id=1').get(), undefined);
   await gives(401, '/api/admin/audit', null, { cookie:otherSession });
   assert.equal((await gives(200, '/api/data')).players.find(p => p.id === 1).appearance, undefined);
   assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+  await t.test('stale and simultaneous unlink confirmations cannot revoke replacement consent or privileges', async sub => {
+    const fixed = Date.now();
+    sub.mock.method(Date, 'now', () => fixed);
+    await gives(200, profile, { ...instant, playerId: 1 }, { cookie: otherSession });
+    const prior = { action: 'unlink', playerId: 1, linkedAt: await linkedAt(1) };
+    await gives(200, roster, prior, { admin: true });
+    const replacement = { cookie: await login('user_next', 'next@example.net') };
+    await gives(200, profile, { ...instant, playerId: 1 }, replacement);
+    const share = { ...update, name: 'Ava', appearance: { ...animationStyle, sharePhoto: true } };
+    await gives(200, profile, share, replacement);
+    const current = { action: 'unlink', playerId: 1, linkedAt: await linkedAt(1) };
+    await gives(200, roster, { ...current, action: 'grant-admin' }, { admin: true });
+    assert.notEqual(current.linkedAt, prior.linkedAt);
+    for (const stamp of [prior.linkedAt, undefined, null, String(current.linkedAt), grant.linkedAt]) {
+      const conflict = await gives(409, roster, { ...current, linkedAt: stamp }, { admin: true });
+      assert.equal(conflict.code, 'LINK_CHANGED');
+      await gives(200, '/api/admin/audit', null, replacement);
+      assert.equal((await req('/api/player-avatar?player=1')).status, 200);
+    }
+    const replies = await Promise.all([1,2].map(() => req(roster, current, { admin: true })));
+    assert.deepEqual(replies.map(r => r.status).sort(), [200,409]);
+    await gives(401, '/api/admin/audit', null, replacement);
+    assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+    assert.equal(sqlite.prepare('SELECT 1 FROM player_profile_photo_sharing WHERE player_id=1').get(), undefined);
+  });
+
+  await t.test('deleting a linked admin frees the account and restores only the roster history', async sub => {
+    const owner = { cookie: otherSession };
+    await gives(200, profile, { ...instant, playerId: 1 }, owner);
+    await gives(200, profile, { ...update, name: 'Ava', appearance: { ...animationStyle, sharePhoto: true } }, owner);
+    await gives(200, roster, { ...grant, linkedAt: await linkedAt(1) }, { admin: true });
+    const remove = '/api/admin/player/delete';
+    await gives(403, remove, { id: 1 }, owner);
+    assert.equal((await req('/api/player-avatar?player=1')).status, 200);
+    sqlite.exec(`CREATE TRIGGER abort_cleanup BEFORE DELETE ON player_account_links
+      BEGIN SELECT RAISE(ABORT, 'simulated failure'); END;`);
+    const log = sub.mock.method(console, 'error', () => {});
+    const failed = await req(remove, { id: 1 }, { admin: true });
+    log.mock.restore();
+    assert.match(log.mock.calls[0].arguments[0].message, /simulated failure/);
+    assert.equal(failed.status, 500);
+    sqlite.exec('DROP TRIGGER abort_cleanup');
+    await gives(200, '/api/admin/audit', null, owner);
+    assert.equal((await req('/api/player-avatar?player=1')).status, 200);
+    await gives(200, remove, { id: 1 }, { admin: true });
+    await gives(401, '/api/admin/audit', null, owner);
+    for (const table of ['player_account_links','player_requests','player_account_admins','player_profile_photo_sharing']) {
+      assert.equal(sqlite.prepare('SELECT 1 FROM ' + table + ' WHERE player_id=1').get(), undefined, table);
+    }
+    assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+    const fresh = await gives(200, profile, { ...create, name: 'Replacement' }, owner);
+    assert.notEqual(fresh.player.id, 1);
+    assert.equal((await gives(200, '/api/players', { name: 'Ava' })).player.id, 1);
+    assert.equal(await linkedAt(1), null);
+    assert.equal((await req('/api/player-avatar?player=1&still=1')).status, 404);
+    assert.deepEqual(await gives(200, '/api/league/report?player=1'), leagueBefore);
+    await gives(200, remove, { id: fresh.player.id }, { admin: true });
+    await gives(200, profile, { ...instant, playerId: 1 }, owner);
+    await gives(401, '/api/admin/audit', null, owner);
+    assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+    // Simulate a record deleted by the old Worker with an active link and consent.
+    await gives(200, profile, { ...update, name: 'Ava', appearance: { ...animationStyle, sharePhoto: true } }, owner);
+    sqlite.exec('UPDATE players SET deleted_at=1 WHERE id=1');
+    await gives(200, '/api/players', { name: 'Ava' });
+    assert.equal((await gives(200, account, null, owner)).player, null);
+    assert.equal((await req('/api/player-avatar?player=1')).status, 404);
+  });
+
+  await t.test('deleting a reserved player cancels requests and invitations across guest restoration', async () => {
+    await gives(200, roster, { action: 'set-registration', trusted: false }, { admin: true });
+    await gives(200, profile, request, { cookie: otherSession });
+    const reserved = await makeInvite(1);
+    await gives(200, '/api/admin/player/delete', { id: 1 }, { admin: true });
+    assert.equal((await gives(200, account, null, { cookie: otherSession })).pending, null);
+    await gives(200, '/api/players', { name: 'Ava' });
+    await gives(404, account + '/claim', { token: reserved, confirm: true }, { cookie: otherSession });
+  });
+
 });
 
 test('default avatar IDs are allowlisted and do not retain uploaded photos', async () => {

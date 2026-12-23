@@ -322,6 +322,29 @@ async function statsCardScrolling(){
  // Invite link still works through verified identity. Test admin confirmation and closure.
  await click(p,'#account-invites summary');await visible(p,'#account-admin-player');await p.locator('#account-admin-player').selectOption('8');await p.locator('#account-admin-email').fill('invited@example.test');await click(p,'#account-admin-create');await visible(p,'#account-admin-url');const invite=(await p.locator('#account-admin-url').inputValue()).split('#')[1];
  const invited=await context(1280,'light',inviteToken);const ip=invited.page;await ip.goto(origin+'/#'+invite);await visible(ip,'#account-confirm');await click(ip,'#account-confirm');await visible(ip,'#profile-linked');await textHas(ip,'#profile-linked-name','Invited Player');await invited.c.close();
+ // Another admin unlinks and a new owner claims while confirmation is open.
+ await click(p,'#profile-review-refresh');
+ await visible(p,'#account-admin-unlink');
+ await click(p,'#account-admin-unlink');
+ await visible(p,'#account-admin-confirm');
+ const getLink=()=>sqlite.prepare('SELECT linked_at FROM player_account_links WHERE player_id=8').get();
+ const oldStamp=getLink().linked_at;
+ const adminPath='/api/admin/player-accounts';
+ await api(adminPath,{action:'unlink',playerId:8,linkedAt:oldStamp},{cookie:token});
+ await api(adminPath,{action:'set-registration',trusted:true},{cookie:token});
+ const replacement=await seedSession('replacement');
+ await api('/api/account/profile',{action:'claim-roster',playerId:8,confirm:true},{cookie:replacement});
+ const nextStamp=getLink().linked_at;
+ assert.notEqual(oldStamp,nextStamp);
+ await click(p,'#account-admin-confirm');
+ await textHas(p,'#account-admin-status','link changed');
+ await p.locator('#account-admin-confirm').waitFor({state:'hidden'});
+ assert.equal(getLink().linked_at,nextStamp);
+ await click(p,'#account-admin-unlink');
+ await click(p,'#account-admin-confirm');
+ await textHas(p,'#account-admin-status','Account unlinked');
+ assert.equal(getLink(),undefined);
+ console.log('PASS stale unlink refresh and fresh confirmation');
  await click(p,'#account-invites summary');await p.waitForFunction(()=>!document.querySelector('#account-invites').open);
  console.log('PASS legacy invite, desktop claim, animated admin disclosures');
  await click(p,'#admin-password-toggle');await visible(p,'#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');

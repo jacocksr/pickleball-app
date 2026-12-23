@@ -1087,7 +1087,12 @@
           select.add(new Option(p.name + (p.status === 'linked' ? (p.administrator ? ' · Administrator' : ' · Linked') : p.status === 'pending' ? ' · Invite pending' : ''), p.id));
         });
         select.value = prev;
-        adminSelection();
+        var selected = adminSelection();
+        if (inviteConfirmation && inviteConfirmation.action === 'unlink' &&
+            (!selected || selected.id !== inviteConfirmation.id || selected.linkedAt !== inviteConfirmation.linkedAt)) {
+          closeInviteConfirm();
+          status('account-admin-status', 'The account link changed. Review the player and confirm again.', true);
+        }
       }
       paintAdminRoles(result.canManageAdmins);
     }).catch(function (err) {
@@ -1143,7 +1148,7 @@
     status('account-admin-status', '');
     adminSelection();
   });
-  function adminAction(action) {
+  function adminAction(action, linkedAt) {
     var row = adminSelection();
     if (adminBusy || !row || !P.isAdmin()) return;
     var addr = $('account-admin-email').value;
@@ -1154,7 +1159,7 @@
     $('account-admin-player').disabled = true;
     clearShare();
     status('account-admin-status', '');
-    return P.accountAdmin({ action: action, playerId: row.id, email: action === 'invite' ? addr : undefined }).then(function (r) {
+    return P.accountAdmin({ action: action, playerId: row.id, linkedAt: action === 'unlink' ? linkedAt : undefined, email: action === 'invite' ? addr : undefined }).then(function (r) {
       if (!P.isAdmin() || !$('account-invites').open) return;
       $('account-admin-player').disabled = false;
       closeInviteConfirm();
@@ -1171,8 +1176,16 @@
       return loadAdmin();
     }).catch(function (err) {
       if (P.isAdmin()) status('account-admin-status', err.message, true);
+      if (action === 'unlink' && (err.status === 409 || err.code === 'PASSWORD_ADMIN') && P.isAdmin()) {
+        closeInviteConfirm();
+        return loadAdmin();
+      }
     }).finally(function () {
       adminBusy = false;
+      if (P.isAdmin()) {
+        paintRegistration(registrationTrusted);
+        if (canManageAdmins) paintRoleSelection();
+      }
       buttons.forEach(function (id) { $(id).disabled = false; });
       $('account-admin-player').disabled = false;
     });
@@ -1191,7 +1204,7 @@
     var row = adminSelection();
     if (!row || adminBusy || !P.isAdmin()) return;
     if (inviteConfirmation && inviteConfirmation.action === action) return closeInviteConfirm();
-    inviteConfirmation = { action: action, id: row.id };
+    inviteConfirmation = { action: action, id: row.id, linkedAt: row.linkedAt };
     $('account-admin-confirm-text').textContent = action === 'revoke' ?
       'Revoke the pending invite for ' + row.name + '?' :
       'Unlink ' + row.name + ' from their account? Their games and Elo (ranking) stay unchanged.';
@@ -1210,7 +1223,12 @@
     var row = adminSelection(), pending = inviteConfirmation;
     if (!pending || !row || row.id !== pending.id ||
       (pending.action === 'revoke' ? row.status !== 'pending' : row.status !== 'linked')) return closeInviteConfirm();
-    adminAction(pending.action);
+    if (pending.action === 'unlink' && pending.linkedAt !== row.linkedAt) {
+      closeInviteConfirm();
+      status('account-admin-status', 'The account link changed. Review the player and confirm again.', true);
+      return loadAdmin();
+    }
+    adminAction(pending.action, pending.linkedAt);
   };
   $('account-admin-cancel').onclick = closeInviteConfirm;
   $('account-admin-confirmation').addEventListener('keydown', function (event) {

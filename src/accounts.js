@@ -81,13 +81,19 @@ function linkedPlayer(db, uid) {
   return db.prepare('SELECT p.id,p.name FROM player_account_links l JOIN players p ON p.id=l.player_id WHERE l.workos_user_id=? AND p.deleted_at IS NULL').bind(uid).first();
 }
 
-async function claimAudit(db, uid, now, method) {
+// linkedAt doubles as the confirmation version. Generate it inside the
+// serialized write so replacement links cannot reuse the same millisecond.
+// The matching audit row in this batch preserves the clock across unlinks.
+const LINK_TIME = `MAX(?, COALESCE((SELECT ts + 1 FROM audit
+  WHERE action='player-claim' ORDER BY id DESC LIMIT 1), 0))`;
+
+async function claimAudit(db, uid, method) {
   const ref = hex(await digest('dink-claim-owner:' + uid)).slice(0, 24);
   return db.prepare(`INSERT INTO audit(ts,actor,action,game_id,detail)
-    SELECT ?,?,'player-claim',NULL,json_object('id',p.id,'name',p.name,'method',?)
+    SELECT l.linked_at,?,'player-claim',NULL,json_object('id',p.id,'name',p.name,'method',?)
     FROM player_account_links l JOIN players p ON p.id=l.player_id
-    WHERE l.workos_user_id=? AND l.linked_at=? AND p.deleted_at IS NULL`)
-    .bind(now, 'player:' + ref, method, uid, now);
+    WHERE changes()=1 AND l.workos_user_id=? AND p.deleted_at IS NULL`)
+    .bind('player:' + ref, method, uid);
 }
 export async function accounts(req, env, url, body, admin, need, json, cleanName, maxPlayers) {
   const path = url.pathname, db = env.DB;
@@ -220,7 +226,7 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
       // The mode, active session, unclaimed link, expired/absent invite and
       // unused account are checked inside the same atomic link statement.
       const statement = db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
-        SELECT p.id,?,? FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
+        SELECT p.id,?,${LINK_TIME} FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id
         WHERE p.id=? AND p.deleted_at IS NULL AND l.workos_user_id IS NULL
           AND COALESCE(l.invite_expires_at,0)<=? AND ${available}
           AND COALESCE((SELECT trusted_claims FROM player_registration_settings WHERE id=1),1)=1
@@ -228,7 +234,7 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
           linked_at=excluded.linked_at,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
         WHERE player_account_links.workos_user_id IS NULL AND COALESCE(player_account_links.invite_expires_at,0)<=?
         RETURNING player_id`).bind(uid,now,body.playerId,now,uid,uid,session.token_hash,uid,now,now);
-      const [linked] = await db.batch([statement, await claimAudit(db,uid,now,'trusted')]);
+      const [linked] = await db.batch([statement, await claimAudit(db,uid,'trusted')]);
       need(linked.results.length === 1, 'That player or the registration mode changed. Refresh and try again.', 409, 'CLAIM_UNAVAILABLE');
       return json({ player: await linkedPlayer(db,uid) });
     }
@@ -253,9 +259,9 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         AND (SELECT COUNT(*) FROM players WHERE deleted_at IS NULL) < ? RETURNING id,name`)
         .bind(name, marker, now, uid, uid, session.token_hash, uid, now, key, maxPlayers),
       db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
-        SELECT id,?,? FROM players WHERE name_key=?`).bind(uid, now, marker),
-      db.prepare('UPDATE players SET name_key=? WHERE name_key=?').bind(key, marker),
-      await claimAudit(db,uid,now,'new-player')
+        SELECT id,?,${LINK_TIME} FROM players WHERE name_key=?`).bind(uid, now, marker),
+      await claimAudit(db,uid,'new-player'),
+      db.prepare('UPDATE players SET name_key=? WHERE name_key=?').bind(key, marker)
     ]);
     need(created.results.length, 'Check for a pending request, an existing name or a full roster.', 409);
     return json({ player: created.results[0] });
@@ -323,14 +329,14 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         need(equalCode(code, await claimCode(env, request)), 'That code does not match this request. Ask the player to check their code.', 409);
         const now = Date.now();
         const statement = db.prepare(`INSERT INTO player_account_links(player_id,workos_user_id,linked_at)
-          SELECT p.id,r.workos_user_id,? FROM player_requests r JOIN players p ON p.id=r.player_id
+          SELECT p.id,r.workos_user_id,${LINK_TIME} FROM player_requests r JOIN players p ON p.id=r.player_id
           WHERE r.id=? AND p.id=? AND p.deleted_at IS NULL AND r.workos_user_id=? AND r.email_key=?
           AND NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=r.workos_user_id)
           ON CONFLICT(player_id) DO UPDATE SET workos_user_id=excluded.workos_user_id,
             linked_at=excluded.linked_at,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
           WHERE player_account_links.workos_user_id IS NULL AND COALESCE(player_account_links.invite_expires_at,0)<=?`)
           .bind(now, requestId, id, request.workos_user_id, request.email_key, now);
-        const [result] = await db.batch([statement, await claimAudit(db,request.workos_user_id,now,'code')]);
+        const [result] = await db.batch([statement, await claimAudit(db,request.workos_user_id,'code')]);
         need(result.meta.changes, 'Active invite, linked player or closed request. Refresh and check before retrying.', 409);
       }
       return json({ ok: true });
@@ -351,19 +357,26 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     const passwordAdmin = await isPasswordAdmin(req,env);
     if (body.action === 'unlink') need(passwordAdmin || !await isGrantedPlayer(db,id),
       'Use the administrator password to unlink an administrator.', 403, 'PASSWORD_ADMIN');
-    const condition = body.action === 'unlink' ? 'IS NOT NULL' : 'IS NULL';
-    // Snapshot the grant inside the same batch as unlink. Normal account
-    // admins cannot remove a role that was granted after the initial check.
+    if (body.action === 'revoke') {
+      const result = await db.prepare('DELETE FROM player_account_links WHERE player_id=? AND workos_user_id IS NULL').bind(id).run();
+      need(result.meta.changes === 1, 'The invite changed. Refresh and try again.', 409);
+      return json({ ok: true });
+    }
+    const conflict = 'The account link changed. Review the refreshed list and confirm again.';
+    need(Number.isSafeInteger(body.linkedAt) && body.linkedAt > 0, conflict, 409, 'LINK_CHANGED');
+    // Recheck the grant in the write itself. changes() gates consent cleanup
+    // on the immediately preceding conditional delete within this D1 batch.
     const roleGuard = passwordAdmin ? '1=1' : `NOT EXISTS (SELECT 1 FROM player_account_admins a
-      JOIN player_account_links l ON l.player_id=a.player_id AND l.workos_user_id=a.workos_user_id AND l.linked_at=a.linked_at
-      WHERE a.player_id=?)`;
-    const args = passwordAdmin ? [] : [id];
-    const [, result] = await db.batch([
-      db.prepare('DELETE FROM player_profile_photo_sharing WHERE player_id=? AND EXISTS(SELECT 1 FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition + ') AND ' + roleGuard).bind(id,id,...args),
-      db.prepare('DELETE FROM player_account_links WHERE player_id=? AND workos_user_id ' + condition + ' AND ' + roleGuard).bind(id,...args),
-      db.prepare('DELETE FROM player_account_admins WHERE player_id=? AND NOT EXISTS(SELECT 1 FROM player_account_links WHERE player_id=?)').bind(id,id)
+      WHERE a.player_id=player_account_links.player_id AND a.workos_user_id=player_account_links.workos_user_id
+        AND a.linked_at=player_account_links.linked_at)`;
+    const [result] = await db.batch([
+      db.prepare(`DELETE FROM player_account_links WHERE player_id=? AND workos_user_id IS NOT NULL
+        AND linked_at=? AND ${roleGuard}`).bind(id,body.linkedAt),
+      db.prepare('DELETE FROM player_profile_photo_sharing WHERE player_id=? AND changes()=1').bind(id),
+      db.prepare(`DELETE FROM player_account_admins WHERE player_id=? AND linked_at=?
+        AND NOT EXISTS(SELECT 1 FROM player_account_links WHERE player_id=?)`).bind(id,body.linkedAt,id)
     ]);
-    need(result.meta.changes === 1, 'The link changed. Refresh and try again.', 409);
+    need(result.meta.changes === 1, conflict, 409, 'LINK_CHANGED');
     return json({ ok: true });
   }
 
@@ -392,13 +405,13 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     need(!await db.prepare('SELECT 1 AS found FROM player_account_links WHERE workos_user_id=?').bind(session.workos_user_id).first(),
       'This account is already linked. Ask an administrator before changing players.', 409);
     if (!body.confirm) return json({ player });
-    const statement = db.prepare(`UPDATE player_account_links SET workos_user_id=?,linked_at=?,invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
+    const statement = db.prepare(`UPDATE player_account_links SET workos_user_id=?,linked_at=${LINK_TIME},invite_hash=NULL,email_key=NULL,invite_expires_at=NULL
       WHERE player_id=? AND invite_hash=? AND email_key=? AND invite_expires_at>? AND workos_user_id IS NULL
         AND EXISTS (SELECT 1 FROM players WHERE id=? AND deleted_at IS NULL)
         AND NOT EXISTS (SELECT 1 FROM player_account_links WHERE workos_user_id=?)
         AND EXISTS (SELECT 1 FROM player_account_sessions WHERE token_hash=? AND expires_at>?)`)
       .bind(session.workos_user_id, now, player.id, key, session.email_key, now, player.id, session.workos_user_id, session.token_hash, now);
-    const [result] = await db.batch([statement, await claimAudit(db,session.workos_user_id,now,'invite')]);
+    const [result] = await db.batch([statement, await claimAudit(db,session.workos_user_id,'invite')]);
     need(result.meta.changes === 1, 'The invite or account changed. Reopen the invite and try again.', 409);
     return json({ player });
   }
