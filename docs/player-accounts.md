@@ -8,7 +8,9 @@ A verified account links to an existing player ID, so no games or Elo need to be
 
 Allow self-service sign-up in hosted AuthKit. A verified session can access
 one player profile. Open the Profile dock tab to sign up, request an existing
-roster name, create a profile, sign out, or view your own stats.
+roster name, create a profile, sign out, or view your own stats. After verifying email,
+choose **I've played before** to request an existing roster name, or **I'm a new player**
+to create a new, immediately linked roster record with no game history.
 Share the displayed request reference and eight-character private claim code
 with the administrator in person or through a known private contact. Under
 More → Administrator → Player approvals, the admin verifies the player's
@@ -115,13 +117,11 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    Enter each value at the prompt. Never paste the API key into GitHub or chat.
    If Wrangler has not created the named preview yet, first let the connected
    branch build finish. Leave the production Worker configuration alone.
-5. On the [preview](https://dt-update-dink-teams.jacocksr.workers.dev/#more),
-   sign in under **More → Administrator**. Expand **Link player accounts**,
-   choose a test roster player and enter the email address you'll sign in with.
-   Copy the private link. Open it in a separate browser profile or private tab
-   to verify the ordinary player experience. Use **Sign in with email**,
-   enter the WorkOS code, confirm the roster name, then view your stats in **Profile**.
-   Check pickup, tournament and Elo against the existing player.
+5. Open the [preview](https://dt-update-dink-teams.jacocksr.workers.dev/#profile) in a separate browser profile.
+   Sign up or sign in with email and verify the WorkOS code. Test both choices:
+   - **I've played before**: request an existing unclaimed test roster name. In the administrator browser, open More → Administrator → Player approvals. Verify the player independently, then enter their private claim code. Check pickup, tournament and Elo against their existing player record.
+   - **I'm a new player**: enter a unique name, create the player, and verify that the new linked profile has no game history and appears in the shared roster. The new player is not automatically added to today's lineup. Duplicate names must not create another record.
+   - Separately test the older invite-link flow: More → Administrator → Link player accounts, choose a known test player and verified email, and open the private link in the intended account.
 6. Test on iPhone Safari and desktop and check delivery to iCloud, Outlook and
    Gmail before inviting the group. WorkOS's shared sender is best-effort.
    Use a fresh private tab for a wrong-email test; it must not claim the player.
@@ -134,7 +134,7 @@ sign-out; changes in the WorkOS admin dashboard do not immediately end an
 existing DINK session. An administrator can remove a player's app link immediately.
 
 Production activation is separate: use the production WorkOS environment,
-the production callback and sign-out URLs, the four production D1 account migrations, and
+the production callback and sign-out URLs, the five production D1 account migrations (0003–0007, verify which are already applied), and
 production Worker bindings. Do not reuse staging IDs or secrets there.
 
 ## WorkOS management in Codex

@@ -3,6 +3,7 @@
   var P = window.PB.store;
   var pendingKey = 'dink-pending-player-invite';
   var invite = '', data = null, verified = null, revision = 0, statsPlayer = null, accountBusy = false, profileEditId = null, draftAppearance = null, photoGeneration = 0, photoLoading = false, presetCatalog = null, presetRequest = null;
+  var setupChoice = null;
   var adminRows = [], adminRevision = 0, adminBusy = false, adminLastLoad = 0, reviewSignature = null, reviewLoadError = false, inviteConfirmation = null;
   function $(id) { return document.getElementById(id); }
   function show(id, value) { $(id).hidden = !value; }
@@ -66,6 +67,18 @@
     }
   }
 
+  function paintSetupChoice(choice, scroll) {
+    setupChoice = choice;
+    var available = !!(data && Array.isArray(data.roster) && data.roster.length);
+    $('profile-existing-choice').disabled = accountBusy || !available;
+    $('profile-new-choice').disabled = accountBusy;
+    show('profile-claim-empty', !available);
+    ['existing','new'].forEach(function (kind) {
+      var open = choice === kind;
+      $('profile-' + kind + '-choice').setAttribute('aria-expanded', String(open));
+      toggleInline($('profile-' + kind + '-panel'), open, !scroll);
+    });
+  }
   function render() {
     var enabled = data && data.enabled, signed = enabled && data.signedIn, player = signed && data.player;
     $('account-card').classList.toggle('profile-signed-out', !!(enabled && !signed));
@@ -88,9 +101,14 @@
     var select = $('profile-player'), prev = select.value;
     select.replaceChildren(new Option('Choose your name', ''));
     if (choosing && !data.pending) {
-      data.roster.forEach(function (p) { select.add(new Option(p.name, p.id)); });
+      var roster = Array.isArray(data.roster) ? data.roster : [];
+      roster.forEach(function (p) { select.add(new Option(p.name, p.id)); });
       select.value = prev;
-      show('profile-request', data.roster.length > 0);
+      // Treat creation as a first-class path, not a hidden disclosure.
+      // With no claimable names, open the new-player form automatically.
+      paintSetupChoice(roster.length ? setupChoice : 'new', false);
+    } else {
+      paintSetupChoice(null, false);
     }
     show('account-stats-link', player);
     $('account-description').textContent = !data ? 'Checking your player account…' : !enabled ?
@@ -99,7 +117,7 @@
       signed && invite ? 'Review your invitation below.' :
       signed && data.pending ? 'Awaiting approval for ' + (data.pending.name || 'an unavailable player') + '.' +
         (data.pending.code ? ' Share your private claim code with your administrator.' : ' Cancel and submit a new request if you cannot see a code.') :
-      signed ? 'Request your existing player record or create a new profile.' :
+      signed ? 'Your email is verified. Now choose how to set up your player.' :
       invite ? 'Sign in with the email your invite was sent to, then confirm your player.' :
       'You’re not signed in yet.';
     if (!signed || !invite) show('account-claim', false);
@@ -177,6 +195,8 @@
     $('account-sign-out').disabled = value;
     ['profile-edit-toggle', 'profile-refresh', 'profile-cancel'].forEach(function (id) { $(id).disabled = value; });
     Array.prototype.forEach.call($('profile-edit-form').querySelectorAll('input,button'), function (control) { control.disabled = value; });
+    Array.prototype.forEach.call($('profile-options').querySelectorAll('input,select,button'), function (control) { control.disabled = value; });
+    if (!value) $('profile-existing-choice').disabled = !(data && Array.isArray(data.roster) && data.roster.length);
     updatePhotoControls();
   }
   $('account-dismiss').addEventListener('click', function () { clearInvite(); render(); status('account-status', 'Invite closed. You can reopen the original link.'); $('account-title').focus(); });
@@ -210,28 +230,46 @@
 
   function profileAction(payload) {
     if (accountBusy) return;
+    var statusId = payload.action === 'create' ? 'profile-create-status' : payload.action === 'request' ? 'profile-request-status' : 'account-status';
     setBusy(true);
     ++revision;
     status('account-status', '');
+    status(statusId, '');
     P.accountProfile(payload).then(function (result) {
       if (result.player) {
         $('profile-name').value = '';
-        status('account-status', 'Profile created.');
+        status('account-status', 'Your new player is on the roster. Welcome to DINK Teams!');
         data.player = result.player;
         data.appearance = null;
+        render();
+        $('profile-linked-name').focus({ preventScroll: true });
         window.PB.refreshStats().catch(function () { status('account-status', 'Refresh to load the new roster.'); });
       }
     }).catch(function (err) {
-      status('account-status', err.message, true);
+      status(statusId, err.message, true);
     }).finally(function () { setBusy(false); refresh(); refreshAdmin(true); });
   }
+  $('profile-existing-choice').onclick = function () {
+    if (accountBusy || this.disabled) return;
+    status('account-status', '');
+    status('profile-create-status', ''); status('profile-request-status', '');
+    paintSetupChoice(setupChoice === 'existing' ? null : 'existing', true);
+  };
+  $('profile-new-choice').onclick = function () {
+    if (accountBusy) return;
+    status('account-status', '');
+    status('profile-create-status', ''); status('profile-request-status', '');
+    paintSetupChoice(setupChoice === 'new' ? null : 'new', true);
+  };
   $('profile-request').onsubmit = function (event) {
     event.preventDefault();
     profileAction({ action: 'request', playerId: Number($('profile-player').value) });
   };
   $('profile-create').onsubmit = function (event) {
     event.preventDefault();
-    profileAction({ action: 'create', name: $('profile-name').value });
+    var name = $('profile-name').value.trim().replace(/\s+/g, ' ');
+    if (!name) { status('profile-create-status', 'Enter your player name.', true); return; }
+    profileAction({ action: 'create', name: name });
   };
   $('profile-cancel').onclick = function () { profileAction({ action: 'cancel', id: data.pending.id }); };
   $('profile-refresh').onclick = refresh;

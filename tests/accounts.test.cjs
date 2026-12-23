@@ -355,6 +355,12 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   const made = await gives(200, profile, create, { cookie: wrong });
   assert.deepEqual((await gives(200, account, null, { cookie: wrong })).player, made.player);
   assert.deepEqual((await gives(200, account, null, { cookie: wrong })).appearance, originalAppearance);
+  const newRoster = await gives(200, '/api/data');
+  const newPlayer = newRoster.players.find(p => p.id === made.player.id);
+  assert.equal(newPlayer.name, 'New player');
+  assert.equal(Boolean(newPlayer.nameLocked), true);
+  assert.equal(newRoster.games.some(g => [...g.a, ...g.b].some(p => p.id === made.player.id)), false);
+  assert.equal((await gives(200, '/api/league/report?player=' + made.player.id)).player, null);
   await gives(409, profile, { ...create, name: 'Second' }, { cookie: wrong });
   assert.equal(sqlite.prepare("SELECT count(*) n FROM players WHERE name_key='second'").get().n, 0);
 
