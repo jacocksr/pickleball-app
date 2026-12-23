@@ -16,7 +16,8 @@
     }
   ],
   "vars": {
-    "EDIT_WINDOW_MINUTES": "120"
+    "EDIT_WINDOW_MINUTES": "120",
+    "WORKOS_REDIRECT_URI": "https://dink-teams.jacocksr.workers.dev/api/account/callback"
   },
   "previews": {
     "vars": {
