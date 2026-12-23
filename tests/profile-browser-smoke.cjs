@@ -80,6 +80,11 @@ async function confirmAppearance(p,value){await p.waitForFunction(v=>document.qu
  await guest.c.close();
  console.log('PASS guest, signed-out profile, reduced-motion, stats 320');
  const u=await context(390,'dark',token);const p=u.page;await p.goto(origin+'/#profile');await visible(p,'#profile-options');
+ const badge=await p.locator('#profile-new-choice .profile-onboard-plus').evaluate(svg=>{
+   const circle=svg.querySelector('circle'),cross=svg.querySelector('path').getBBox(),rect=svg.getBoundingClientRect();
+   return {cx:circle.cx.baseVal.value,cy:circle.cy.baseVal.value,x:cross.x+cross.width/2,y:cross.y+cross.height/2,width:rect.width,height:rect.height};
+ });
+ assert.equal(badge.x,badge.cx);assert.equal(badge.y,badge.cy);assert.equal(badge.width,badge.height);
  await click(p,'#profile-existing-choice');assert.equal(await p.locator('#profile-existing-choice').getAttribute('aria-expanded'),'true');
  await p.locator('#profile-player').selectOption('1');
  await click(p,'#profile-request-submit');await visible(p,'#profile-linked');await textHas(p,'#profile-linked-name','Richard Fixture');await visible(p,'#account-stats-detail');

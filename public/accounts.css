@@ -529,7 +529,7 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .profile-onboard-choice:disabled{opacity:.48;cursor:not-allowed}
 .profile-onboard-icon{position:relative;display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:13px;background:var(--brand-soft);color:var(--ok)}
 .profile-onboard-icon .ico{width:23px;height:23px}
-.profile-onboard-plus{position:absolute;right:-1px;top:-1px;border-radius:50%;background:var(--ok);color:var(--card);width:15px;height:15px;display:grid;place-items:center;font-size:.78rem;font-weight:800;line-height:1}
+.profile-onboard-plus{position:absolute;right:-1px;top:-1px;width:15px;height:15px;display:block;color:var(--ok)}
 .profile-onboard-copy{display:block;min-width:0;flex:1}
 .profile-onboard-copy strong{display:block;font-size:1rem;font-weight:800;line-height:1.25}
 .profile-onboard-copy small{display:block;margin:.25rem 0 0;font-size:.79rem;color:var(--muted);line-height:1.35}
