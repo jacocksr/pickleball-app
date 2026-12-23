@@ -189,6 +189,9 @@ async function statsCardScrolling(){
 
  await route(p,'stats','#board .stats-identity');await p.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"]')?.dataset.color==='garnet');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats.png')});
+ assert.equal(await p.locator('#account-stats-link svg use').getAttribute('href'),'#i-chart');
+ assert.equal(await p.locator('#statReportOpen svg use').count(),0);
+ await visible(p,'#statReportOpen svg path');
  await click(p,'#statReportOpen');await visible(p,'.stat-report-entry .profile-avatar');await p.keyboard.press('Escape');
  await route(p,'league','.league-player');await click(p,'.league-player summary');await visible(p,'.league-player[open] .elo-report-open');await click(p,'.league-player[open] .elo-report-open');await visible(p,'#eloReportTitle .profile-avatar');await p.keyboard.press('Escape');
  await route(p,'history','#histList .profile-avatar');await checkOverflow(p,'history');
