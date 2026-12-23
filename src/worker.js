@@ -729,9 +729,18 @@ async function api(request, env, url) {
   if (path === '/api/admin/player/delete') {
     const id = Number(b.id);
     need(Number.isInteger(id), 'Invalid player.');
-    need(await isPasswordAdmin(request, env) || !await isGrantedPlayer(db, id), 'Use the administrator password to remove an administrator’s player.', 403, 'PASSWORD_ADMIN');
-    await db.batch([db.prepare('DELETE FROM player_account_admins WHERE player_id=?').bind(id),
-      db.prepare('UPDATE players SET deleted_at=? WHERE id=?').bind(Date.now(), id), audit(db, 'admin', 'delete-player', null, { id: id })]);
+    const passwordAdmin = await isPasswordAdmin(request, env);
+    need(passwordAdmin || !await isGrantedPlayer(db, id), 'Use the administrator password to remove an administrator’s player.', 403, 'PASSWORD_ADMIN');
+    const guard = passwordAdmin ? '1=1' : `NOT EXISTS(SELECT 1 FROM player_account_admins a
+      JOIN player_account_links l ON a.player_id=l.player_id AND a.workos_user_id=l.workos_user_id AND a.linked_at=l.linked_at
+      WHERE a.player_id=?)`;
+    const now = Date.now();
+    const [result] = await db.batch([
+      db.prepare('UPDATE players SET deleted_at=? WHERE id=? AND deleted_at IS NULL AND ' + guard).bind(now,id,...(passwordAdmin ? [] : [id])),
+      db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,'admin','delete-player',NULL,? WHERE changes()=1").bind(now,JSON.stringify({ id })),
+      db.prepare('DELETE FROM player_account_admins WHERE player_id=? AND EXISTS(SELECT 1 FROM players WHERE id=? AND deleted_at IS NOT NULL)').bind(id,id)
+    ]);
+    need(result.meta.changes === 1, 'The player or administrator access changed. Refresh and try again.', 409);
     return json({ ok: true });
   }
   return json({ error: 'Not found' }, 404);

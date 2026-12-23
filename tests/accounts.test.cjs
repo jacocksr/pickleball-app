@@ -292,6 +292,8 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0005_player_profile_styles.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0006_player_profile_style_options.sql'), 'utf8'));
   sqlite.exec(readFileSync(join(__dirname, '../migrations/0006_player_profile_style_options.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0007_player_profile_photo_sharing.sql'), 'utf8'));
+  sqlite.exec(readFileSync(join(__dirname, '../migrations/0007_player_profile_photo_sharing.sql'), 'utf8'));
   const image = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAIAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDLooorE+QP/9k=';
   const rectangle = 'data:image/jpeg;base64,/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAoHBwgHBgoICAgLCgoLDhgQDg0NDh0VFhEYIx8lJCIfIiEmKzcvJik0KSEiMEExNDk7Pj4+JS5ESUM8SDc9Pjv/2wBDAQoLCw4NDhwQEBw7KCIoOzs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozs7Ozv/wAARCAAEAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwDLooorE+QP/9k=';
   const legacy = { avatar: 'photo', font: 'sport', color: 'blue', photo: image };
@@ -393,11 +395,15 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   // Account-based administrator capability is granted only by a password
   // administrator, follows the exact authenticated account link across devices,
   // and is checked against the database on each protected request.
-  const grant = { action: 'grant-admin', playerId: 1 };
+  const linkedAt = async id => (await gives(200, roster, null, { admin: true })).players.find(p => p.id === id).linkedAt;
+  const grant = { action: 'grant-admin', playerId: 1, linkedAt: await linkedAt(1) };
   await gives(401, roster, grant, { cookie: ava });
   await gives(403, roster, grant, { admin: true, origin: 'https://other.example' });
   await gives(409, roster, { action:'grant-admin', playerId: 2 }, { admin: true });
+  await gives(409, roster, { ...grant, linkedAt: grant.linkedAt - 1 }, { admin: true });
+  await gives(409, roster, { action: 'grant-admin', playerId: 1 }, { admin: true });
   await gives(200, roster, grant, { admin: true });
+  await gives(409, roster, grant, { admin: true });
   assert.equal((await gives(200, account, null, { cookie: ava })).administrator, true);
   assert.equal((await gives(200, account, null, { cookie: otherSession })).administrator, true);
   const flags = await gives(200, '/api/data', null, { cookie: ava });
@@ -410,11 +416,13 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   await gives(200, '/api/admin/player/rename', { id:2, name:'Bo' }, { cookie: ava });
   // A role cannot grant another role or revoke/erase a protected administrator.
   await gives(403, roster, { action:'grant-admin', playerId:made.player.id }, { cookie:ava });
-  await gives(200, roster, { action:'grant-admin', playerId:made.player.id }, { admin:true });
+  const newGrant = { action:'grant-admin', playerId:made.player.id, linkedAt:await linkedAt(made.player.id) };
+  await gives(200, roster, newGrant, { admin:true });
   await gives(403, roster, { action:'unlink', playerId:made.player.id }, { cookie:ava });
   await gives(403, '/api/admin/player/delete', { id:made.player.id }, { cookie:ava });
   await gives(403, roster, { action:'revoke-admin', playerId:made.player.id }, { cookie:ava });
-  await gives(200, roster, { action:'revoke-admin', playerId:made.player.id }, { admin:true });
+  await gives(409, roster, { ...newGrant, action:'revoke-admin', linkedAt: newGrant.linkedAt-1 }, { admin:true });
+  await gives(200, roster, { ...newGrant, action:'revoke-admin' }, { admin:true });
   await gives(401, '/api/admin/audit', null, { cookie:wrong });
   await gives(200, roster, { action:'set-registration', trusted:true }, { cookie:ava });
   assert.equal((await gives(200, roster, null, { cookie:ava })).trustedRegistration,true);
@@ -450,5 +458,27 @@ test('default avatar IDs are allowlisted and do not retain uploaded photos', asy
   assert.deepEqual(validateAppearance(sample, need, catalog), { ...sample, photo: null });
   for (const avatar of ['preset:../secret','preset:https://evil.example/image','preset:unknown','https://evil.example/image']) {
     assert.throws(() => validateAppearance({ ...sample, avatar }, need, catalog), /supported/);
+  }
+});
+
+test('the illustrated-avatar catalog contains unique valid IDs and all required local art and posters', () => {
+  const { existsSync, statSync } = require('node:fs');
+  const folder = join(__dirname, '../public/images/avatars');
+  const catalog = JSON.parse(readFileSync(join(folder, 'catalog.json'), 'utf8'));
+  assert.ok(Array.isArray(catalog));
+  const seen = new Set();
+  for (const item of catalog) {
+    assert.match(item.id, /^[a-z0-9][a-z0-9-]{0,39}$/);
+    assert.equal(seen.has(item.id), false);
+    seen.add(item.id);
+    assert.ok(typeof item.label === 'string' && item.label.trim() && item.label.length <= 40);
+    assert.ok(item.format === undefined || ['gif', 'webp'].includes(item.format));
+    const animated = item.animated === true || item.format === 'gif';
+    const paths = [item.id + '.' + (item.format || 'webp')];
+    if (animated) paths.push(item.id + '-still.webp');
+    for (const name of paths) {
+      const asset = join(folder, name);
+      assert.ok(existsSync(asset) && statSync(asset).size > 0, 'Missing avatar artwork: ' + name);
+    }
   }
 });

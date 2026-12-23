@@ -1,0 +1,177 @@
+// Optional full browser regression against the real Worker and in-memory D1.
+// All WorkOS identities, passwords, sessions, and games are synthetic.
+// No requests to preview, production, or live WorkOS are made.
+const { chromium, webkit }=require('playwright-core');
+const { DatabaseSync }=require('node:sqlite');
+const { createHmac }=require('crypto');
+const fs=require('fs'),path=require('path'),assert=require('assert/strict');
+const { pathToFileURL }=require('node:url');
+const root=path.resolve(__dirname,'..'), origin='https://dink.test';
+const sqlite=new DatabaseSync(':memory:');
+const db={prepare(sql){function stmt(args=[]){const all=()=>({results:sqlite.prepare(sql).all(...args),meta:{changes:sqlite.prepare('SELECT changes() AS n').get().n}}); return {bind:(...values)=>stmt(values),_all:all,all:async()=>all(),first:async()=>sqlite.prepare(sql).get(...args)||null,run:async()=>({meta:sqlite.prepare(sql).run(...args)})}}return stmt()},async batch(statements){sqlite.exec('BEGIN');try{const results=statements.map(s=>s._all());sqlite.exec('COMMIT');return results}catch(e){sqlite.exec('ROLLBACK');throw e}}};
+const types={'.html':'text/html','.js':'application/javascript','.css':'text/css','.json':'application/json','.webp':'image/webp','.gif':'image/gif','.svg':'image/svg','.png':'image/png','.ico':'image/x-icon'};
+const env={DB:db,ADMIN_PASSWORD:'fixture-password',WORKOS_CLIENT_ID:'client_fixture',WORKOS_API_KEY:'sk_fixture',WORKOS_REDIRECT_URI:origin+'/api/account/callback',ASSETS:{async fetch(req){const p=new URL(req.url).pathname;const f=path.join(root,'public',p==='/'?'index.html':p);return fs.existsSync(f)&&fs.statSync(f).isFile()?new Response(fs.readFileSync(f),{headers:{'Content-Type':types[path.extname(f)]||'application/octet-stream'}}):new Response(null,{status:404})}}};
+const provider=new Map();
+const origFetch=global.fetch;
+global.fetch=async(url,opts)=>{if(String(url).startsWith('https://api.workos.com/user_management/users/')){const u=provider.get(String(url).split('/').at(-1));return u?Response.json(u):new Response(null,{status:404});}throw Error('Unexpected network request '+url)};
+const delay=ms=>new Promise(r=>setTimeout(r,ms));let browser, worker, seq=0;
+const errors=[];
+async function api(p,b,opts={}) {
+ const h={Origin:origin,'Content-Type':'application/json','X-Client-Token':'a'.repeat(48)};
+ if(opts.admin)h.Authorization='Bearer '+opts.admin;
+ if(opts.cookie)h.Cookie='__Host-dink-player='+opts.cookie;
+ const r=await worker.fetch(new Request(origin+p,{method:b?'POST':'GET',headers:h,...(b?{body:JSON.stringify(b)}:{})}),env);
+ const result=await r.json();assert.equal(r.status,opts.status||200,JSON.stringify({p,result,status:r.status}));return result;
+}
+async function seedSession(name){const uid='user_fixture'+(++seq),email=name+'@example.test',token=String(seq).padStart(64,'0');provider.set(uid,{id:uid,email,email_verified:true});const {sessionKey}=await import(pathToFileURL(path.join(root,'src/admin-access.js')).href);const emailKey=createHmac('sha256',env.WORKOS_API_KEY).update('dink-player-email:'+email).digest('hex');sqlite.prepare('INSERT INTO player_account_sessions VALUES (?,?,?,?,?)').run(await sessionKey(env,token),uid,'session_fixture'+seq,emailKey,Date.now()+3600000);return token}
+async function context(width,theme,token,reduce=false){
+ const c=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,isMobile:width<500,hasTouch:width<500,reducedMotion:reduce?'reduce':'no-preference'});
+ if(token)await c.addCookies([{name:'__Host-dink-player',value:token,url:origin+'/',httpOnly:true,secure:true,sameSite:'Lax'}]);
+ await c.addInitScript(t=>localStorage.setItem('pickle-theme',t),theme);
+ const requests=[],failed=[];
+ await c.route(origin+'/**',async route=>{
+   const q=route.request(),p=new URL(q.url()).pathname;
+   requests.push(q.url());
+   if(failed.includes(p))return route.fulfill({status:503,json:{error:'temporary offline'}});
+   try{
+     const headers=new Headers(await q.allHeaders());
+     const cookies=await c.cookies(origin);headers.set('Cookie',cookies.map(x=>x.name+'='+x.value).join('; '));
+     if(q.method()==='POST')headers.set('Origin',origin);
+     const r=await worker.fetch(new Request(q.url(),{method:q.method(),headers,...(q.method()==='POST'?{body:q.postData()}: {})}),env);
+     const rh=Object.fromEntries(r.headers);
+     const binary=Buffer.from(await r.arrayBuffer());
+     return route.fulfill({status:r.status,headers:rh,body:binary});
+   }catch(e){console.error('route',p,e);return route.fulfill({status:500,json:{error:String(e)}})}
+ });
+ await c.route('https://api.workos.com/**',async r=>r.fulfill({status:303,headers:{location:origin+'/#profile'}}));
+ const page=await c.newPage();page.on('pageerror',e=>errors.push(e.stack));
+ page.setDefaultTimeout(7000);
+ return {c,page,requests,failed};
+}
+async function visible(p,s){await p.locator(s).first().waitFor({state:'visible'})}
+async function click(p,s){await p.locator(s).first().click()}
+async function route(p,hash,s){await p.evaluate(hash=>location.hash=hash,hash);await visible(p,s);await delay(350)}
+async function textHas(p,s,value){await p.waitForFunction(({s,value})=>document.querySelector(s)?.textContent.includes(value),{s,value})}
+async function checkOverflow(p,tag){const d=await p.evaluate(()=>({vw:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.ok(d.scroll<=d.vw+2,tag+': '+JSON.stringify(d))}
+async function adminLogin(p){await route(p,'more','#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
+async function selection(p,kind,value){await click(p,'label:has(input[name="profile-'+kind+'-choice"][value="'+value+'"])')}
+async function confirmAppearance(p,value){await p.waitForFunction(v=>document.querySelector('#profile-preview').dataset.color===v,value)}
+(async()=>{
+ worker=(await import(pathToFileURL(path.join(root,'src/entry.js')).href)).default;
+ // Initialize guest-only runtime, then explicitly apply all six account files twice.
+ await api('/api/data');
+ sqlite.exec(fs.readFileSync(root+'/migrations/0002_tournament_results.sql','utf8'));
+ for(let i=0;i<2;i++)for(const f of fs.readdirSync(root+'/migrations').filter(f=>/^000[3-8]_/.test(f)).sort())sqlite.exec(fs.readFileSync(root+'/migrations/'+f,'utf8'));
+ const admin=(await api('/api/admin/login',{password:env.ADMIN_PASSWORD})).token;
+ for(const name of ['Richard Fixture','Morgan Longname','Taylor Player','Jesse Player','Casey Player','Jordan Player','Pending Player','Invited Player'])await api('/api/players',{name});
+ for(let i=0;i<6;i++){const id='fixture-game-'+i;await api('/api/games',{id,a:[1,2],b:[3,4],winner:i===4?'b':'a',score_a:i===4?7:11,score_b:i===4?11:7});}
+ const game=(await api('/api/data',null,{admin})).games[0];await api('/api/admin/league',{include:true,games:[{id:game.id,revision:game.revision}]},{admin});
+ const token=await seedSession('richard'),pendingToken=await seedSession('pending'),newToken=await seedSession('new'),inviteToken=await seedSession('invited');
+ if(process.argv.includes('--webkit')) browser=await webkit.launch({headless:true});
+ else if(process.env.DINK_SERVERLESS_CHROMIUM==='1'){
+   const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
+   browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
+ } else browser=await chromium.launch({headless:true});
+ const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
+ assert.equal((await guest.page.locator('#profile-welcome').evaluate(el=>getComputedStyle(el).animationDuration)),'0s');
+ await route(guest.page,'stats','#board table');await checkOverflow(guest.page,'guest stats');
+ const statsWidth=await guest.page.locator('#board').evaluate(el=>({width:el.clientWidth,scroll:el.scrollWidth}));
+ assert.ok(statsWidth.scroll<=statsWidth.width+2,JSON.stringify(statsWidth));
+ await guest.c.close();
+ console.log('PASS guest, signed-out profile, reduced-motion, stats 320');
+ const u=await context(390,'dark',token);const p=u.page;await p.goto(origin+'/#profile');await visible(p,'#profile-options');
+ await click(p,'#profile-existing-choice');assert.equal(await p.locator('#profile-existing-choice').getAttribute('aria-expanded'),'true');
+ await p.locator('#profile-player').selectOption('1');
+ await click(p,'#profile-request-submit');await visible(p,'#profile-linked');await textHas(p,'#profile-linked-name','Richard Fixture');await visible(p,'#account-stats-detail');
+ assert.equal(await p.locator('[data-section=errors] button').getAttribute('aria-expanded'),'false');
+ assert.equal(await p.locator('[data-section=recent] button').getAttribute('aria-expanded'),'false');
+ await click(p,'[data-section=recent] button');assert.equal(await p.locator('[data-section=recent] button').getAttribute('aria-expanded'),'true');await visible(p,'#profile-stats-recent .game');
+ assert.ok((await p.locator('#profile-stats-recent').evaluate(el=>getComputedStyle(el).transitionDuration)).includes('0.27s'));
+ u.failed.push('/images/avatars/catalog.json');
+ await click(p,'#profile-edit-toggle');await visible(p,'#profile-preset-retry');
+ u.failed.pop();await click(p,'#profile-preset-retry');await visible(p,'#profile-preset-choices img');
+ await p.locator('#profile-preset-choices').scrollIntoViewIfNeeded();await delay(500);
+ assert.equal(u.requests.filter(x=>x.endsWith('.gif')).length,0,'Animated gallery loaded heavy GIF before selection');
+ await selection(p,'avatar','preset:gc-smash-animated');
+ await p.waitForFunction(()=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith('.gif'));
+ await selection(p,'font','classic');await selection(p,'color','garnet');await confirmAppearance(p,'garnet');
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'profile-editor.png')});
+ await p.locator('#profile-edit-name').fill('Richard Fixture Ace');
+ // Simulate a transient account refresh while the editor is open; draft should remain.
+ u.failed.push('/api/account');await p.evaluate(()=>document.dispatchEvent(new Event('visibilitychange')));await visible(p,'#profile-retry');
+ assert.equal(await p.locator('#profile-edit-name').inputValue(),'Richard Fixture Ace');u.failed.pop();
+ await click(p,'#profile-edit-save');await textHas(p,'#profile-linked-name','Richard Fixture Ace');await delay(350);
+ assert.equal(sqlite.prepare('SELECT avatar FROM player_profile_styles_v2 WHERE player_id=1').get().avatar,'preset:gc-smash-animated');
+ console.log('PASS instant roster claim, linked stats, animated gallery preview, draft recovery, save');
+ const motionOff=await context(320,'light',token,true);await motionOff.page.goto(origin+'/#profile');
+ await visible(motionOff.page,'#profile-avatar img');
+ await motionOff.page.waitForFunction(()=>document.querySelector('#profile-avatar img').currentSrc.endsWith('-still.webp'));
+ assert.equal(motionOff.requests.filter(url=>url.endsWith('.gif')).length,0);
+ await motionOff.c.close();
+ console.log('PASS saved avatar on another browser with Reduce Motion uses the still poster');
+
+ await route(p,'stats','#board .stats-identity');await p.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"]')?.dataset.color==='garnet');
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats.png')});
+ await click(p,'#statReportOpen');await visible(p,'.stat-report-entry .profile-avatar');await p.keyboard.press('Escape');
+ await route(p,'league','.league-player');await click(p,'.league-player summary');await visible(p,'.league-player[open] .elo-report-open');await click(p,'.league-player[open] .elo-report-open');await visible(p,'#eloReportTitle .profile-avatar');await p.keyboard.press('Escape');
+ await route(p,'history','#histList .profile-avatar');await checkOverflow(p,'history');
+ await route(p,'players','.rname .profile-avatar');await checkOverflow(p,'roster');
+ console.log('PASS shared profile styling in Stats, Quick report, League, Elo report, History, roster');
+ await route(p,'play','#regulars button');
+ for(const id of [1,2,3,4,5,6])await click(p,'#regulars button:has([data-identity-player="'+id+'"])');
+ await click(p,'#shuffle');await visible(p,'#results .side .profile-avatar');
+ await click(p,'#editTeams');await visible(p,'#results .side .btn .profile-avatar');
+ await click(p,'#editTeams');await visible(p,'#play-match-0-a');
+ await click(p,'#play-match-0-a');await visible(p,'#results .scchips button');
+ await p.locator('#results .scchips button').filter({hasText:/^7$/}).click();
+ await p.waitForFunction(()=>document.querySelector('#results .side.win'));
+ assert.ok((await api('/api/data')).games.length===7);
+ await checkOverflow(p,'play lineup and score');
+ console.log('PASS lineup, shuffle, team editor, winner and score logging');
+
+ await route(p,'profile','#profile-edit-toggle');await click(p,'#profile-edit-toggle');
+ const image=fs.readFileSync(root+'/public/images/avatars/gc-smash.webp');
+ await p.locator('#profile-photo-file').setInputFiles({name:'fixture.webp',mimeType:'image/webp',buffer:image});
+ await visible(p,'#profile-photo-manager');await textHas(p,'#profile-photo-state','Not saved yet');assert.equal(await p.locator('#profile-share-photo').isChecked(),false);
+ await click(p,'#profile-edit-save');await textHas(p,'#account-status','Profile updated');await delay(300);
+ let publicStyle=(await api('/api/data')).players.find(p=>p.id===1).appearance;assert.equal(publicStyle.avatar,'initials');
+ await click(p,'#profile-edit-toggle');await visible(p,'#profile-photo-manager');await p.locator('#profile-share-photo').check();await click(p,'#profile-edit-save');await textHas(p,'#account-status','Profile updated');await delay(300);
+ assert.equal((await api('/api/data')).players.find(p=>p.id===1).appearance.avatar,'photo');
+ await click(p,'#profile-edit-toggle');await click(p,'#profile-remove-photo');await visible(p,'#profile-delete-confirm');await click(p,'#profile-delete-cancel');assert.equal(sqlite.prepare('SELECT avatar FROM player_profile_styles_v2 WHERE player_id=1').get().avatar,'photo');
+ await click(p,'#profile-remove-photo');await click(p,'#profile-delete-confirm');await textHas(p,'#profile-photo-status','Photo deleted');assert.equal(sqlite.prepare('SELECT photo FROM player_profile_styles_v2 WHERE player_id=1').get().photo,null);
+ await click(p,'#profile-edit-cancel');await checkOverflow(p,'profile');console.log('PASS upload/crop, explicit sharing, cancellation, permanent photo deletion');
+ // Grant account admin through password, test toggling modes and stale confirmation.
+ await adminLogin(p);await p.locator('#admin-role-player').selectOption('1');await click(p,'#admin-role-action');await visible(p,'#admin-role-confirm');await click(p,'#admin-role-confirm');
+ await textHas(p,'#admin-role-status','can now administer');await p.waitForFunction(()=>document.querySelector('#adminLogout').textContent.includes('Exit password mode'));
+ await click(p,'#adminLogout');await p.locator('#admin-role-manager').waitFor({state:'hidden'});await visible(p,'#registration-trusted');await click(p,'#registration-approval');await textHas(p,'#registration-status','Private-code approval');
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin.png')});
+ await click(p,'#registration-history summary');await visible(p,'#registration-history-list .registration-history-row');await delay(270);await click(p,'#registration-history summary');await p.waitForFunction(()=>!document.querySelector('#registration-history').open);
+ await route(p,'history','#histList .history-rate');
+ await click(p,'#histList .history-rate');await visible(p,'.history-elo-apply');await click(p,'.history-elo-apply');
+ await p.waitForFunction(()=>document.querySelector('#histList .history-rated'));
+ await route(p,'tournament','#tp-today');await click(p,'#tp-today');await click(p,'#tp-shuffle');
+ await p.locator('#tp-format').selectOption('knockout');await p.getByRole('button',{name:'Start tournament'}).click();
+ await visible(p,'.tp-team .profile-avatar');await click(p,'#tp-view-bracket');await visible(p,'.tp-br-name .profile-avatar');
+ await checkOverflow(p,'tournament bracket');
+ await route(p,'more','#registration-trusted');
+ console.log('PASS History Elo selection, tournament setup and bracket graphics');
+
+ const pend=await context(320,'light',pendingToken,true);const pp=pend.page;await pp.goto(origin+'/#profile');await visible(pp,'#profile-existing-choice');await click(pp,'#profile-existing-choice');await pp.locator('#profile-player').selectOption('7');await click(pp,'#profile-request-submit');await visible(pp,'#profile-proof');const code=(await pp.locator('#profile-code').textContent()).replace('-','');
+ await click(p,'#profile-review-refresh');await visible(p,'.account-review-row');await click(p,'.account-review-row button');await visible(p,'.account-review-row .claim-code-field input');
+ await p.locator('.account-review-row .claim-code-field input').fill('00000000');await click(p,'.account-review-row button[type=submit]');await textHas(p,'.account-review-row .status','does not match');await p.locator('.account-review-row .claim-code-field input').fill(code);await click(p,'.account-review-row button[type=submit]');await textHas(p,'#profile-review-status','Player linked');
+ await click(pp,'#profile-refresh');await visible(pp,'#profile-linked');await textHas(pp,'#profile-linked-name','Pending Player');
+ await pend.c.close();console.log('PASS password bootstrap, grant, exit to account admin, registration switch, private-code approval and bad-code error');
+ const newcomer=await context(430,'light',newToken);const np=newcomer.page;await np.goto(origin+'/#profile');await visible(np,'#profile-new-choice');await click(np,'#profile-new-choice');await np.locator('#profile-name').fill('Morgan Longname');await click(np,'#profile-create button');await visible(np,'#profile-create-status');await np.locator('#profile-name').fill('New Fixture Player');await click(np,'#profile-create button');await visible(np,'#profile-linked');await textHas(np,'#profile-linked-name','New Fixture Player');await checkOverflow(np,'new player430');await newcomer.c.close();
+ console.log('PASS new-player registration, duplicate rejection, no history');
+ // Invite link still works through verified identity. Test admin confirmation and closure.
+ await click(p,'#account-invites summary');await visible(p,'#account-admin-player');await p.locator('#account-admin-player').selectOption('8');await p.locator('#account-admin-email').fill('invited@example.test');await click(p,'#account-admin-create');await visible(p,'#account-admin-url');const invite=(await p.locator('#account-admin-url').inputValue()).split('#')[1];
+ const invited=await context(1280,'light',inviteToken);const ip=invited.page;await ip.goto(origin+'/#'+invite);await visible(ip,'#account-confirm');await click(ip,'#account-confirm');await visible(ip,'#profile-linked');await textHas(ip,'#profile-linked-name','Invited Player');await invited.c.close();
+ await click(p,'#account-invites summary');await p.waitForFunction(()=>!document.querySelector('#account-invites').open);
+ console.log('PASS legacy invite, desktop claim, animated admin disclosures');
+ await click(p,'#admin-password-toggle');await visible(p,'#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');
+ await p.locator('#admin-role-player').selectOption('1');await p.waitForFunction(()=>document.querySelector('#admin-role-action').textContent.includes('Revoke'));
+ await click(p,'#admin-role-action');await click(p,'#admin-role-confirm');await textHas(p,'#admin-role-status','Administrator access removed');await delay(400);await click(p,'#adminLogout');await p.locator('#adminOut').waitFor({state:'hidden'});await route(p,'profile','#profile-linked');assert.equal(await p.locator('#profile-admin-badge').isVisible(),false);
+ await u.c.close();console.log('PASS revoke admin, password exit, no remaining administrator access');
+ assert.deepEqual(errors,[]);
+ console.log('ALL end-to-end browser scenarios passed (actual Worker + SQLite; mock WorkOS identity).');
+})().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();sqlite.close();global.fetch=origFetch});

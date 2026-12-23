@@ -55,7 +55,7 @@
 }
 #profile-options summary:active,#account-invites summary:active{transform:scale(.99)}
 #profile-options summary:focus-visible,#account-invites summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
-#profile-options details[open] form,#account-invites[open] form{animation:account-in .24s var(--ease) both}
+#profile-options details[open] form{animation:account-in .24s var(--ease) both}
 .account-review-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
 .account-review-head h3{display:flex;gap:.5rem;align-items:center;font-size:1rem;color:var(--navy)}
 .account-count{background:var(--brand-soft);color:var(--ok);border:1px solid var(--line);min-width:1.7rem;padding:.15rem .45rem;border-radius:999px;text-align:center;font-size:.8rem}
@@ -551,3 +551,29 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .registration-history-row small{color:var(--muted);font-size:.75rem;margin-top:.2rem}
 #admin-password-toggle{margin:.3rem 0 .65rem}
 #adminForm[hidden],#admin-password-toggle[hidden],#admin-role-manager[hidden]{display:none!important}
+
+
+/* New account controls use one motion language. The picker shows still
+   thumbnails, with the selected animation running in the larger preview. */
+.profile-onboard:not([hidden]),.profile-photo-manager:not([hidden]),
+.profile-preset-library:not([hidden]),.profile-admin-badge:not([hidden]),
+.account-admin:not([hidden]),.admin-role-manager:not([hidden]),.account-share:not([hidden]){
+  animation:account-in .24s var(--ease) both
+}
+.profile-preview .profile-name,.profile-linked .profile-name{transition:color .2s var(--ease)}
+.profile-choice input:checked+span,.profile-photo-tile[aria-pressed=true]>span{transition:background .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease),color .2s var(--ease),transform .15s}
+.profile-photo-sharing input{appearance:none;display:grid;place-items:center;border:1.5px solid var(--muted);border-radius:6px;background:var(--input);cursor:pointer;transition:background .18s var(--ease),border-color .18s var(--ease)}
+.profile-photo-sharing input::before{content:'';width:10px;height:6px;border:solid var(--card);border-width:0 0 2px 2px;transform:rotate(-45deg) scale(.55);opacity:0;transition:transform .18s var(--ease),opacity .18s}
+.profile-photo-sharing input:checked{background:var(--ok);border-color:var(--ok)}
+.profile-photo-sharing input:checked::before{transform:rotate(-45deg) scale(1);opacity:1}
+.profile-photo-sharing input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#account-invites>summary,#registration-history>summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;list-style:none}
+#account-invites>summary::-webkit-details-marker,#registration-history>summary::-webkit-details-marker{display:none}
+#account-invites>summary::after,#registration-history>summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .24s var(--ease);flex:none;margin-right:3px}
+#account-invites[open]>summary::after,#registration-history[open]>summary::after{transform:rotate(225deg)}
+.account-disclosure-body{display:flow-root;padding-inline:5px;margin-inline:-5px}
+.account-disclosure-moving{overflow:hidden}
+@media(prefers-reduced-motion:reduce){
+  .profile-onboard,.profile-photo-manager,.profile-preset-library,.profile-admin-badge,.account-admin,.admin-role-manager,.account-share{animation:none!important}
+  .profile-preview .profile-name,.profile-linked .profile-name,.profile-photo-sharing input,.profile-photo-sharing input::before,#account-invites>summary::after,#registration-history>summary::after{transition:none!important}
+}

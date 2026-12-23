@@ -21,7 +21,7 @@ one player profile. Open the Profile dock tab to sign up, request an existing
 roster name, create a profile, sign out, or view your own stats. After verifying email,
 choose **I've played before** to request an existing roster name, or **I'm a new player**
 to create a new, immediately linked roster record with no game history.
-Share the displayed request reference and eight-character private claim code
+In **Approval code** mode only, share the displayed request reference and eight-character private claim code
 with the administrator in person or through a known private contact. Under
 More → Administrator → Player approvals, the admin verifies the player's
 identity independently, opens Verify and approve, and enters the code.
@@ -77,7 +77,7 @@ administrator access** and confirm. Exit password mode to verify that the player
 account now has administrator tools independently. No player is promoted solely
 by their name, email, or claiming a roster player. A grant is tied to the exact
 WorkOS account and active player link, checked server-side on every protected
-request. Password administrators can revoke grants; unlinking or deleting a
+request. The grant confirmation is bound to the current link; if the linked account changes while the confirmation is open, refresh and confirm again. Password administrators can revoke grants; unlinking or deleting a
 player removes their grant, and expired or signed-out sessions lose access.
 Account administrators can manage registration, approvals, games, errors, ratings,
 tournaments and feedback, but only the password administrator can grant/revoke
@@ -97,7 +97,10 @@ hyphenated filenames, e.g. `club-mascot.webp`. Add a record to
 The ID must match the filename stem exactly. The browser and server use this
 curated catalog (no remote links). The gallery stays hidden when empty;
 a preset selection stores only its ID, not a separate copy of the image.
-Preset art is visible in shared player cards. Animated WebP is preferred over
+Preset art is visible in shared player cards. Illustrated picker tiles use
+their still posters; select an animated tile to play it in the large live
+preview (and in shared cards after saving). This avoids downloading every
+animation just to browse the gallery. Animated WebP is preferred over
 GIF for file size and image quality. Use `club-mascot.webp` for the looping
 animation and `club-mascot-still.webp` for a static first frame, with catalog
 entry `{"id":"club-mascot","label":"Club mascot","animated":true}`.
@@ -182,3 +185,29 @@ codex mcp list
 Approve the OAuth prompt using the WorkOS dashboard owner account, then restart
 Codex to load the connection. Keep the browser consent and credentials on that
 computer. See the [WorkOS MCP setup guide](https://workos.com/docs/mcp).
+
+## Regression checks before release
+
+Run the built-in Node 24 test suite with `node --test tests/*.test.cjs`.
+The suite checks the account handshake, access boundaries, migration compatibility,
+profile validation, ratings, pickup rotation, and tournament behavior.
+
+For the optional browser smoke test, install Playwright Core without modifying
+the app's dependencies and install the two browser engines:
+
+```sh
+npm install --no-save --no-package-lock playwright-core
+npx playwright-core install chromium webkit
+node tests/profile-browser-smoke.cjs
+node tests/profile-browser-smoke.cjs --webkit
+```
+
+The browser smoke test uses the actual Worker with a disposable SQLite-backed D1
+fixture and synthetic WorkOS users. It exercises guest and linked views, both
+registration modes, duplicate names, account invitations, avatar styles,
+photo consent and deletion, role grants and revocation, pickup and tournament
+views, and narrow layouts. It never sends writes or email to real accounts.
+Set `DINK_SMOKE_SCREENSHOTS` to a local existing directory to capture a few
+fixture screenshots. Native iPhone sign-in and email delivery still require a
+real staging check. A passing local run is not authorization to migrate the
+production database or activate production WorkOS.

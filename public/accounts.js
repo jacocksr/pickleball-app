@@ -156,13 +156,19 @@
     var request = ++revision;
     return P.account().then(function (result) {
       if (request !== revision) return;
+      if (!$('profile-retry').hidden) status('account-status', '');
       data = result;
       render();
       if (!$('view-profile').hidden) readClaim();
     }).catch(function () {
       if (request !== revision) return;
-      data = { unavailable: true };
-      render();
+      if (data && data.signedIn) {
+        status('account-status', 'Could not refresh your account. Your current edits are kept. Try again.', true);
+        show('profile-retry', true);
+      } else {
+        data = { unavailable: true };
+        render();
+      }
     });
   }
   function route() {
@@ -305,6 +311,7 @@
       closePhotoConfirm();
     }
     $('profile-photo-state').textContent = persisted ? 'Saved to your account' : 'Not saved yet';
+    show('profile-photo-replace-note', hasPhoto && draftAppearance.avatar !== 'photo' && !!savedPhoto());
     $('profile-remove-photo').textContent = persisted ? 'Delete photo' : 'Discard photo';
     $('profile-delete-confirm').disabled = accountBusy || photoLoading;
     $('profile-delete-cancel').disabled = accountBusy || photoLoading;
@@ -322,7 +329,14 @@
       var radio = document.createElement('input');
       radio.type = 'radio'; radio.name = 'profile-avatar-choice'; radio.value = 'preset:' + entry.id; radio.disabled = accountBusy;
       var tile = document.createElement('span');
-      var picture = window.PB.identity.presetArt(entry, function () { label.remove(); show('profile-preset-library', list.children.length > 0); });
+      // Keep the picker lightweight; the selected large live preview and
+      // the actual player cards still play the full animation.
+      var picture = window.PB.identity.presetArt(entry, function () {
+        label.remove();
+        presetCatalog = null;
+        show('profile-preset-retry', true);
+        show('profile-preset-library', true);
+      }, true);
       tile.append(picture, document.createTextNode(entry.label));
       if (entry.animated) { var motion = document.createElement('small'); motion.textContent = 'Animated'; tile.appendChild(motion); }
       label.append(radio, tile); list.appendChild(label);
@@ -332,14 +346,18 @@
   function loadPresetCatalog() {
     if (presetCatalog) return;
     if (presetRequest) return;
+    show('profile-preset-retry', false);
     presetRequest = window.PB.identity.loadCatalog().then(function (entries) {
       presetCatalog = entries;
       renderPresetCatalog(presetCatalog);
       if (draftAppearance) renderDraft();
     }).catch(function () {
-      show('profile-preset-library', false);
+      show('profile-preset-library', true);
+      show('profile-preset-retry', true);
     }).finally(function () { presetRequest = null; });
   }
+
+  $('profile-preset-retry').onclick = loadPresetCatalog;
 
   function renderDraft() {
     if (!draftAppearance) return;
@@ -574,6 +592,45 @@
     }
   }
 
+  // Native details retain their keyboard semantics; animate the content in
+  // both directions and reverse from the current height on quick taps.
+  function animateDetails(details, body) {
+    var summary = details.querySelector('summary'), running = null, target = details.open;
+    var reduced = window.matchMedia('(prefers-reduced-motion: reduce)');
+    function reset() {
+      if (running) { var old = running; running = null; old.cancel(); }
+      body.classList.remove('account-disclosure-moving');
+    }
+    details.addEventListener('toggle', function () {
+      if (!details.open) { reset(); target = false; }
+    });
+    summary.addEventListener('click', function (event) {
+      if (reduced.matches || !body.animate) { reset(); return; }
+      event.preventDefault();
+      var open = running ? !target : !details.open;
+      var from = details.open ? body.getBoundingClientRect().height : 0;
+      var opacity = details.open ? Number(getComputedStyle(body).opacity) : 0;
+      reset();
+      target = open;
+      if (!details.open) details.open = true;
+      var to = open ? body.getBoundingClientRect().height : 0;
+      body.classList.add('account-disclosure-moving');
+      var animation = body.animate([{ height: from + 'px', opacity: opacity }, { height: to + 'px', opacity: open ? 1 : 0 }],
+        { duration: 260, easing: 'cubic-bezier(.4,.1,.2,1)', fill: 'both' });
+      running = animation;
+      animation.onfinish = function () {
+        if (running !== animation) return;
+        if (!target) details.open = false;
+        reset();
+      };
+    });
+    reduced.addEventListener('change', function () {
+      if (reduced.matches && running) { details.open = target; reset(); }
+    });
+  }
+  animateDetails($('registration-history'), $('registration-history-list'));
+  animateDetails($('account-invites'), $('account-invites-body'));
+
   function reviewRow(request) {
     var box = document.createElement('div');
     box.className = 'account-review-row';
@@ -790,7 +847,10 @@
     btn.className = 'btn small ' + (row && row.administrator ? 'danger' : 'primary');
     btn.disabled = adminBusy;
     $('admin-role-player').disabled = adminBusy;
-    if (roleConfirmation && (!row || row.id !== roleConfirmation.id || !!row.administrator !== roleConfirmation.wasAdmin)) closeRoleConfirm();
+    if (roleConfirmation && (!row || row.id !== roleConfirmation.id || row.linkedAt !== roleConfirmation.linkedAt || !!row.administrator !== roleConfirmation.wasAdmin)) {
+      closeRoleConfirm();
+      status('admin-role-status', 'The linked account or administrator access changed. Review it again.', true);
+    }
   }
   function paintAdminRoles(canManage) {
     canManageAdmins = canManage === true && P.isPasswordAdmin();
@@ -812,7 +872,7 @@
     var row = selectedRole();
     if (!row || adminBusy || !canManageAdmins || !P.isPasswordAdmin()) return;
     if (roleConfirmation) return closeRoleConfirm();
-    roleConfirmation = { id: row.id, wasAdmin: !!row.administrator };
+    roleConfirmation = { id: row.id, linkedAt: row.linkedAt, wasAdmin: !!row.administrator };
     $('admin-role-confirm-text').textContent = row.administrator ?
       'Remove administrator access from ' + row.name + '? Their player account, games and stats are unchanged.' :
       'Grant ' + row.name + ' administrator access? This account can manage players, games, tournaments and League ratings whenever signed in.';
@@ -827,12 +887,12 @@
   };
   $('admin-role-confirm').onclick = function () {
     var row = selectedRole(), confirm = roleConfirmation;
-    if (adminBusy || !row || !confirm || confirm.id !== row.id || !canManageAdmins || !P.isPasswordAdmin()) return;
+    if (adminBusy || !row || !confirm || confirm.id !== row.id || confirm.linkedAt !== row.linkedAt || !canManageAdmins || !P.isPasswordAdmin()) return;
     adminBusy = true;
     ++adminRevision;
     ['admin-role-player','admin-role-action','admin-role-confirm','admin-role-cancel'].forEach(function (id) { $(id).disabled = true; });
     status('admin-role-status', '');
-    P.accountAdmin({ action: confirm.wasAdmin ? 'revoke-admin' : 'grant-admin', playerId: row.id }).then(function () {
+    P.accountAdmin({ action: confirm.wasAdmin ? 'revoke-admin' : 'grant-admin', playerId: row.id, linkedAt: confirm.linkedAt }).then(function () {
       closeRoleConfirm();
       status('admin-role-status', confirm.wasAdmin ? 'Administrator access removed.' : row.name + ' can now administer DINK Teams when signed in.');
       return window.PB.refreshStats();
@@ -841,12 +901,19 @@
     }).finally(function () {
       adminBusy = false;
       ['admin-role-player','admin-role-action','admin-role-confirm','admin-role-cancel'].forEach(function (id) { $(id).disabled = false; });
+      if (!roleConfirmation && !$('admin-role-manager').hidden) $('admin-role-player').focus({ preventScroll: true });
       refresh(); loadAdmin();
     });
   };
+  $('admin-role-confirmation').addEventListener('keydown', function (event) {
+    if (event.key === 'Escape' && !adminBusy) { event.preventDefault(); closeRoleConfirm(); $('admin-role-action').focus({ preventScroll: true }); }
+  });
 
   function paintClaimHistory(events) {
     var list = $('registration-history-list');
+    var signature = JSON.stringify(events);
+    if (list.dataset.signature === signature) return;
+    list.dataset.signature = signature;
     list.replaceChildren();
     if (!events.length) { list.appendChild(Object.assign(document.createElement('p'), { className: 'muted hint', textContent: 'No recent registration events.' })); return; }
     var labels = { trusted: 'Instant self-claim', code: 'Private-code approval', invite: 'Private invitation', 'new-player': 'New player' };
@@ -940,6 +1007,7 @@
     var addr = $('account-admin-email').value;
     var buttons = ['account-admin-create', 'account-admin-revoke', 'account-admin-unlink', 'account-admin-confirm', 'account-admin-cancel'];
     adminBusy = true;
+    ++adminRevision;
     buttons.forEach(function (id) { $(id).disabled = true; });
     $('account-admin-player').disabled = true;
     clearShare();

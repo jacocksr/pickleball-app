@@ -37,29 +37,51 @@
         return { id: entry.id, label: entry.label, format: entry.format === 'gif' ? 'gif' : 'webp', animated: entry.animated === true || entry.format === 'gif' };
       });
       return catalog;
-    }).catch(function () { return []; }).finally(function () { request = null; });
+    }).finally(function () { request = null; });
     return request;
   }
   // Animated presets carry a still WebP poster. The browser itself selects
   // the motion source, including when the system's Reduce Motion changes.
-  function presetArt(entry, fallback) {
+  function presetArt(entry, fallback, stillOnly) {
     var img = document.createElement('img');
     img.alt = ''; img.loading = 'lazy'; img.decoding = 'async';
-    img.onerror = fallback;
     var base = '/images/avatars/' + entry.id;
-    if (!entry.animated) { img.src = base + '.webp'; return img; }
+    img.onerror = fallback;
+    if (!entry.animated || stillOnly) {
+      img.src = base + (entry.animated ? '-still.webp' : '.webp');
+      return img;
+    }
     var picture = document.createElement('picture'), source = document.createElement('source');
     source.media = '(prefers-reduced-motion: no-preference)';
     source.srcset = base + '.' + entry.format;
+    // A failed motion asset should still show its static portrait.
+    img.onerror = function () {
+      if (source.parentNode && img.currentSrc.endsWith(base + '.' + entry.format)) {
+        source.remove();
+        img.onerror = fallback;
+        img.src = base + '-still.webp';
+      } else fallback();
+    };
     img.src = base + '-still.webp';
     picture.append(source, img);
     return picture;
   }
+  function animateChange(el) {
+    if (!el.isConnected || !el.animate || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    if (el.identityMotion) el.identityMotion.cancel();
+    var effect = el.animate([{ opacity: .5, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }],
+      { duration: 220, easing: 'cubic-bezier(.22,.68,.24,1)' });
+    el.identityMotion = effect;
+    effect.onfinish = effect.oncancel = function () { if (el.identityMotion === effect) el.identityMotion = null; };
+  }
   function paintAvatar(avatarEl, name, appearance, playerId) {
     var key = appearance.avatar === 'photo' ? appearance.photo || 'photo:' + playerId + ':' + appearance.photoRevision : appearance.avatar + ':' + initials(name);
     if (avatarEl.profileKey === key) return;
+    var interactive = avatarEl.id === 'profile-preview-avatar' || avatarEl.id === 'profile-avatar';
+    var changed = avatarEl.profileKey != null;
     avatarEl.profileKey = key;
     avatarEl.replaceChildren();
+    if (interactive && changed) animateChange(avatarEl);
     function fallback() { if (avatarEl.profileKey === key) avatarEl.textContent = initials(name); }
     if (appearance.avatar === 'photo' && (appearance.photo || appearance.photoRevision)) {
       var img = document.createElement('img');
@@ -71,9 +93,21 @@
       function show(entries) {
         if (avatarEl.profileKey !== key) return;
         var entry = entries.find(function (e) { return 'preset:' + e.id === appearance.avatar; });
-        if (entry) avatarEl.replaceChildren(presetArt(entry, fallback));
+        if (entry) {
+          var art = presetArt(entry, fallback);
+          avatarEl.replaceChildren(art);
+          if (interactive && changed) {
+            var img = art.tagName === 'IMG' ? art : art.querySelector('img');
+            img.addEventListener('load', function () {
+              if (avatarEl.profileKey === key) animateChange(avatarEl);
+            }, { once: true });
+          }
+        }
       }
-      if (catalog) show(catalog); else loadCatalog().then(show);
+      if (catalog) show(catalog);
+      else loadCatalog().then(show).catch(function () {
+        if (avatarEl.profileKey === key) { fallback(); avatarEl.profileKey = null; }
+      });
     } else if (appearance.avatar === 'initials') fallback();
     else {
       var svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
@@ -84,9 +118,11 @@
     }
   }
   function paintIdentity(root, nameEl, avatarEl, name, appearance, playerId) {
+    var fontChanged = root.dataset.font && root.dataset.font !== appearance.font;
     root.dataset.color = appearance.color;
     root.dataset.font = appearance.font;
     nameEl.textContent = name;
+    if (fontChanged && root.id === 'profile-preview') animateChange(nameEl);
     paintAvatar(avatarEl, name, appearance, playerId);
   }
   // Resolve by stable ID against the current roster, never by a historical
