@@ -122,10 +122,10 @@
     box.hidden = !count;
     var admin = P.isAdmin();
     var text = !state.shared ? (admin ? 'These scores are saved on this device only. Share them to include them in Stats.' :
-      'Scores are saved on this device. An administrator can sign in under More to share them.') :
+      'Scores are saved on this device. An administrator can sign in under Settings → More to share them.') :
       sharing ? 'Sharing scores…' : needsShare() ?
         (admin ? shareError || 'Scores saved here, waiting to sync.' :
-          'Latest scores are saved on this device. Sign in as an administrator under More to finish sharing.') :
+          'Latest scores are saved on this device. Sign in as an administrator under Settings → More to finish sharing.') :
         'Scores saved to shared Stats.';
     node.textContent = count ? text : '';
     btn.hidden = !admin || !count || Boolean(state.shared) && (sharing || !needsShare());

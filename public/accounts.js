@@ -198,7 +198,7 @@
         reasons[reason] + ' Try again, or share this reference with an administrator: ' + reason + '.' :
         'Sign-in didn’t finish. Try again.', true);
     }
-    if (location.hash === '#profile' || location.hash === '#account' || location.hash === '#my-stats' || location.hash === '#more' || location.hash === '#stats') {
+    if (location.hash === '#profile' || location.hash === '#account' || location.hash === '#my-stats' || location.hash === '#more' || location.hash === '#stats' || location.hash === '#feed' || location.hash === '#history') {
       render();
       refresh();
     }
@@ -1254,7 +1254,7 @@
     if (location.hash === '#more') refreshAdmin(true);
   });
   setInterval(function () {
-    if (!document.hidden && !$('view-more').hidden && !$('more-home').hidden) refreshAdmin();
+    if (!document.hidden && !$('view-more').hidden) refreshAdmin();
   }, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
   readInvite();

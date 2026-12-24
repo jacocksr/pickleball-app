@@ -1,8 +1,10 @@
 # DINK Teams socials — Phase 1
 
-Game reactions and post-game comments share one thread across History and the
-Recent games sections of player Stats and My Profile. No new dock tab, feed,
-milestones, notifications, or ranking changes are included in this phase.
+Game reactions and post-game comments share one thread across the Feed (pickup
+match history) and the Recent games sections of player Stats and My Profile.
+The Feed replaces More on the dock; Settings → More retains app utilities.
+Legacy #history links work. No milestones, general posts, notifications, or
+ranking changes are included in this phase.
 
 - Guests can read reactions, authors and comments. Only signed-in, linked
   players can add a reaction or comment. One active reaction per account per
@@ -34,7 +36,7 @@ apply the additive migration in the correct D1 environment as part of the
 approved release process (after backing up the database); do not replay prior
 manual migrations. No additional secrets or WorkOS changes are required.
 
-A future DINK Feed can reuse `social_posts.target_type` / `target_key` and
+Future Feed content can reuse `social_posts.target_type` / `target_key` and
 the same comment/reaction tables for milestones, tournament victories, or
 other content. Phase 1 only accepts the game target type. Post rows are created
 only on interaction, not for every historical game.
@@ -46,4 +48,4 @@ The focused browser suite is
 `node tests/profile-browser-smoke.cjs --social-only` (use `--webkit` for
 WebKit). It uses synthetic player sessions and no live accounts or databases.
 Before announcing the feature on main, verify with two real linked accounts on
-the production site and check the old History, Stats and Elo behaviors.
+the production site and check Feed match history, Stats and Elo behaviors.

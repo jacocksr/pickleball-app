@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var P = window.PB.store;
-  var TABS = ['profile', 'players', 'stats', 'play', 'league', 'more'];
+  var TABS = ['profile', 'players', 'stats', 'play', 'league', 'feed', 'more'];
   var TIMES = String.fromCharCode(215);
   var FLIP = String.fromCharCode(0x21C4);
   var MEDALS = [0x1F947, 0x1F948, 0x1F949].map(function (c) { return String.fromCodePoint(c); });
@@ -779,7 +779,7 @@
         var del = h('button', 'btn small ghost', 'Delete');
         del.type = 'button';
         del.addEventListener('click', function () {
-          if (!window.confirm('Delete ' + p.name + ' from the shared list? Their past games stay in History.')) return;
+          if (!window.confirm('Delete ' + p.name + ' from the shared list? Their past games stay in Feed.')) return;
           P.removePlayer(p.id).then(function (res) {
             if (!res.ok) { toast(res.msg, true); return; }
             renderAll();
@@ -930,7 +930,7 @@
     var shown = mine.slice(0, 10);
     log.appendChild(h('div', 'dsec', 'Logged errors'));
     shown.forEach(function (e) { log.appendChild(errRow(e, true)); });
-    if (mine.length > shown.length) log.appendChild(h('p', 'muted hint', 'Showing the latest ' + shown.length + '. History has the full list.'));
+    if (mine.length > shown.length) log.appendChild(h('p', 'muted hint', 'Showing the latest ' + shown.length + '. See Feed for pickup game history.'));
     log.appendChild(h('p', 'muted hint', (P.errorsOpen() || P.isAdmin()) ? 'Anyone can change the type or remove an entry.' : 'Only the person who logged an entry, or an administrator, can change it.'));
     c.appendChild(log);
   }
@@ -1404,7 +1404,7 @@
         confirm.textContent = 'Confirm';
         confirm.disabled = cancel.disabled = rate.disabled = false;
         close(false);
-        if (restoreFocus && !$('more-history').hidden && (document.activeElement === document.body || rating.contains(document.activeElement))) {
+        if (restoreFocus && !$('view-feed').hidden && (document.activeElement === document.body || rating.contains(document.activeElement))) {
           var next = $('histList').querySelector('[data-elo-game="' + CSS.escape(g.id) + '"]');
           if (next) next.focus({ preventScroll: true });
         }
@@ -1589,7 +1589,7 @@
   var ind = $('dockInd');
   function moveInd(animate) {
     var a = dock.querySelector('[aria-current=page]');
-    if (!a) return;
+    if (!a) { ind.classList.remove('on'); return; }
     var d = dock.getBoundingClientRect(), r = a.getBoundingClientRect();
     ind.style.width = r.width + 'px';
     ind.style.height = r.height + 'px';
@@ -1599,34 +1599,35 @@
   }
 
   function show(tab, animate) {
-    // Keep old History bookmarks working, but show the page under More.
-    var history = tab === 'history', wasHistory = current === 'more' && !$('more-history').hidden;
-    var wasRoster = current === 'players';
+    // Legacy History URLs still land on the same game records and social threads.
+    var wasFeed = current === 'feed', wasRoster = current === 'players';
+    if (tab === 'history') tab = 'feed';
     var account = tab === 'account' || tab === 'my-stats' || /^account-error(?:=|$)/.test(tab) || /^claim=/.test(tab);
-    if (history) tab = 'more';
     if (account) tab = 'profile';
     var tournament = tab === 'tournament';
     if (tournament) tab = 'league';
     if (TABS.indexOf(tab) < 0) tab = 'play';
-    $('more-home').hidden = history;
-    if (wasHistory && !history && closeHistoryElo) closeHistoryElo(false);
-    $('more-history').hidden = !history;
+    if (wasFeed && tab !== 'feed' && closeHistoryElo) closeHistoryElo(false);
+    if (wasFeed && tab !== 'feed') histScore = null;
+    setPop(false);
     var leagueSwitch = animate && current === 'league' && tab === 'league' && $('view-tournament').hidden === tournament;
     current = tab;
     if (tab !== 'stats') statPlayer = null;
     if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
     TABS.forEach(function (t) { $('view-' + t).hidden = t !== tab; });
     Array.prototype.forEach.call(dock.querySelectorAll('a'), function (a) {
-      if (a.dataset.tab === (tab === 'players' ? 'more' : tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     if (tab === 'stats') { renderStats(); fitLeader(); }
-    if (history) {
+    var utility = tab === 'more' || tab === 'players';
+    gear.classList.toggle('settings-active', utility);
+    if (tab === 'more') $('settings-more-link').setAttribute('aria-current', 'page');
+    else $('settings-more-link').removeAttribute('aria-current');
+    if (tab === 'feed') {
       renderHistory();
-      if (animate) $('history-title').focus({ preventScroll: true });
-    } else if (tab === 'more' && wasRoster && animate) {
-      $('more-players-link').focus({ preventScroll: true });
-    } else if (tab === 'more' && wasHistory && animate) {
-      $('more-history-link').focus({ preventScroll: true });
+      if (animate) $('feed-title').focus({ preventScroll: true });
+    } else if (tab === 'more' && animate) {
+      $(wasRoster ? 'more-players-link' : 'more-title').focus({ preventScroll: true });
     }
     if (tab === 'league') {
       $('view-league').classList.toggle('league-switch', leagueSwitch);
@@ -1657,9 +1658,12 @@
     if (open) {
       if (popAnim) { popAnim.cancel(); popAnim = null; }
       pop.hidden = false;
+      pop.inert = false;
       return;
     }
     if (pop.hidden || popAnim) return;
+    if (pop.contains(document.activeElement)) gear.focus({ preventScroll: true });
+    pop.inert = true;
     if (!pop.animate || (calm && calm.matches)) { pop.hidden = true; return; }
     /* The pop-in played backwards: same length, mirrored easing, same top-right corner. */
     var a = pop.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(0.9)' }], { duration: 220, easing: 'cubic-bezier(.8,0,.6,.9)', fill: 'forwards' });
@@ -1671,6 +1675,9 @@
       a.cancel();
     };
   }
+  $('settings-more-link').addEventListener('click', function () {
+    if (current === 'more') { setPop(false); $('more-title').focus({ preventScroll: true }); window.scrollTo(0, 0); }
+  });
   gear.addEventListener('click', function (e) { e.stopPropagation(); setPop(pop.hidden || !!popAnim); });
   document.addEventListener('click', function (e) { if (!pop.hidden && !pop.contains(e.target)) setPop(false); });
   document.addEventListener('keydown', function (e) { if (e.key === 'Escape') setPop(false); });

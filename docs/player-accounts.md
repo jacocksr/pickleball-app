@@ -7,7 +7,7 @@ A verified account links to an existing or new player ID, so no games or Elo nee
 ## Registration and roster ownership
 
 Administrators can choose **Instant claims** (the default) or **Approval code**
-under More → Administrator → Player registration. Instant claims allow a verified,
+under Settings → More → Administrator → Player registration. Instant claims allow a verified,
 unlinked account to select its own unclaimed roster name and explicitly confirm
 the link immediately. Approval code preserves the original private eight-character
 request/approval workflow. A pending request is not automatically linked when the
@@ -23,7 +23,7 @@ choose **I've played before** to request an existing roster name, or **I'm a new
 to create a new, immediately linked roster record with no game history.
 In **Approval code** mode only, share the displayed request reference and eight-character private claim code
 with the administrator in person or through a known private contact. Under
-More → Administrator → Player approvals, the admin verifies the player's
+Settings → More → Administrator → Player approvals, the admin verifies the player's
 identity independently, opens Verify and approve, and enters the code.
 The code appears in Profile. It is bound to the exact pending request and its verified WorkOS account;
 it is visible only to that requester and becomes invalid when the request is
@@ -43,7 +43,7 @@ to change its own unique display name (1–20 characters) without changing the
 player ID, game results or rating. The server derives the target from the
 authenticated session. Guest name corrections are limited to unclaimed players;
 administrators can still correct any name. The shared roster remains under
-More → Players, and existing #players, #account, #my-stats and invite links work.
+Settings → More → Players, and existing #players, #account, #my-stats and invite links work.
 Profile appearance adds preset avatars, name fonts and accent colors, plus an
 optional 256px JPEG thumbnail or animated GIF (center-cropped, adaptively compressed,
 20-second maximum loop; 80,000-character existing storage limit). Uploads are cropped and re-encoded in the browser
@@ -84,7 +84,7 @@ to that directory's node_modules). License notices are in
 
 The original Cloudflare administrator password remains the role-grant authority.
 In the preview, sign into your verified linked player account and then sign in
-with the existing administrator password in More. Under **Administrator accounts**,
+with the existing administrator password in Settings → More. Under **Administrator accounts**,
 select your own linked player (preselected when available), choose **Grant
 administrator access** and confirm. Exit password mode to verify that the player
 account now has administrator tools independently. No player is promoted solely
@@ -168,9 +168,9 @@ a duplicate name cannot inherit stats and that a wrong or previously canceled cl
    branch build finish. Leave the production Worker configuration alone.
 5. Open the [preview](https://dt-update-dink-teams.jacocksr.workers.dev/#profile) in a separate browser profile.
    Sign up or sign in with email and verify the WorkOS code. Test both choices:
-   - **I've played before**: with Instant claims enabled, confirm an unclaimed test roster name and verify the immediate link, stats and Elo. Switch to Approval code and repeat with another account. In More → Administrator → Player approvals, verify the player independently and enter their private claim code. Check pickup, tournament and Elo against their existing record.
+   - **I've played before**: with Instant claims enabled, confirm an unclaimed test roster name and verify the immediate link, stats and Elo. Switch to Approval code and repeat with another account. In Settings → More → Administrator → Player approvals, verify the player independently and enter their private claim code. Check pickup, tournament and Elo against their existing record.
    - **I'm a new player**: enter a unique name, create the player, and verify that the new linked profile has no game history and appears in the shared roster. The new player is not automatically added to today's lineup. Duplicate names must not create another record.
-   - Separately test the older invite-link flow: More → Administrator → Link player accounts, choose a known test player and verified email, and open the private link in the intended account.
+   - Separately test the older invite-link flow: Settings → More → Administrator → Link player accounts, choose a known test player and verified email, and open the private link in the intended account.
 6. Test on iPhone Safari and desktop and check delivery to iCloud, Outlook and
    Gmail before inviting the group. WorkOS's shared sender is best-effort.
    Use a fresh private tab for a wrong-email test; it must not claim the player.

@@ -53,7 +53,7 @@ async function click(p,s){await p.locator(s).first().click()}
 async function route(p,hash,s){await p.evaluate(hash=>location.hash=hash,hash);await visible(p,s);await delay(350)}
 async function textHas(p,s,value){await p.waitForFunction(({s,value})=>document.querySelector(s)?.textContent.includes(value),{s,value})}
 async function checkOverflow(p,tag){const d=await p.evaluate(()=>({vw:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.ok(d.scroll<=d.vw+2,tag+': '+JSON.stringify(d))}
-async function adminLogin(p){await route(p,'more','#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
+async function adminLogin(p){await click(p,'#gear');await click(p,'#settings-more-link');await visible(p,'#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
 async function selection(p,kind,value){await click(p,'label:has(input[name="profile-'+kind+'-choice"][value="'+value+'"])')}
 async function confirmAppearance(p,value){await p.waitForFunction(v=>document.querySelector('#profile-preview').dataset.color===v,value)}
 async function socialPhaseOne(){
@@ -63,7 +63,7 @@ async function socialPhaseOne(){
  await api('/api/account/profile',{action:'update',name:'Richard Fixture',appearance:{avatar:'preset:gc-smash-animated',font:'classic',color:'garnet'}},{cookie:first});
  await api('/api/account/profile',{action:'claim-roster',playerId:2,confirm:true},{cookie:second});
  const a=await context(390,'dark',first),p=a.page;
- await p.goto(origin+'/#history');await visible(p,keySelector);
+ await p.goto(origin+'/#play');await click(p,'.dock [data-tab=feed]');await visible(p,keySelector);
  const card=p.locator('#histList '+keySelector),reaction=card.locator('[data-reaction="fire"]');
  await p.waitForFunction(()=>document.querySelector('#histList .social-reaction')?.getAttribute('aria-label')?.includes('reaction'));
  await reaction.click();await p.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="fire"]')?.getAttribute('aria-pressed')==='true',keySelector);
@@ -97,13 +97,13 @@ async function socialPhaseOne(){
  await gc.getByRole('link',{name:'Go to Profile'}).waitFor({state:'visible'});
  await checkOverflow(gp,'social guest320');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await gc.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'social-320.png')});
- const b=await context(430,'light',second),bp=b.page;await bp.goto(origin+'/#history');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
+ const b=await context(430,'light',second),bp=b.page;await bp.goto(origin+'/#feed');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
  await bc.locator('.social-toggle').click();await bc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
  assert.equal(await bc.getByRole('button',{name:'Edit',exact:true}).count(),0);
  await bc.locator('[data-reaction="clap"]').click();await bp.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="clap"]')?.getAttribute('aria-pressed')==='true',keySelector);
  await checkOverflow(bp,'social linked430');
  // Password admin without a linked profile can moderate, never impersonate.
- await adminLogin(gp);await route(gp,'history','#histList .social-card');
+ await adminLogin(gp);await click(gp,'.dock [data-tab=feed]');await visible(gp,'#histList .social-card');
  const mod=gp.locator('#histList '+keySelector);
  if(await mod.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await mod.locator('.social-toggle').click();
  await mod.getByRole('button',{name:'Remove',exact:true}).waitFor({state:'visible'});
@@ -210,8 +210,52 @@ async function statsCardScrolling(){
  }
 }
 
+async function feedNavigation(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false],[1280,'dark',true]]){
+   const {c,page:p}=await context(width,theme,null,reduce);
+   await p.goto(origin+'/#play');await visible(p,'#view-play');
+   const tabs=p.locator('.dock a');
+   assert.deepEqual(await tabs.evaluateAll(els=>els.map(a=>a.textContent.trim())),['Profile','Stats','Play','League','Feed']);
+   await click(p,'.dock [data-tab=feed]');await visible(p,'#view-feed #histList .social-card');
+   assert.equal(await p.locator('.dock [aria-current=page]').getAttribute('data-tab'),'feed');
+   assert.equal(await p.locator('#view-more').isVisible(),false);
+   await visible(p,'#errEmpty'); // the error panel is still part of Feed
+   await checkOverflow(p,'feed '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'feed-'+width+'.png')});
+   await click(p,'#gear');await visible(p,'#settings-more-link');
+   assert.equal(await p.locator('#gear').getAttribute('aria-expanded'),'true');
+   assert.equal(await p.locator('#settings').evaluate(el=>el.inert),false);
+   await delay(250);const pop=await p.locator('#settings').boundingBox(),gearBox=await p.locator('#gear').boundingBox();
+   assert.ok(Math.abs(pop.x+pop.width-gearBox.x-gearBox.width)<3,'Settings aligns to gear');
+   await click(p,'#settings [data-theme-choice="'+(theme==='dark'?'light':'dark')+'"]');
+   await p.waitForFunction(t=>document.documentElement.dataset.theme===t,theme==='dark'?'light':'dark');
+   await click(p,'#settings [data-theme-choice="'+theme+'"]');
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'settings-'+width+'.png')});
+   await click(p,'#settings-more-link');await visible(p,'#view-more');
+   await p.locator('#settings').waitFor({state:'hidden'});
+   assert.equal(await p.locator('#settings').evaluate(el=>el.inert),true);
+   assert.equal(await p.locator('#gear').getAttribute('aria-expanded'),'false');
+   assert.equal(await p.locator('.dock [aria-current=page]').count(),0);
+   assert.equal(await p.locator('#dockInd.on').count(),0);
+   assert.equal(await p.locator('#gear.settings-active').count(),1);
+   for(const selector of ['#adminPass','#more-players-link','#exportBtn','#resetLocal','#about-card'])await visible(p,selector);
+   await p.getByRole('heading',{name:'Report a problem or idea'}).waitFor({state:'visible'});
+   await checkOverflow(p,'more '+width);
+   await click(p,'#more-players-link');await visible(p,'#view-players');
+   await click(p,'#view-players .more-back');await visible(p,'#view-more');
+   assert.equal(await p.locator('#more-players-link').evaluate(el=>document.activeElement===el),true);
+   await click(p,'#gear');await visible(p,'#settings-more-link');await p.keyboard.press('Escape');
+   await p.locator('#settings').waitFor({state:'hidden'});
+   await click(p,'.dock [data-tab=feed]');await visible(p,'#view-feed #histList .social-card');
+   await route(p,'history','#view-feed #histList .social-card');
+   assert.equal(await p.locator('.dock [aria-current=page]').getAttribute('data-tab'),'feed');
+   await p.reload();await visible(p,'#view-feed #histList .social-card');
+   await c.close();console.log('PASS Feed dock, Settings → More, roster back, legacy history, themes',width,theme);
+ }
+}
+
 async function aboutGuide(){
- const destinations=[['#play','#view-play'],['#stats','#view-stats'],['#league','#league-standings'],['#tournament','#view-tournament'],['#profile','#view-profile'],['#history','#more-history']];
+ const destinations=[['#play','#view-play'],['#stats','#view-stats'],['#league','#league-standings'],['#tournament','#view-tournament'],['#profile','#view-profile'],['#feed','#view-feed']];
  for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false],[1280,'dark',true]]){
    const {c,page:p}=await context(width,theme,null,reduce);
    await p.goto(origin+'/#more');await visible(p,'#about-card');
@@ -255,6 +299,7 @@ async function aboutGuide(){
    const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
    browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
  } else browser=await chromium.launch({headless:true});
+ if(process.argv.includes('--feed-only')){await feedNavigation();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--social-only')){await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
@@ -447,7 +492,7 @@ async function aboutGuide(){
  await click(p,'#adminLogout');await p.locator('#admin-role-manager').waitFor({state:'hidden'});await visible(p,'#registration-trusted');await click(p,'#registration-approval');await textHas(p,'#registration-status','Private-code approval');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin.png')});
  await click(p,'#registration-history summary');await visible(p,'#registration-history-list .registration-history-row');await delay(270);await click(p,'#registration-history summary');await p.waitForFunction(()=>!document.querySelector('#registration-history').open);
- await route(p,'history','#histList .history-rate');
+ await click(p,'.dock [data-tab=feed]');await visible(p,'#histList .history-rate');
  await click(p,'#histList .history-rate');await visible(p,'.history-elo-apply');await click(p,'.history-elo-apply');
  await p.waitForFunction(()=>document.querySelector('#histList .history-rated'));
  await route(p,'tournament','#tp-today');await click(p,'#tp-today');await click(p,'#tp-shuffle');
