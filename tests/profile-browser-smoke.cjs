@@ -224,7 +224,7 @@ async function socialPhaseOne(){
  await checkOverflow(dp,'standalone match cards desktop');
  const dc=dp.locator('#histList > .feed-match-card').first();
  await dc.locator('.social-toggle').click();await dc.locator('.social-inner').waitFor({state:'visible'});
- await delay(350);assert.ok(await dc.evaluate(e=>e.getBoundingClientRect().bottom>=e.querySelector('.social-inner').getBoundingClientRect().bottom));
+ await dp.waitForFunction(()=>{const e=document.querySelector('#histList > .feed-match-card'), panel=e?.querySelector('.social-panel'), inner=panel?.querySelector('.social-inner');return inner&&!panel.hidden&&!panel.motion&&e.getBoundingClientRect().bottom>=inner.getBoundingClientRect().bottom;});
  if(process.env.DINK_SMOKE_SCREENSHOTS)await dp.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-cards-desktop.png')});
  await desktop.c.close();await a.c.close();await b.c.close();await g.c.close();
  console.log('PASS compact game and comment reactions, independent counts, fade, guest list, moderation, and mobile layouts');
