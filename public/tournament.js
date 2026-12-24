@@ -276,7 +276,7 @@
         li.dataset.entry = 'team-' + team.ids.slice().sort().join('-');
         var undo = button('Unpair', function () {
           update(function (next) { next.teams.splice(i, 1); }, 'Pair removed. Both players are available again.', 'tp-first');
-        }, 'small ghost');
+        }, 'small ghost tp-unpair');
         undo.setAttribute('aria-label', 'Unpair ' + teamName(i));
         li.appendChild(undo); teams.appendChild(li);
       });

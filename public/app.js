@@ -433,41 +433,50 @@
 
   /* The score box for one finished game. The winner's points follow from the losing score, so that is all you pick:
      the winner has 11, or two more than the loser once the loser reaches 10. */
-  function scorePanel(g, onClose, onSaved) {
-    var box = h('div', 'score');
+  function scorePanel(g, onClose, onSaved, scope) {
+    scope=scope||'play';
+    var box = h('div', 'score score-compact');
+    box.dataset.scoreGame = g.id;
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'Final score');
+    var loser = g.winner === 'a' ? 'b' : 'a';
+    var cur = g['score_' + loser], scored = cur != null && g['score_' + g.winner] != null;
+    var closing = false, saving = false, restoreFocus = false;
     var top = h('div', 'sctop');
-    top.appendChild(h('b', null, 'Final score'));
-    var done = h('button', 'dpill', 'Done');
+    var title = h('b', null, 'Final score');
+    var preview = h('span', 'scpreview', scored ? g['score_' + g.winner] + '–' + cur : '');
+    preview.hidden = !scored;
+    preview.setAttribute('aria-live', 'polite');
+    preview.setAttribute('aria-label', scored ? 'Current final score ' + preview.textContent : 'Final score');
+    var done = h('button', 'dpill score-done', scored ? 'Done' : 'Skip');
     done.type = 'button';
-    done.addEventListener('click', function () { slide(box, false, onClose); });
-    top.appendChild(done);
+    done.setAttribute('aria-label', scored ? 'Done editing score' : 'Skip score');
+    function close() {
+      if (closing || saving) return;
+      closing = true;
+      var focus=restoreFocus||box.contains(document.activeElement);
+      // A fast tap should not compete with the opening animation.
+      if(box.getAnimations)box.getAnimations().forEach(a=>a.cancel());
+      box.style.overflow='';
+      if(!box.isConnected){onClose(false);return;}
+      slide(box,false,function(){onClose(focus);});
+    }
+    done.addEventListener('click', close);
+    top.append(title, preview, done);
     box.appendChild(top);
 
-    var tiles = h('div', 'sctiles');
-    tiles.setAttribute('aria-live', 'polite');
-    var nums = {};
-    ['a', 'b'].forEach(function (side, k) {
-      var t = h('div', 'sctile ' + side + (g.winner === side ? ' win' : ''));
-      nums[side] = h('span', 'scn', g['score_' + side] == null ? '\u2013' : String(g['score_' + side]));
-      t.appendChild(nums[side]);
-      var participants = h('small'); participants.appendChild(identityTeam(g[side], ' & ')); t.appendChild(participants);
-      tiles.appendChild(t);
-      if (k === 0) tiles.appendChild(h('span', 'scdash', '\u2013'));
-    });
-    box.appendChild(tiles);
-
-    var loser = g.winner === 'a' ? 'b' : 'a';
-    box.appendChild(h('p', 'muted hint', 'Tap what ' + names(g[loser]) + ' scored.'));
+    var prompt=h('p','muted hint score-prompt','What did ' + names(g[loser]) + ' score?');
+    prompt.id=scope+'-score-losing-'+g.id;prompt.tabIndex=-1;
+    box.appendChild(prompt);
     var chips = h('div', 'scchips');
     chips.setAttribute('role', 'group');
-    chips.setAttribute('aria-label', 'Losing score');
+    chips.setAttribute('aria-labelledby', prompt.id);
     var more = h('div', 'scmore');
-    var cur = g['score_' + loser];
+    more.id=scope+'-score-more-'+g.id;
     var val = cur != null && cur >= 10 ? cur : 10;
     var out = h('output', 'scval', String(val));
     var note = h('span', 'muted', '');
+    note.setAttribute('aria-live','polite');
 
     function mark(low) {
       Array.prototype.forEach.call(chips.querySelectorAll('button'), function (b) {
@@ -477,20 +486,31 @@
     }
     function showStep() {
       out.textContent = String(val);
-      note.textContent = names(g[g.winner]) + ' win with ' + P.winnerPoints(val) + '.';
+      note.textContent = 'Final: ' + P.winnerPoints(val) + '–' + val + ' · Win by 2';
+      minus.disabled = saving || val === 10;
+      plus.disabled = saving || val === 40;
+    }
+    function setSaving(value) {
+      saving=value;
+      box.setAttribute('aria-busy',String(value));
+      box.querySelectorAll('button').forEach(b=>b.disabled=value);
+      showStep();
     }
     function choose(low) {
-      if (scoreBusy) return;
-      scoreBusy = true;
+      if (scoreBusy || closing) return;
+      restoreFocus=box.contains(document.activeElement);scoreBusy = true;setSaving(true);
       P.setScore(g.id, low).then(function (res) {
-        scoreBusy = false;
+        scoreBusy = false;setSaving(false);
         if (!res.ok) { toast(res.msg, true); return; }
-        nums.a.textContent = String(res.a);
-        nums.b.textContent = String(res.b);
-        popNum(nums.a);
-        popNum(nums.b);
-        mark(low);
+        preview.hidden=false;
+        preview.textContent=String(res[g.winner])+'–'+String(res[loser]);
+        preview.setAttribute('aria-label','Final score '+preview.textContent);
+        popNum(preview);mark(low);
         if(onSaved)onSaved(res);
+        // Saving a losing score completes the interaction, just like Tournament.
+        // Briefly show the selected chip and the calculated result before folding up.
+        box.querySelectorAll('button').forEach(b=>b.disabled=true);
+        if(calm && calm.matches)close();else setTimeout(close,120);
       });
     }
     function chip(n) {
@@ -499,18 +519,19 @@
       b.setAttribute('data-low', String(n));
       b.setAttribute('aria-pressed', 'false');
       b.setAttribute('aria-label', n === 10 ? 'Ten or more' : names(g[loser]) + ' scored ' + n);
+      if(n===10){b.setAttribute('aria-controls',more.id);b.setAttribute('aria-expanded',String(cur!=null&&cur>=10));}
       b.addEventListener('click', function () {
+        if (scoreBusy||closing) return;
         if (n < 10) { choose(n); return; }
-        if (more.hidden) { more.hidden = false; slide(more, true, function () {}); }
+        if (more.hidden) { more.hidden = false; b.setAttribute('aria-expanded','true'); slide(more, true, function () {}); }
         showStep();
       });
       chips.appendChild(b);
     }
-    var n;
-    for (n = 0; n <= 10; n++) chip(n);
+    for (var n = 0; n <= 10; n++) chip(n);
     box.appendChild(chips);
 
-    var minus = h('button', 'btn small', '\u2212');
+    var minus = h('button', 'btn small', '−');
     minus.type = 'button';
     minus.setAttribute('aria-label', 'One less');
     minus.addEventListener('click', function () { val = Math.max(10, val - 1); showStep(); });
@@ -521,11 +542,7 @@
     var set = h('button', 'dpill primary', 'Save');
     set.type = 'button';
     set.addEventListener('click', function () { choose(val); });
-    more.appendChild(minus);
-    more.appendChild(out);
-    more.appendChild(plus);
-    more.appendChild(set);
-    more.appendChild(note);
+    more.append(minus, out, plus, set, note);
     more.hidden = !(cur != null && cur >= 10);
     showStep();
     mark(cur == null ? -1 : cur);
@@ -535,13 +552,19 @@
 
   /* On the Play tab: the open score box, or a single line with the final score and a button to change it. */
   function scoreBox(g) {
-    var el = scorePanel(g, function () { scoreOpen = null; renderResults(false); });
+    var el = scorePanel(g, function (hadFocus) {
+      var game=gameById(g.id);
+      if(scoreOpen!==g.id||!game||game.winner!==g.winner)return;
+      scoreOpen=null;renderResults(false);
+      if(hadFocus){var next=$('results').querySelector('.scline[data-score-game="'+CSS.escape(g.id)+'"] button');if(next)next.focus({preventScroll:true});}
+    },function(){renderStats();renderHistory();});
     if (scoreIn) { scoreFresh = el; scoreIn = false; }
     return el;
   }
 
   function scoreLine(g) {
     var row = h('div', 'scline');
+    row.dataset.scoreGame=g.id;
     var scored = g.score_a != null && g.score_b != null;
     var wp = g['score_' + g.winner], lp = g['score_' + (g.winner === 'a' ? 'b' : 'a')];
     row.appendChild(h('span', scored ? 'scfinal' : 'muted', scored ? 'Final ' + wp + '\u2013' + lp : 'No score'));
@@ -672,7 +695,7 @@
     var intro = h('header', 'matchups-head');
     intro.appendChild(h('h2', null, 'Matchups'));
     if (r.matches.some(function (m) { return m.type !== 'twoone'; })) {
-      intro.appendChild(h('p', 'muted hint', 'Tap a winner to log it. Tap again to undo.'));
+      intro.appendChild(h('p', 'muted hint', 'Tap the winner, then pick the losing score. Tap the winner again to undo.'));
     }
     box.appendChild(intro);
     var dn = 0;
@@ -700,16 +723,23 @@
         if (m.winner === side) b.appendChild(h('span', 'tag', '✓ Winner'));
         b.addEventListener('click', function (e) {
           var keyboard = e.detail === 0;
-          if (busy) return;
+          if (busy || scoreBusy) return;
           busy = true;
           P.setWinner(m.id, side).then(function (res) {
             busy = false;
             if (!res.ok) { toast(res.msg, true); return; }
-            toast(res.winner ? 'Win logged for ' + names(m[side]) : 'Result cleared');
+            // The selected Winner badge and automatic score picker already
+            // acknowledge the result. Don't cover the score chips with a toast.
+            if(res.winner){clearTimeout(toastTimer);$('toast').className='toast';$('toast').textContent='';}
+            else toast('Result cleared');
             if (res.winner) { scoreOpen = m.id; scoreIn = true; } else if (scoreOpen === m.id) scoreOpen = null;
             var restoreFocus = keyboard && document.activeElement === b;
             renderResults(false);
-            if (restoreFocus && $(b.id)) $(b.id).focus({ preventScroll: true });
+            if (restoreFocus) {
+              var scorePrompt=res.winner&&$('play-score-losing-'+m.id);
+              if(scorePrompt)scorePrompt.focus({preventScroll:true});
+              else if($(b.id))$(b.id).focus({preventScroll:true});
+            }
             renderStats(); renderHistory();
           });
         });
@@ -738,8 +768,10 @@
     if (scoreFresh) {
       var fp = scoreFresh;
       scoreFresh = null;
-      slide(fp, true, function () {});
-      popIn(Array.prototype.slice.call(fp.querySelectorAll('.sctile')));
+      slide(fp,true,function(){
+        if(fp.isConnected&&current==='play'&&fp.getBoundingClientRect().bottom>dock.getBoundingClientRect().top)
+          fp.scrollIntoView({block:'nearest',behavior:calm&&calm.matches?'auto':'smooth'});
+      });
     }
   }
 
@@ -1510,7 +1542,12 @@
       });
       controls.append(score,flip,del);content.append(controls,confirmation);
       if(histScore===g.id){
-        var hp=scorePanel(g,function(){histScore=null;renderHistory();},function(res){
+        var hp=scorePanel(g,function(hadFocus){
+          if(histScore===g.id){histScore=null;renderHistory();
+            if(hadFocus){var next=$('histList').querySelector('#'+CSS.escape(panel.id)+' .scbtn');if(next)next.focus({preventScroll:true});}
+          }
+        },function(res){
+          renderStats();
           var row=trigger.closest('.feed-match');
           if(!row)return;
           row.querySelectorAll('.feed-team').forEach(function(team){
@@ -1519,8 +1556,8 @@
             number.textContent=String(res[team.dataset.side]);
           });
           score.textContent='Edit score';score.setAttribute('aria-label','Change the score for this game');
-        });content.appendChild(hp);
-        if(histIn){histIn=false;requestAnimationFrame(function(){if(hp.isConnected){slide(hp,true,function(){});popIn(Array.prototype.slice.call(hp.querySelectorAll('.sctile')));}});}
+        },'feed');content.appendChild(hp);
+        if(histIn){histIn=false;requestAnimationFrame(function(){if(hp.isConnected){slide(hp,true,function(){});}});}
       }
     }
     if(canRate)content.appendChild(historyEloControls(g));

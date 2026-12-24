@@ -39,6 +39,7 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 - Who plays first: the longest wait in a row, then the most waits today, then place in line, then luck.
 - Before a result is logged, the main button is **Re-deal teams**, which plans the round again from the counts before it. After a result is logged it becomes **Next round**. Use the small **Next round** button if you played without logging scores.
 - Singles turns go to players who have played the fewest singles games in today's lineup. Doubles pairs don't repeat from the previous round when another partner is available. Re-dealing doesn't use up anyone's singles turn.
+- **Log a result**: tap the winning team. The losing-score picker opens underneath the existing matchup, with no repeated team cards. Pick 0–9 for an 11-point win or **10+** for a win-by-two finish. Saving folds the picker back to the final score; **Skip** keeps the win unscored. Use **Edit score** or **Add score** to revisit it, or tap the winning team again to undo the result.
 - **Edit teams**: tap one player, then another, to swap them. A waiting player can swap onto a court. Swaps are blocked once that match has a result.
 - **Clear today** empties today's lineup, the rotation and waiting counts, and the shuffle on screen. **Reset today's lineup** (Menu → More) does the same on this device.
 

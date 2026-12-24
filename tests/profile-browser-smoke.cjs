@@ -175,7 +175,7 @@ async function quietMatchActions(){
    await checkOverflow(p,'quiet score '+width);
    await panel.locator('.scchips [data-low="4"]').click();
    await p.waitForFunction(()=>document.querySelector('#histList .feed-match .feed-team:not(.feed-team-winner) .feed-team-score')?.textContent==='4');
-   await panel.locator('.sctop .dpill').click();await panel.locator('.score').waitFor({state:'detached'});
+   await panel.locator('.score').waitFor({state:'detached'});
    await panel.getByRole('button',{name:'Delete this game'}).click();await panel.getByRole('button',{name:'Confirm removal'}).waitFor({state:'visible'});
    await panel.locator('.history-delete-confirm').getByRole('button',{name:'Cancel'}).click();
    assert.equal(await panel.locator('.history-delete-confirm').isVisible(),false);
@@ -196,6 +196,60 @@ async function quietMatchActions(){
    await extra.waitFor({state:'detached'});
    await v.c.close();
    console.log('PASS quiet match, condensed actions, score, remove confirmation, mobile',width);
+ }
+}
+async function compactScoreFlow(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false]]){
+   const v=await context(width,theme,null,reduce),p=v.page;
+   await p.goto(origin+'/#play');await visible(p,'#regulars button');
+   for(const id of [1,2,3,4])await click(p,'#regulars button:has([data-identity-player="'+id+'"])');
+   await click(p,'#shuffle');await visible(p,'#play-match-0-a');
+   const match=p.locator('#results .match').first(),picker=match.locator('.score-compact');
+   await click(p,'#play-match-0-a');await picker.waitFor({state:'visible'});
+   const id=await picker.getAttribute('data-score-game');
+   assert.equal(await match.locator('.sides .profile-avatar').count(),4,'show identities only once');
+   assert.equal(await picker.locator('.profile-avatar,.sctile').count(),0);
+   assert.equal(await p.locator('#toast').evaluate(e=>e.classList.contains('show')),false,'winner acknowledgment must not obscure scoring');
+   assert.match(await picker.locator('.score-prompt').textContent(),/^What did .+ score\?$/);
+   await checkOverflow(p,'compact pickup score '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(400);await match.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await match.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'compact-score-'+width+'.png')});}
+   await picker.locator('[data-low="7"]').click();await picker.waitFor({state:'detached'});
+   assert.match(await match.locator('.scfinal').textContent(),/11–7/);
+   let saved=(await api('/api/data')).games.find(g=>g.id===id);assert.equal(saved.score_a,11);assert.equal(saved.score_b,7);
+   await match.getByRole('button',{name:'Edit score'}).click();await picker.waitFor({state:'visible'});
+   await picker.locator('[data-low="10"]').click();await picker.locator('.scmore').waitFor({state:'visible'});
+   await picker.getByRole('button',{name:'One more'}).click();
+   assert.match(await picker.locator('.scmore .muted').textContent(),/13–11/);
+   await picker.getByRole('button',{name:'Save',exact:true}).click();await picker.waitFor({state:'detached'});
+   assert.match(await match.locator('.scfinal').textContent(),/13–11/);
+   saved=(await api('/api/data')).games.find(g=>g.id===id);assert.equal(saved.score_a,13);assert.equal(saved.score_b,11);
+   // Undo the original result; a different winner immediately gets a score picker.
+   await click(p,'#play-match-0-a');await p.waitForFunction(()=>document.querySelector('#play-match-0-a').getAttribute('aria-pressed')==='false');
+   await click(p,'#play-match-0-b');await picker.waitFor({state:'visible'});
+   await picker.getByRole('button',{name:'Skip score'}).click();await picker.waitFor({state:'detached'});
+   assert.match(await match.locator('.scline').textContent(),/No score/);
+   const afterSkip=(await api('/api/data')).games.find(g=>g.id===id);assert.equal(afterSkip.winner,'b');assert.equal(afterSkip.score_a,null);assert.equal(afterSkip.score_b,null);
+   await match.getByRole('button',{name:'Add score'}).click();await picker.waitFor({state:'visible'});
+   await picker.locator('[data-low="0"]').click();await picker.waitFor({state:'detached'});assert.match(await match.locator('.scfinal').textContent(),/11–0/);
+   // The tournament team's action must stay on one line even at 320px.
+   await route(p,'tournament','#tp-today');await click(p,'#tp-today');await click(p,'#tp-shuffle');
+   const unpairs=p.locator('[data-setup=teams] .tp-unpair');await unpairs.first().waitFor({state:'visible'});
+   assert.equal(await unpairs.count(),2);
+   const measurements=await unpairs.evaluateAll(buttons=>buttons.map(b=>{
+     const range=document.createRange();range.selectNodeContents(b);
+     const rect=b.getBoundingClientRect(),row=b.closest('.tp-line').getBoundingClientRect();
+     return {lines:range.getClientRects().length,inside:rect.right<=row.right+1,whiteSpace:getComputedStyle(b).whiteSpace};
+   }));
+   assert.ok(measurements.every(x=>x.lines===1&&x.inside&&x.whiteSpace==='nowrap'),JSON.stringify(measurements));
+   await checkOverflow(p,'tournament Unpair '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(300);await p.locator('[data-setup=teams]').evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await p.locator('[data-setup=teams]').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'tournament-unpair-'+width+'.png')});}
+   await unpairs.first().click();assert.equal(await unpairs.count(),1);await click(p,'#tp-shuffle');assert.equal(await unpairs.count(),2);
+   await p.getByRole('button',{name:'Start tournament'}).click();await visible(p,'#tp-team-0-a');
+   await click(p,'#tp-team-0-a');await visible(p,'.tp-score-picker .scchips');
+   await p.locator('.tp-score-picker .scchips button').filter({hasText:/^7$/}).click();
+   await p.locator('.tp-final').filter({hasText:'11–7'}).waitFor({state:'visible'});
+   await v.c.close();
+   console.log('PASS automatic pickup score, skip/undo, 10+, and one-line Unpair',width,theme);
  }
 }
 async function playerPickerGrid(){
@@ -436,6 +490,7 @@ async function aboutGuide(){
  if(process.argv.includes('--dock-only')){await dockRootNavigation();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--feed-only')){await feedNavigation();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--score-only')){await compactScoreFlow();await quietMatchActions();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--quiet-only')){await quietMatchActions();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--social-only')){await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
@@ -567,7 +622,9 @@ async function aboutGuide(){
  await click(p,'#editTeams');await visible(p,'#results .side .btn .profile-avatar');
  await click(p,'#editTeams');await visible(p,'#play-match-0-a');
  await click(p,'#play-match-0-a');await visible(p,'#results .scchips button');
+ assert.equal(await p.locator('#results .score .profile-avatar').count(),0);
  await p.locator('#results .scchips button').filter({hasText:/^7$/}).click();
+ await p.locator('#results .score').waitFor({state:'detached'});await visible(p,'#results .scfinal');
  await p.waitForFunction(()=>document.querySelector('#results .side.win'));
  assert.ok((await api('/api/data')).games.length===7);
  await checkOverflow(p,'play lineup and score');

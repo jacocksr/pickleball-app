@@ -78,3 +78,19 @@
 .game button.scbtn{width:auto;height:auto;min-height:34px;padding:0 .8rem;border:1.5px solid var(--brand);border-radius:999px;background:transparent;color:var(--brand);font:inherit;font-size:.8rem;font-weight:700;white-space:nowrap}
 .game button.scbtn:hover{border-color:var(--brand);background:var(--brand-soft);color:var(--brand)}
 .game button.scbtn:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+
+/* The teams are already visible above the losing-score picker. The compact
+   scoreline replaces the duplicated cards and avatar images. */
+.score-compact{padding:10px 12px;margin-top:10px;scroll-margin-bottom:118px}
+.score-compact .sctop{margin:0 0 7px;gap:8px}
+.score-compact .sctop b{font-size:.98rem}
+.score-compact .scpreview{font-size:1.15rem;font-weight:800;color:var(--ok);font-variant-numeric:tabular-nums;white-space:nowrap;margin-inline-start:auto}
+.score-compact .scpreview[hidden]{display:none}
+.score-compact .score-done{margin-inline-start:auto;flex:none}
+.score-compact .scpreview:not([hidden])+.score-done{margin-inline-start:0}
+.score-compact .score-prompt{margin:4px 0 8px;line-height:1.35;overflow-wrap:anywhere}
+.score-compact .score-prompt:focus{outline:none}
+.score-compact .scchips{grid-template-columns:repeat(6,minmax(0,1fr))}
+.score-compact .scchips button{padding:0;min-width:0}
+.score-compact button:disabled{opacity:.65;cursor:default}
+@media(max-width:360px){.score-compact{padding:9px}.score-compact .scchips{gap:4px}.score-compact .sctop{gap:5px}}
