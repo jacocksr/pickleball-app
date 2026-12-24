@@ -150,8 +150,10 @@
   function setReactorsOpen(s,open,animate){
     if(open){
       eachReactionState(function(other){
+        // The picker and reactor list can coexist for the same match/comment.
+        if(other===s)return;
         if(other.emojiOpen)setEmojiOpen(other,false,animate);
-        if(other!==s&&other.showReactors)setReactorsOpen(other,false,animate);
+        if(other.showReactors)setReactorsOpen(other,false,animate);
       });
     }
     s.showReactors=open;
@@ -329,7 +331,11 @@
     }else{picker.hidden=!s.emojiOpen;picker.style.overflow='';}
   }
   function setEmojiOpen(s,open,animate){
-    if(open)eachReactionState(function(other){if(other!==s&&other.emojiOpen)setEmojiOpen(other,false,animate);if(other.showReactors)setReactorsOpen(other,false,animate);});
+    if(open)eachReactionState(function(other){
+      if(other===s)return;
+      if(other.emojiOpen)setEmojiOpen(other,false,animate);
+      if(other.showReactors)setReactorsOpen(other,false,animate);
+    });
     s.emojiOpen=open;
     cards(s).forEach(function(card){
       if(!open&&card.querySelector(':scope > .social-emoji-picker').contains(document.activeElement)){

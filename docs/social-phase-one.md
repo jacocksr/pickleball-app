@@ -21,7 +21,9 @@ ranking changes are included in this phase.
   reveal the themed choices, additional emoji, and custom input. When reactions
   exist, a separate See who reacted pill beside the summary opens the reactor
   list directly.
-  A selected reaction collapses the picker; reopen it to change or remove it.
+  The reactor list stays open when the picker opens or a reaction changes.
+  A selected reaction collapses only the picker; reopen it to change or remove it.
+  The reactor list closes on demand or when the last reaction is removed.
 - The Feed displays winning and losing teams in compact score rows. Match
   actions are behind an inline three-dot button visible only to authorized
   editors; score, switch winner, deletion confirmation, and Elo controls

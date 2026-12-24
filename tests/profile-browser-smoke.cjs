@@ -107,9 +107,15 @@ async function socialPhaseOne(){
  await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).waitFor({state:'visible'});
  assert.equal(await picker(card).isVisible(),false,'names open independently of the picker');
  assert.equal(await card.locator(':scope > .social-panel').isVisible(),false,'names do not force comments open');
+ await pick(card);
+ assert.equal(await who(card).getAttribute('aria-expanded'),'true','opening picker retains reactor list');
+ assert.equal(await reactors(card).isVisible(),true);
+ assert.equal(await reaction.getAttribute('aria-pressed'),'true');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(350);await article.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'independent-game-390.png')});}
  await who(card).click();await reactors(card).waitFor({state:'hidden'});
- assert.ok(Math.abs(await articleHeight()-reactedHeight)<3,'reactor disclosure retracts the card');
- await pick(card);assert.equal(await reaction.getAttribute('aria-pressed'),'true');
+ assert.equal(await picker(card).isVisible(),true,'hiding names does not close picker');
+ await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).waitFor({state:'visible'});
+ assert.equal(await picker(card).isVisible(),true,'opening names does not close picker');
  const emoji=picker(card).getByRole('textbox',{name:'Your emoji'}),sendEmoji=picker(card).getByRole('button',{name:'React',exact:true});
  assert.equal(await emoji.getAttribute('placeholder'),'Choose Your Own');
  await emoji.focus();await placeholderOpacity(emoji,0);await emoji.blur();await placeholderOpacity(emoji,1);
@@ -117,6 +123,9 @@ async function socialPhaseOne(){
  await emoji.fill('🥳🥳');assert.equal(await sendEmoji.isEnabled(),false);
  await emoji.fill('👨‍👩‍👧‍👦');await sendEmoji.click();await collapsed(card);
  assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:👨‍👩‍👧‍👦');
+ assert.equal(await who(card).getAttribute('aria-expanded'),'true');
+ await reactors(card).locator('.social-reaction-title').filter({hasText:'👨‍👩‍👧‍👦'}).waitFor({state:'visible'});
+ assert.equal(await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).count(),0,'list reflects changed reaction');
  await pick(card);assert.equal(await picker(card).locator('[data-reaction="emoji:👨‍👩‍👧‍👦"]').getAttribute('aria-pressed'),'true');
  await picker(card).getByRole('button',{name:'React with 🥳',exact:true}).click();await collapsed(card);
  await pick(card);await picker(card).locator('[data-reaction="emoji:🥳"]').click();await collapsed(card);
@@ -146,7 +155,14 @@ async function socialPhaseOne(){
  assert.equal(await draftBox.inputValue(),'A draft to preserve');await draftBox.fill('');
  await who(comment).waitFor({state:'visible'});await adjacent(comment);
  await who(comment).click();await reactors(comment).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
- assert.equal(await picker(comment).isVisible(),false);await who(comment).click();await reactors(comment).waitFor({state:'hidden'});
+ assert.equal(await picker(comment).isVisible(),false);
+ await pick(comment);assert.equal(await reactors(comment).isVisible(),true);
+ await picker(comment).getByRole('button',{name:'React with 😎',exact:true}).click();await collapsed(comment);
+ await reactors(comment).locator('.social-reaction-title').filter({hasText:'😎'}).waitFor({state:'visible'});
+ assert.equal(await who(comment).getAttribute('aria-expanded'),'true');
+ await pick(comment);await picker(comment).getByRole('button',{name:'React with 🥳',exact:true}).click();await collapsed(comment);
+ await reactors(comment).locator('.social-reaction-title').filter({hasText:'🥳'}).waitFor({state:'visible'});
+ await who(comment).click();await reactors(comment).waitFor({state:'hidden'});
  assert.equal(await card.locator('.social-comment-head > .player-identity').getAttribute('data-color'),'garnet');
  await comment.getByRole('button',{name:'Comment actions'}).click();await card.getByRole('button',{name:'Edit',exact:true}).click();
  await card.locator('textarea[aria-label="Edit comment"]').fill('Excellent rally!');await card.getByRole('button',{name:'Save',exact:true}).click();
@@ -172,7 +188,9 @@ async function socialPhaseOne(){
  assert.equal(await picker(gc.locator('.social-comment-card')).getByRole('textbox',{name:'Your emoji'}).isVisible(),false);
  await who(gc.locator('.social-comment-card')).click();
  await reactors(gc.locator('.social-comment-card')).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
- await collapsed(gc.locator('.social-comment-card'));await adjacent(gc.locator('.social-comment-card'));
+ assert.equal(await picker(gc.locator('.social-comment-card')).isVisible(),true,'guest picker and names coexist');
+ await picker(gc.locator('.social-comment-card')).getByRole('button',{name:'Done'}).click();await collapsed(gc.locator('.social-comment-card'));
+ assert.equal(await reactors(gc.locator('.social-comment-card')).isVisible(),true);await adjacent(gc.locator('.social-comment-card'));
  await checkOverflow(gp,'social guest320');
  const b=await context(320,'light',second,true),bp=b.page;await bp.goto(origin+'/#feed');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
  await bc.locator('.social-toggle').click();await bc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
@@ -187,9 +205,12 @@ async function socialPhaseOne(){
  if(process.env.DINK_SMOKE_SCREENSHOTS){await bcComment.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await bcComment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-comment-picker-320.png')});}
  await picker(bcComment).getByRole('button',{name:'React with 🥳',exact:true}).click();await collapsed(bcComment);
  assert.equal(await pill(bcComment).locator('.social-summary-label').textContent(),'2');
- await pick(bcComment);await picker(bcComment).locator('[data-reaction="emoji:🥳"]').click();await collapsed(bcComment);
+ await who(bcComment).click();await reactors(bcComment).locator('.social-reactor-list .profile-name').first().waitFor({state:'visible'});
+ await pick(bcComment);assert.equal(await reactors(bcComment).isVisible(),true);
+ await picker(bcComment).locator('[data-reaction="emoji:🥳"]').click();await collapsed(bcComment);
  assert.equal(await pill(bcComment).locator('.social-summary-label').textContent(),'1');
- await adjacent(bcComment);await who(bcComment).click();await reactors(bcComment).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
+ assert.equal(await who(bcComment).getAttribute('aria-expanded'),'true','names stay open when another reaction remains');
+ await adjacent(bcComment);await reactors(bcComment).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
  if(process.env.DINK_SMOKE_SCREENSHOTS){await bcComment.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await bcComment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'who-comment-320.png')});}
  await checkOverflow(bp,'comment reaction light320');
  await adminLogin(gp);await click(gp,'.dock [data-tab=feed]');await visible(gp,'#histList .social-card');
