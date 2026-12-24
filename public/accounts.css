@@ -3,15 +3,15 @@
 .account-actions{flex-wrap:wrap}
 .account-actions a{text-decoration:none;text-align:center}
 .account-card .status,.account-admin .status{margin-bottom:0}
-.account-shortcut{display:flex;align-items:center;gap:.55rem;width:max-content;max-width:100%;padding:.52rem .8rem;margin:0 0 .7rem;border-radius:999px;background:var(--brand-soft);color:var(--navy);text-decoration:none;font-weight:700;transition:filter .18s,transform .15s}
+.account-shortcut{display:flex;align-items:center;gap:.55rem;width:max-content;max-width:100%;padding:.52rem .8rem;margin:0 0 .7rem;border-radius:999px;background:var(--brand-soft);color:var(--navy);border:1px solid transparent;text-decoration:none;font:inherit;font-weight:700;min-height:37px;cursor:pointer;transition:filter .18s,transform .15s}
 .account-shortcut .ico{width:18px;height:18px;color:var(--brand)}
 /* The light surfaces are close in color: use the same deliberate outline as
    nearby Stats controls. Dark mode keeps its original pill and dimensions. */
-:root:not([data-theme=dark]) #account-stats-link{
+:root:not([data-theme=dark]) #stats-all-players{
   border:1px solid var(--ok);background:#d4efdf;color:#0c6039;
   box-shadow:0 2px 6px rgba(23,121,74,.10)
 }
-:root:not([data-theme=dark]) #account-stats-link .ico{color:currentColor}
+:root:not([data-theme=dark]) #stats-all-players .ico{color:currentColor}
 
 .account-shortcut:hover{filter:brightness(.96)}
 .account-shortcut:active{transform:scale(.98)}
@@ -649,4 +649,13 @@ td.name .plink .profile-name{overflow-wrap:break-word}
   #view-play .identity-stacked-name .profile-name-first{padding-inline-end:0;min-height:0}
   #view-play .identity-stacked-name .profile-name-rest.long{font-size:inherit}
   #chips .identity-roster-chip>button{width:26px;height:26px}
+}
+
+/* Stats detail no longer needs a third control in its identity header. */
+#stats-all-players:not([hidden]){animation:viewIn .22s var(--ease) backwards}
+@media(prefers-reduced-motion:reduce){#stats-all-players:not([hidden]){animation:none}}
+@media(max-width:430px){
+  #board.detail .dhead:has(.player-identity){flex-wrap:nowrap;gap:8px}
+  #board.detail .dhead:has(.player-identity) h2{order:0;flex:1 1 0;max-width:none}
+  #board.detail .dhead .dedit{flex:none;margin-inline-start:auto}
 }

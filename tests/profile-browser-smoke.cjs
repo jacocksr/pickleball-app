@@ -282,13 +282,49 @@ async function statsCardScrolling(){
    await p.waitForFunction(count=>document.querySelectorAll('#board tbody tr').length===count,full.rows);
    await p.locator('#sortBy').selectOption('pct');
    await click(p,'#board .plink');await visible(p,'#playerTitle');
-   await p.getByRole('button',{name:'‹ All players'}).click();
+   await p.getByRole('button',{name:'All players',exact:true}).click();
    await p.waitForFunction(count=>document.querySelectorAll('#board tbody tr').length===count,full.rows);
    const returned=await measurement();assert.equal(returned.overflowY,'visible');assert.equal(returned.maxHeight,'none');assert.ok(returned.height>=returned.contentHeight-1&&returned.scrollTop===0);
    await v.c.close();console.log('PASS page-scroll leaderboard',width,full.rows+' rows',full.height+'px -> '+small.height+'px');
  }
 }
 
+async function dockRootNavigation(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[1280,'light',true]]){
+   const {c,page:p}=await context(width,theme,null,reduce);
+   await p.goto(origin+'/#stats');await visible(p,'#board table');
+   assert.equal(await p.locator('#account-stats-link').count(),0);
+   const back=p.getByRole('button',{name:'All players',exact:true});
+   assert.equal(await back.isVisible(),false);
+   await click(p,'#statSeg [data-f="doubles"]');
+   await p.locator('#sortBy').selectOption('pct');
+   await click(p,'#board .plink');await visible(p,'#playerTitle');await back.waitFor({state:'visible'});
+   assert.equal(await p.locator('#board button').filter({hasText:'All players'}).count(),0);
+   assert.equal(await back.evaluate(e=>e.parentElement.id),'view-stats');
+   await checkOverflow(p,'stats detail '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(350);await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats-detail-'+width+'.png')});}
+   await back.click();await visible(p,'#board table');assert.equal(await back.isVisible(),false);
+   assert.equal(await p.locator('#statSeg [data-f="doubles"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await p.locator('#sortBy').inputValue(),'pct');
+   await click(p,'#board .plink');await visible(p,'#playerTitle');
+   await click(p,'.dock [data-tab=stats]');await visible(p,'#board table');assert.equal(await back.isVisible(),false);
+   assert.equal(await p.locator('#sortBy').inputValue(),'pct');
+   await p.waitForFunction(()=>window.scrollY<2);
+   await click(p,'.dock [data-tab=league]');await visible(p,'#league-standings');
+   await click(p,'#league-tournament-link');await visible(p,'#view-tournament');
+   await click(p,'.dock [data-tab=league]');await visible(p,'#league-standings');
+   assert.equal(await p.locator('#view-tournament').isVisible(),false);
+   for(const [tab,view] of [['profile','#view-profile'],['play','#view-play'],['feed','#view-feed'],['league','#league-standings'],['stats','#view-stats']]){
+     await click(p,'.dock [data-tab='+tab+']');await visible(p,view);
+     await p.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+     await click(p,'.dock [data-tab='+tab+']');
+     await p.waitForFunction(()=>window.scrollY<2);
+     assert.equal(await p.locator('.dock [aria-current=page]').getAttribute('data-tab'),tab);
+     assert.equal(await p.locator(view).isVisible(),true);
+   }
+   await c.close();console.log('PASS external All players back, preserved filters, dock root navigation',width,theme);
+ }
+}
 async function feedNavigation(){
  for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false],[1280,'dark',true]]){
    const {c,page:p}=await context(width,theme,null,reduce);
@@ -394,6 +430,7 @@ async function aboutGuide(){
    const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
    browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
  } else browser=await chromium.launch({headless:true});
+ if(process.argv.includes('--dock-only')){await dockRootNavigation();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--feed-only')){await feedNavigation();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--social-only')){await socialPhaseOne();assert.deepEqual(errors,[]);return;}
@@ -511,7 +548,8 @@ async function aboutGuide(){
 
  await route(p,'stats','#board .stats-identity');await p.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"]')?.dataset.color==='garnet');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats.png')});
- assert.equal(await p.locator('#account-stats-link svg use').getAttribute('href'),'#i-chart');
+ assert.equal(await p.locator('#account-stats-link').count(),0);
+ assert.equal(await p.locator('#stats-all-players').isVisible(),false);
  assert.equal(await p.locator('#statReportOpen svg use').count(),0);
  await visible(p,'#statReportOpen svg path');
  await click(p,'#statReportOpen');await visible(p,'.stat-report-entry .profile-avatar');await p.keyboard.press('Escape');

@@ -795,6 +795,7 @@
 
   /* ---------- Stats ---------- */
   function setStatsChrome(show) {
+    $('stats-all-players').hidden = show;
     var tiles = document.querySelector('#view-stats .tiles');
     [$('statFilters'), tiles, $('sortBy').parentNode, $('statHint')].forEach(function (el) { if (el) el.style.display = show ? '' : 'none'; });
   }
@@ -1009,7 +1010,7 @@
     var title = h('h2', null, mine ? 'Your stats' : null); if (!mine) title.appendChild(identity({ id: id, name: d.name }));
     title.tabIndex = -1;
     title.id = mine ? 'my-player-title' : 'playerTitle';
-    if (!mine) head.appendChild(back);
+    if (!mine && !scoped) head.appendChild(back);
     head.appendChild(title);
     var ed = h('button', 'dpill dedit', 'Edit');
     ed.type = 'button';
@@ -1084,7 +1085,11 @@
   }
 
   /* The player page grows out of the table from the top and folds back up when closed. */
-  var detailBusy = false;
+  var detailBusy = false, detailMotion = null;
+  function cancelDetailTransition() {
+    if (detailMotion) { detailMotion.cancel(); detailMotion = null; }
+    detailBusy = false;
+  }
   function reveal(box, open, done) {
     if (!box.animate || (calm && calm.matches)) { done(); return; }
     var from = { clipPath: 'inset(0 0 100% 0 round 16px)', opacity: 0, transform: 'translateY(-8px)' };
@@ -1095,7 +1100,11 @@
       easing: open ? 'cubic-bezier(.22,.61,.36,1)' : 'cubic-bezier(.55,.06,.68,.19)',
       fill: open ? 'none' : 'forwards'
     });
-    a.onfinish = function () { detailBusy = false; done(); a.cancel(); };
+    detailMotion = a;
+    a.onfinish = function () {
+      if (detailMotion !== a) return;
+      detailMotion = null; detailBusy = false; done(); a.cancel();
+    };
   }
 
   function openPlayer(id) {
@@ -1109,8 +1118,10 @@
     reveal($('board'), true, function () {});
   }
 
-  function closePlayer() {
-    if (detailBusy || statPlayer == null) return;
+  function closePlayer(fromDock) {
+    if (statPlayer == null) return;
+    // A back or dock tap should work even during the opening transition.
+    cancelDetailTransition();
     var id = statPlayer;
     reveal($('board'), false, function () {
       statPlayer = null;
@@ -1118,7 +1129,8 @@
       var b = $('board');
       if (b.animate && !(calm && calm.matches)) b.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: 'ease-out' });
       var again = document.querySelector('#board [data-pid="' + id + '"]');
-      if (again) again.focus({ preventScroll: true });
+      if (fromDock === true) window.scrollTo(0, 0);
+      else if (again) again.focus({ preventScroll: true });
     });
   }
 
@@ -1611,6 +1623,7 @@
     if (wasFeed && tab !== 'feed') histScore = null;
     setPop(false);
     var leagueSwitch = animate && current === 'league' && tab === 'league' && $('view-tournament').hidden === tournament;
+    if (current !== tab) cancelDetailTransition();
     current = tab;
     if (tab !== 'stats') statPlayer = null;
     if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
@@ -1646,6 +1659,22 @@
     window.scrollTo(0, 0);
   }
 
+  // Hash navigation does not emit hashchange when the selected tab is
+  // tapped again. Explicitly handle that gesture without resetting live
+  // matchups, unsaved profile changes, filters, or comment drafts.
+  dock.addEventListener('click', function (event) {
+    var link = event.target.closest('a[data-tab]');
+    if (!link || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || link.dataset.tab !== current) return;
+    if (location.hash !== link.hash) return; // e.g. Tournament -> League standings
+    event.preventDefault();
+    setPop(false);
+    if (current === 'stats' && statPlayer != null) {
+      closePlayer(true);
+      return;
+    }
+    window.scrollTo({ top: 0, behavior: calm && calm.matches ? 'auto' : 'smooth' });
+  });
+  $('stats-all-players').addEventListener('click', function () { closePlayer(false); });
   window.addEventListener('hashchange', function () { show(location.hash.slice(1), true); });
   window.addEventListener('resize', function () { moveInd(false); fitLeader(); });
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(function () { moveInd(false); fitLeader(); });

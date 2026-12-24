@@ -116,7 +116,6 @@
     } else {
       paintSetupChoice(null, false);
     }
-    show('account-stats-link', player);
     $('account-description').textContent = !data ? 'Checking your player account…' : !enabled ?
       (data.unavailable ? 'Could not check your account. Try again.' : 'Player accounts are not enabled on this site yet.') :
       player ? 'Your stats and Elo (ranking) follow you across devices.' :
