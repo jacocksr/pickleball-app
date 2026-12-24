@@ -71,6 +71,8 @@ async function socialPhaseOne(){
  assert.equal(await card.locator('.social-emoji-picker input').count(),0,'picker is mounted lazily');
  const emoji=card.getByRole('textbox',{name:'Your emoji'}), sendEmoji=card.getByRole('button',{name:'React',exact:true});
  await add.click();await emoji.waitFor({state:'visible'});assert.equal(await add.getAttribute('aria-expanded'),'true');
+ assert.equal(await emoji.getAttribute('placeholder'),'Choose Your Own');
+ await emoji.focus();assert.equal(await emoji.evaluate(e=>getComputedStyle(e,'::placeholder').color),'rgba(0, 0, 0, 0)');
  await emoji.fill('not an emoji');assert.equal(await sendEmoji.isEnabled(),false);
  await emoji.fill('🥳🥳');assert.equal(await sendEmoji.isEnabled(),false);
  await emoji.fill('👨‍👩‍👧‍👦');assert.equal(await sendEmoji.isEnabled(),true);
@@ -129,6 +131,7 @@ async function socialPhaseOne(){
  await bp.setViewportSize({width:320,height:900});await bp.emulateMedia({reducedMotion:'reduce'});
  await bc.getByRole('button',{name:'Add custom emoji reaction'}).click();
  const otherEmoji=bc.getByRole('textbox',{name:'Your emoji'});
+ assert.equal(await otherEmoji.getAttribute('placeholder'),'Choose Your Own');
  await otherEmoji.fill('🏳️‍🌈');await checkOverflow(bp,'compact emoji picker');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await bc.locator('.social-emoji-picker').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'emoji-picker-320.png')});
  await bc.getByRole('button',{name:'React',exact:true}).click();

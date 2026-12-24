@@ -259,7 +259,7 @@
     });
     var form=el('form','social-emoji-form'), input=el('input','social-emoji-input');
     input.type='text';input.maxLength=64;input.autocomplete='off';input.setAttribute('autocapitalize','off');input.spellcheck=false;
-    input.placeholder='🙂';input.setAttribute('aria-label','Your emoji');input.setAttribute('enterkeyhint','done');
+    input.placeholder='Choose Your Own';input.setAttribute('aria-label','Your emoji');input.setAttribute('enterkeyhint','done');
     var submit=el('button','social-action primary','React');submit.type='submit';
     input.addEventListener('input',function(){s.emojiDraft=input.value;cards(s).forEach(c=>paintPicker(c,s));});
     form.addEventListener('submit',function(e){e.preventDefault();chooseEmoji(s,emojiKey(s.emojiDraft),submit);});
