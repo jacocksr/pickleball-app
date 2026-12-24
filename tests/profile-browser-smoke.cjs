@@ -69,6 +69,22 @@ async function socialPhaseOne(){
  const a=await context(390,'dark',first),p=a.page;
  await p.goto(origin+'/#play');await click(p,'.dock [data-tab=feed]');await visible(p,keySelector);
  const card=p.locator('#histList '+keySelector);
+ const article=p.locator('#histList > article.feed-match-card').filter({has:p.locator(keySelector)});
+ const matches=p.locator('#histList > article.feed-match-card');
+ assert.equal(await matches.count(),(await api('/api/data')).games.length,'every match has its own card');
+ await delay(350);
+ const distinct=await matches.evaluateAll(cards=>cards.every((e,i)=>{
+   const r=e.getBoundingClientRect(),style=getComputedStyle(e);
+   return e.querySelectorAll('.feed-match').length===1&&e.querySelectorAll('.social-card').length===1&&
+     parseFloat(style.borderTopWidth)>0&&parseFloat(style.borderTopLeftRadius)>0&&
+     (i===0||r.top-cards[i-1].getBoundingClientRect().bottom>=10);
+ }));
+ assert.ok(distinct,'match cards have independent borders and breathing room');
+ const articleHeight=()=>article.evaluate(e=>e.getBoundingClientRect().height);
+ const neighbor=matches.filter({hasNot:p.locator(keySelector)}).first();
+ const neighborHeight=await neighbor.evaluate(e=>e.getBoundingClientRect().height);
+ const initialHeight=await articleHeight();
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-cards-390.png')});
  const pill=c=>c.locator(':scope > .social-bar .social-summary-pill');
  const picker=c=>c.locator(':scope > .social-emoji-picker');
  const who=c=>c.locator(':scope > .social-bar .social-who');
@@ -79,15 +95,20 @@ async function socialPhaseOne(){
  assert.equal(await picker(card).locator('input').count(),0,'choices mount lazily');
  assert.equal(await who(card).isVisible(),false,'zero reactions must not add clutter');
  assert.equal(await card.locator(':scope > .social-bar .social-reaction').count(),0,'no clutter');
- await pick(card);
+ await pick(card);await delay(350);
+ assert.ok(await articleHeight()>initialHeight+70,'picker expands the entire match card');
+ assert.ok(Math.abs(await neighbor.evaluate(e=>e.getBoundingClientRect().height)-neighborHeight)<2,'neighbor remains collapsed');
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await article.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-card-picker-390.png')});
  const reaction=picker(card).locator('[data-reaction="fire"]');
  await reaction.click();await collapsed(card);assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'fire');
  assert.equal(await pill(card).locator('.social-summary-icons').textContent(),'🔥');
  await who(card).waitFor({state:'visible'});await adjacent(card);
+ await delay(300);const reactedHeight=await articleHeight();assert.ok(reactedHeight<initialHeight+55,'card retracts after selection');
  await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).waitFor({state:'visible'});
  assert.equal(await picker(card).isVisible(),false,'names open independently of the picker');
  assert.equal(await card.locator(':scope > .social-panel').isVisible(),false,'names do not force comments open');
  await who(card).click();await reactors(card).waitFor({state:'hidden'});
+ assert.ok(Math.abs(await articleHeight()-reactedHeight)<3,'reactor disclosure retracts the card');
  await pick(card);assert.equal(await reaction.getAttribute('aria-pressed'),'true');
  const emoji=picker(card).getByRole('textbox',{name:'Your emoji'}),sendEmoji=picker(card).getByRole('button',{name:'React',exact:true});
  assert.equal(await emoji.getAttribute('placeholder'),'Choose Your Own');
@@ -104,6 +125,7 @@ async function socialPhaseOne(){
  await pick(card);await emoji.fill('🏳️‍🌈');await sendEmoji.click();await collapsed(card);
  await card.locator('.social-toggle').click();await card.locator('textarea[aria-label="Write a comment"]').waitFor({state:'visible'});
  const message='<b>Nice rally!</b>';
+ await delay(350);assert.ok(await articleHeight()>reactedHeight+80,'comments expand the match card');
  await card.locator('textarea[aria-label="Write a comment"]').fill(message);await card.getByRole('button',{name:'Post comment'}).click();
  await card.locator('.social-comment-body').filter({hasText:message}).waitFor({state:'visible'});assert.equal(await card.locator('.social-comment-body b').count(),0);
  await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🏳️‍🌈'}).waitFor({state:'visible'});
@@ -130,7 +152,10 @@ async function socialPhaseOne(){
  await card.locator('textarea[aria-label="Edit comment"]').fill('Excellent rally!');await card.getByRole('button',{name:'Save',exact:true}).click();
  await card.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
  await checkOverflow(p,'compact history 390');
+ assert.ok(await articleHeight()>reactedHeight+150,'posted comments stay within the match card');
  if(process.env.DINK_SMOKE_SCREENSHOTS){await card.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(350);await card.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-thread-390.png')});}
+ await card.locator('.social-toggle').click();await card.locator(':scope > .social-panel').waitFor({state:'hidden'});
+ assert.ok(await articleHeight()<reactedHeight+55,'closing comments retracts the card');
  await route(p,'profile','#profile-linked');await click(p,'[data-section=recent] .profile-stat-toggle');
  const recent=p.locator('#profile-stats-recent '+keySelector);await recent.waitFor({state:'visible'});
  if(await recent.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await recent.locator('.social-toggle').click();
@@ -173,7 +198,14 @@ async function socialPhaseOne(){
  await mod.locator('.social-comment-menu').click();await mod.getByRole('button',{name:'Remove',exact:true}).click();await mod.getByRole('button',{name:'Confirm removal'}).click();
  await mod.locator('.social-comment-body').waitFor({state:'detached'});
  assert.equal((await api(apiTarget)).summary.comments,0);assert.equal((await api(apiTarget)).summary.counts['emoji:🏳️‍🌈'],1);
- await a.c.close();await b.c.close();await g.c.close();
+ const desktop=await context(1280,'light',null,false),dp=desktop.page;
+ await dp.goto(origin+'/#feed');await visible(dp,'#histList > .feed-match-card');
+ await checkOverflow(dp,'standalone match cards desktop');
+ const dc=dp.locator('#histList > .feed-match-card').first();
+ await dc.locator('.social-toggle').click();await dc.locator('.social-inner').waitFor({state:'visible'});
+ await delay(350);assert.ok(await dc.evaluate(e=>e.getBoundingClientRect().bottom>=e.querySelector('.social-inner').getBoundingClientRect().bottom));
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await dp.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-cards-desktop.png')});
+ await desktop.c.close();await a.c.close();await b.c.close();await g.c.close();
  console.log('PASS compact game and comment reactions, independent counts, fade, guest list, moderation, and mobile layouts');
 }
 async function quietMatchActions(){
@@ -182,6 +214,7 @@ async function quietMatchActions(){
    await adminLogin(p);await click(p,'.dock [data-tab=feed]');await visible(p,'#histList .history-action-toggle');
    const match=p.locator('#histList .feed-match').first(),menu=match.getByRole('button',{name:'Match actions'}),panel=match.locator('.history-actions');
    assert.equal(await panel.isVisible(),false);assert.equal(await match.locator('.feed-team-players .profile-avatar').count(),4);
+   assert.ok(await match.evaluate(e=>e.closest('article.feed-match-card')!==null));
    await checkOverflow(p,'quiet match '+width);
    if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(350);await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-feed-'+width+'.png')});}
    await menu.click();await panel.waitFor({state:'visible'});assert.equal(await menu.getAttribute('aria-expanded'),'true');

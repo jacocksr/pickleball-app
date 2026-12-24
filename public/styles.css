@@ -251,7 +251,8 @@ td.name{font-weight:700;max-width:30vw;overflow:hidden;text-overflow:ellipsis;wh
 .settings-more-link:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
 .settings-more-link:active{transform:scale(.985)}
 @media(hover:hover){.settings-more-link:hover{border-color:var(--brand);background:var(--brand-soft)}.settings-more-link:hover .settings-more-chevron{transform:translateX(2px)}}
-.feed-games-head{gap:9px;padding-bottom:10px;border-bottom:1px solid var(--line)}
+.feed-games{margin-bottom:18px;min-width:0}
+.feed-games-head{gap:9px;margin:0 2px 10px}
 .feed-games-head .more-link-icon{width:34px;height:34px;border-radius:11px}
 .feed-games-head .ico{width:21px;height:21px}
 .feed-games-head h2{font-size:1.05rem}
@@ -260,7 +261,17 @@ td.name{font-weight:700;max-width:30vw;overflow:hidden;text-overflow:ellipsis;wh
 
 /* Feed matches: two clearly labeled teams, generous avatars, compact scores.
    Administrative controls are grouped in a single inline disclosure. */
-#histList .feed-match{display:block;padding-top:10px;padding-bottom:6px}
+#histList{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+#histList>.day{margin:8px 3px -4px}
+#histList>.day:first-child{margin-top:0}
+#histList>.feed-match-card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:12px clamp(10px,3vw,16px);box-shadow:var(--shadow);transition:border-color .24s var(--ease)}
+#histList>.feed-match-card:has(.social-toggle[aria-expanded=true],.social-summary-pill[aria-expanded=true],.social-who[aria-expanded=true],.history-action-toggle[aria-expanded=true]){border-color:color-mix(in srgb,var(--brand) 52%,var(--line))}
+#histList>.feed-match-card>.social-game{border:0;min-width:0}
+#histList>.feed-match-card>.social-game>.social-card{padding:6px 0 0;border-top:1px solid var(--line)}
+#histList .feed-match{display:block;padding:0 0 6px;border:0;animation:none}
+#histList .feed-match-card .feed-team:not(.feed-team-winner){background:var(--head)}
+#histHint{margin:10px 3px 0}
+@media(prefers-reduced-motion:reduce){#histList>.feed-match-card{transition:none}}
 .feed-match-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 6px}
 .feed-match-meta small{font-size:.78rem;line-height:1.3;min-width:0}
 .game .history-action-toggle{width:auto;height:auto;min-width:37px;min-height:32px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1.12rem;line-height:1;color:var(--muted)}

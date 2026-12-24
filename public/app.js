@@ -1591,7 +1591,11 @@
       txt.append(metaRow,historyTeam(g,win,true,scored),historyTeam(g,lose,false,scored));
       if(controls)txt.appendChild(controls.panel);
       row.appendChild(txt);
-      box.appendChild(window.PB.social?window.PB.social.wrap(row,g):row);
+      // One self-contained card owns the result and every inline disclosure.
+      var card=h('article','feed-match-card');
+      card.setAttribute('aria-label',(g.type==='doubles'?'Doubles':'Singles')+' match · '+day+' · '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
+      card.appendChild(window.PB.social?window.PB.social.wrap(row,g):row);
+      box.appendChild(card);
     });
     if(!closeHistoryActions)historyActionGame=null;
     renderErrList();

@@ -16,6 +16,8 @@ It runs on a Cloudflare Worker with a D1 (SQLite) database. The website is plain
 | League (trophy) | View shared doubles Elo standings or open Tournament. |
 | Feed | Pickup match history, scores, errors, reactions and comments. Old #history links still work. |
 
+Each match in the Feed has its own card with inline reactions, reactor names, comments and eligible match actions. Cards grow and shrink with their disclosures without changing the match result.
+
 Open the gear (Menu) → **More** for the shared Players roster, feedback, backups, administrator tools, device reset and About.
 
 See [Player account setup](docs/player-accounts.md) to enable the optional WorkOS pilot on the separate preview database.
