@@ -214,7 +214,15 @@ async function feedNavigation(){
  for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false],[1280,'dark',true]]){
    const {c,page:p}=await context(width,theme,null,reduce);
    await p.goto(origin+'/#play');await visible(p,'#view-play');
-   const tabs=p.locator('.dock a');
+   const gear=p.getByRole('button',{name:'Menu',exact:true});
+   const header=await p.locator('.top').evaluate(el=>{
+     const brand=el.querySelector('.brand').getBoundingClientRect(), button=el.querySelector('#gear').getBoundingClientRect(), header=el.getBoundingClientRect();
+     const icon=el.querySelector('#gear .ico').getBoundingClientRect(), text=el.querySelector('#gear span').getBoundingClientRect();
+     return {inside:brand.left>=header.left&&button.right<=header.right&&brand.right<=button.left,beside:icon.right<=text.left&&Math.abs((icon.top+icon.bottom)-(text.top+text.bottom))<2,tap:button.height>=44};
+   });
+   assert.ok(header.inside&&header.beside&&header.tap,JSON.stringify({width,header}));
+   await checkOverflow(p,'menu header '+width);
+      const tabs=p.locator('.dock a');
    assert.deepEqual(await tabs.evaluateAll(els=>els.map(a=>a.textContent.trim())),['Profile','Stats','Play','League','Feed']);
    await click(p,'.dock [data-tab=feed]');await visible(p,'#view-feed #histList .social-card');
    assert.equal(await p.locator('.dock [aria-current=page]').getAttribute('data-tab'),'feed');
@@ -224,6 +232,10 @@ async function feedNavigation(){
    if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'feed-'+width+'.png')});
    await click(p,'#gear');await visible(p,'#settings-more-link');
    assert.equal(await p.locator('#gear').getAttribute('aria-expanded'),'true');
+   await p.waitForFunction(()=>{const t=getComputedStyle(document.querySelector('#gear .ico')).transform;return t!=='none'&&Math.abs(new DOMMatrix(t).a+1)<.02});
+   assert.equal(await gear.locator('span').textContent(),'Menu');
+   assert.equal(await gear.locator('span').evaluate(el=>getComputedStyle(el).transform),'none');
+
    assert.equal(await p.locator('#settings').evaluate(el=>el.inert),false);
    await delay(250);const pop=await p.locator('#settings').boundingBox(),gearBox=await p.locator('#gear').boundingBox();
    assert.ok(Math.abs(pop.x+pop.width-gearBox.x-gearBox.width)<3,'Settings aligns to gear');

@@ -224,7 +224,19 @@ td.name{font-weight:700;max-width:30vw;overflow:hidden;text-overflow:ellipsis;wh
 }
 
 /* The Feed is a primary destination; infrequent utilities live behind Settings. */
-.iconbtn#gear{transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease)}
+/* Keep the original rotating gear, but make the broader menu purpose explicit. */
+.iconbtn#gear{display:inline-flex;align-items:center;justify-content:center;flex:none;width:auto;min-width:82px;height:48px;gap:7px;padding:0 11px;font:inherit;font-size:.83rem;font-weight:750;white-space:nowrap;
+  transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease)}
+.iconbtn#gear .ico{width:22px;height:22px}
+.top .brand-text{white-space:nowrap}
+@media(max-width:360px){
+  .top{gap:8px}
+  .top .brand{gap:6px}
+  .top .logo{width:32px;height:32px}
+  .top .brand-text{font-size:1.35rem;letter-spacing:.025em}
+  .iconbtn#gear{min-width:74px;padding:0 8px;gap:5px}
+  .iconbtn#gear .ico{width:20px;height:20px}
+}
 .iconbtn#gear.settings-active{background:var(--brand-soft);border-color:var(--brand);color:var(--ok)}
 .settings-more-link{display:flex;align-items:center;gap:10px;min-height:58px;margin-top:12px;padding:9px 10px;
   border:1px solid var(--line);border-radius:16px;background:var(--input);color:var(--text);text-decoration:none;

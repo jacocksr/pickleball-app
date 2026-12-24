@@ -2,7 +2,7 @@
 
 Game reactions and post-game comments share one thread across the Feed (pickup
 match history) and the Recent games sections of player Stats and My Profile.
-The Feed replaces More on the dock; Settings → More retains app utilities.
+The Feed replaces More on the dock; Menu → More retains app utilities.
 Legacy #history links work. No milestones, general posts, notifications, or
 ranking changes are included in this phase.
 
