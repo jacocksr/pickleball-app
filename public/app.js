@@ -433,7 +433,7 @@
 
   /* The score box for one finished game. The winner's points follow from the losing score, so that is all you pick:
      the winner has 11, or two more than the loser once the loser reaches 10. */
-  function scorePanel(g, onClose) {
+  function scorePanel(g, onClose, onSaved) {
     var box = h('div', 'score');
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'Final score');
@@ -490,6 +490,7 @@
         popNum(nums.a);
         popNum(nums.b);
         mark(low);
+        if(onSaved)onSaved(res);
       });
     }
     function chip(n) {
@@ -1345,7 +1346,7 @@
   }
 
   /* ---------- History ---------- */
-  var closeHistoryElo = null;
+  var closeHistoryElo = null, historyActionGame = null, closeHistoryActions = null;
   function rateHistoryGame(g) {
     var include = !g.rated;
     return P.leagueChange({ include: include, games: [{ id: g.id, revision: g.revision }] }).then(function () {
@@ -1425,83 +1426,137 @@
     return rating;
   }
 
+  function historyTeam(g,side,won,scored){
+    var team=h('div','feed-team'+(won?' feed-team-winner':''));team.dataset.side=side;
+    var head=h('div','feed-team-head'), label=h('span','feed-team-label',won?'Won':'Lost');
+    head.appendChild(label);
+    if(scored)head.appendChild(h('strong','feed-team-score',String(g['score_'+side])));
+    var group=h('div','feed-team-players'+(g[side].length===1?' feed-singles':''));
+    g[side].forEach(function(p){group.appendChild(identity(p,true));});
+    team.append(head,group);return team;
+  }
+
+  // An inline actions panel replaces the three competing game buttons.
+  function historyActions(g,scored,canRate,canEdit){
+    var trigger=h('button','history-action-toggle','···'), panel=h('div','history-actions'), content=h('div','history-actions-inner');
+    trigger.type='button';trigger.setAttribute('aria-label','Match actions');trigger.title='Match actions';
+    panel.id='history-actions-'+g.id;trigger.setAttribute('aria-controls',panel.id);
+    var opened=historyActionGame===g.id;
+    panel.hidden=!opened;panel.inert=!opened;
+    trigger.setAttribute('aria-expanded',String(opened));
+    panel.appendChild(content);
+    function setOpen(value,animate){
+      if(panel.motion){panel.motion.cancel();panel.motion=null;}
+      var oldHeight=panel.getBoundingClientRect().height;
+      opened=value;panel.inert=!value;trigger.setAttribute('aria-expanded',String(value));trigger.classList.toggle('active',value);
+      if(value)panel.hidden=false;
+      if(animate&&!calm.matches&&panel.animate&&!panel.hidden){
+        panel.style.overflow='hidden';
+        var a=panel.animate([{height:oldHeight+'px',opacity:value?0:1},{height:(value?panel.scrollHeight:0)+'px',opacity:value?1:0}],{duration:value?250:210,easing:'cubic-bezier(.22,.61,.36,1)'});
+        panel.motion=a;a.onfinish=function(){if(panel.motion!==a)return;panel.hidden=!opened;panel.style.overflow='';panel.motion=null;};
+      }else {panel.hidden=!value;panel.style.overflow='';}
+    }
+    function close(focus){
+      if(focus||panel.contains(document.activeElement))trigger.focus({preventScroll:true});
+      if(closeHistoryElo)closeHistoryElo(false);
+      setOpen(false,true);
+      if(historyActionGame===g.id)historyActionGame=null;
+      if(closeHistoryActions===close)closeHistoryActions=null;
+    }
+    trigger.classList.toggle('active',opened);
+    if(opened)closeHistoryActions=close;
+    trigger.addEventListener('click',function(){
+      if(opened){close(true);return;}
+      if(closeHistoryActions)closeHistoryActions(false);
+      historyActionGame=g.id;closeHistoryActions=close;setOpen(true,true);
+    });
+    panel.addEventListener('keydown',function(e){
+      if(e.key==='Escape'&&!e.defaultPrevented){e.preventDefault();close(true);}
+    });
+    if(canEdit){
+      var controls=h('div','history-action-row');
+      var score=h('button','scbtn',scored?'Edit score':'Add score');
+      score.type='button';score.setAttribute('aria-expanded',String(histScore===g.id));score.setAttribute('aria-label',(scored?'Change':'Add')+' the score for this game');
+      score.addEventListener('click',function(){histScore=histScore===g.id?null:g.id;histIn=histScore===g.id;historyActionGame=g.id;renderHistory();var next=$('histList').querySelector('#'+CSS.escape(panel.id)+' .scbtn');if(next)next.focus({preventScroll:true});});
+      var flip=h('button','history-action','Switch winner');flip.type='button';flip.setAttribute('aria-label','Switch the winner of this game');
+      flip.addEventListener('click',function(){
+        if(busy||!P.canEdit(g.id))return;
+        busy=true;flip.disabled=true;
+        P.flipGame(g.id).then(function(res){
+          busy=false;flip.disabled=false;
+          if(!res.ok){toast(res.msg,true);return;}
+          toast('Winner switched');renderAll();renderResults(false);
+        });
+      });
+      var del=h('button','history-action history-action-danger','Remove');del.type='button';del.setAttribute('aria-label','Delete this game');del.setAttribute('aria-expanded','false');
+      var confirmation=h('div','history-delete-confirm');confirmation.hidden=true;confirmation.inert=true;
+      confirmation.appendChild(h('p',null,'Remove this game from match history and stats?'));
+      var yes=h('button','history-action history-action-danger','Confirm removal'),no=h('button','history-action','Cancel');
+      yes.type=no.type='button';confirmation.append(yes,no);
+      function showDelete(value){
+        confirmation.hidden=!value;confirmation.inert=!value;del.setAttribute('aria-expanded',String(value));
+        if(value&&!calm.matches&&confirmation.animate)confirmation.animate([{opacity:0,transform:'translateY(-5px)'},{opacity:1,transform:'none'}],{duration:200,easing:'ease-out'});
+      }
+      del.addEventListener('click',function(){if(!busy&&P.canEdit(g.id)){showDelete(confirmation.hidden);if(!confirmation.hidden)no.focus({preventScroll:true});}});
+      no.addEventListener('click',function(){showDelete(false);del.focus({preventScroll:true});});
+      yes.addEventListener('click',function(){
+        if(busy||!P.canEdit(g.id))return;
+        busy=true;yes.disabled=no.disabled=del.disabled=true;
+        P.deleteGame(g.id).then(function(res){
+          busy=false;yes.disabled=no.disabled=del.disabled=false;
+          if(!res.ok){toast(res.msg,true);return;}
+          historyActionGame=null;histScore=null;toast('Game deleted');renderAll();renderResults(false);
+        });
+      });
+      controls.append(score,flip,del);content.append(controls,confirmation);
+      if(histScore===g.id){
+        var hp=scorePanel(g,function(){histScore=null;renderHistory();},function(res){
+          var row=trigger.closest('.feed-match');
+          if(!row)return;
+          row.querySelectorAll('.feed-team').forEach(function(team){
+            var number=team.querySelector('.feed-team-score');
+            if(!number){number=h('strong','feed-team-score');team.querySelector('.feed-team-head').appendChild(number);}
+            number.textContent=String(res[team.dataset.side]);
+          });
+          score.textContent='Edit score';score.setAttribute('aria-label','Change the score for this game');
+        });content.appendChild(hp);
+        if(histIn){histIn=false;requestAnimationFrame(function(){if(hp.isConnected){slide(hp,true,function(){});popIn(Array.prototype.slice.call(hp.querySelectorAll('.sctile')));}});}
+      }
+    }
+    if(canRate)content.appendChild(historyEloControls(g));
+    return {trigger:trigger,panel:panel};
+  }
+
   function renderHistory() {
     var games = P.state().games.slice().sort(function (a, b) { return b.ts - a.ts; });
     var box = $('histList');
     if (closeHistoryElo) closeHistoryElo(false);
+    closeHistoryActions=null;
     box.innerHTML = '';
     $('histEmpty').hidden = games.length > 0;
     $('histHint').textContent = P.isAdmin()
-      ? 'Administrator mode: edit results or add scored pickup doubles to League Elo (ranking).'
-      : 'You can switch or delete your most recent game for ' + P.editMinutes() + ' minutes. Older results need an administrator.';
+      ? 'Administrator mode: open Match actions to edit results or manage League Elo (ranking).'
+      : 'Open Match actions to edit your most recent game for ' + P.editMinutes() + ' minutes. Older results need an administrator.';
     var lastDay = '';
     games.forEach(function (g) {
       var d = new Date(g.ts);
       var day = d.toLocaleDateString(undefined, { weekday: 'short', month: 'short', day: 'numeric' });
       if (day !== lastDay) { box.appendChild(h('div', 'day', day)); lastDay = day; }
       var win = g.winner, lose = win === 'a' ? 'b' : 'a';
-      var ws = g['score_' + win], ls = g['score_' + lose], scored = ws != null && ls != null;
-      var row = h('div', 'game');
-      var txt = h('div', 'txt');
-      var winners = h('span', 'w identity-history-team'); winners.appendChild(identityTeam(g[win], ' & '));
-      txt.append(winners, document.createTextNode(' beat '), identityTeam(g[lose], ' & '));
-      var meta = h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (scored ? ' \u00b7 ' + ws + '\u2013' + ls : ''));
-      var canRate = P.isAdmin() && Number.isSafeInteger(g.revision) && (g.canRate || g.rated);
-      if (canRate && g.rated) meta.append(document.createTextNode(' · '), h('span', 'history-rated', '✓ Rated'));
-      txt.appendChild(meta);
+      var scored = g['score_'+win] != null && g['score_'+lose] != null;
+      var row=h('div','game feed-match'),txt=h('div','txt'),metaRow=h('div','feed-match-meta');
+      var meta=h('small',null,(g.type==='doubles'?'Doubles':'Singles')+' · '+d.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}));
+      var canRate=P.isAdmin()&&Number.isSafeInteger(g.revision)&&(g.canRate||g.rated),canEdit=P.canEdit(g.id);
+      if(g.rated)meta.append(document.createTextNode(' · '),h('span','history-rated','✓ Rated'));
+      metaRow.appendChild(meta);
+      var controls=(canEdit||canRate)?historyActions(g,scored,canRate,canEdit):null;
+      if(controls)metaRow.appendChild(controls.trigger);
+      txt.append(metaRow,historyTeam(g,win,true,scored),historyTeam(g,lose,false,scored));
+      if(controls)txt.appendChild(controls.panel);
       row.appendChild(txt);
-      if (P.canEdit(g.id)) {
-        var scb = h('button', 'scbtn', scored ? 'Score' : '+ Score');
-        scb.type = 'button';
-        scb.setAttribute('aria-expanded', histScore === g.id ? 'true' : 'false');
-        scb.setAttribute('aria-label', (scored ? 'Change' : 'Add') + ' the score for this game');
-        scb.addEventListener('click', function () { histScore = histScore === g.id ? null : g.id; histIn = histScore === g.id; renderHistory(); });
-        row.appendChild(scb);
-        var flip = h('button', 'flip', FLIP);
-        flip.type = 'button';
-        flip.setAttribute('aria-label', 'Switch the winner of this game');
-        flip.addEventListener('click', function () {
-          if (busy) return;
-          busy = true;
-          P.flipGame(g.id).then(function (res) {
-            busy = false;
-            if (!res.ok) { toast(res.msg, true); return; }
-            toast('Winner switched');
-            renderAll(); renderResults(false);
-          });
-        });
-        row.appendChild(flip);
-        var del = h('button', null, TIMES);
-        del.type = 'button';
-        del.setAttribute('aria-label', 'Delete this game');
-        del.addEventListener('click', function () {
-          if (busy) return;
-          if (!window.confirm('Delete this game?')) return;
-          busy = true;
-          P.deleteGame(g.id).then(function (res) {
-            busy = false;
-            if (!res.ok) { toast(res.msg, true); return; }
-            toast('Game deleted');
-            renderAll(); renderResults(false);
-          });
-        });
-        row.appendChild(del);
-      }
-      if (canRate) {
-        row.classList.add('history-elo-game');
-        row.appendChild(historyEloControls(g));
-      }
-      box.appendChild(window.PB.social ? window.PB.social.wrap(row,g) : row);
-      if (histScore === g.id) {
-        var hp = scorePanel(g, function () { histScore = null; renderHistory(); });
-        box.appendChild(hp);
-        if (histIn) {
-          histIn = false;
-          slide(hp, true, function () {});
-          popIn(Array.prototype.slice.call(hp.querySelectorAll('.sctile')));
-        }
-      }
+      box.appendChild(window.PB.social?window.PB.social.wrap(row,g):row);
     });
+    if(!closeHistoryActions)historyActionGame=null;
     renderErrList();
   }
 
@@ -1620,7 +1675,7 @@
     if (tournament) tab = 'league';
     if (TABS.indexOf(tab) < 0) tab = 'play';
     if (wasFeed && tab !== 'feed' && closeHistoryElo) closeHistoryElo(false);
-    if (wasFeed && tab !== 'feed') histScore = null;
+    if (wasFeed && tab !== 'feed') { histScore = null; historyActionGame=null; closeHistoryActions=null; }
     setPop(false);
     var leagueSwitch = animate && current === 'league' && tab === 'league' && $('view-tournament').hidden === tournament;
     if (current !== tab) cancelDetailTransition();

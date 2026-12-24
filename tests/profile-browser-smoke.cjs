@@ -62,138 +62,141 @@ async function placeholderOpacity(input,value){
 }
 async function socialPhaseOne(){
  const target='pickup:fixture-game-5', keySelector='.social-card[data-social-key="'+target+'"]', apiTarget='/api/social?key='+encodeURIComponent(target);
- const first=await seedSession('social-first'), second=await seedSession('social-second');
+ const first=await seedSession('social-first'),second=await seedSession('social-second');
  await api('/api/account/profile',{action:'claim-roster',playerId:1,confirm:true},{cookie:first});
  await api('/api/account/profile',{action:'update',name:'Richard Fixture',appearance:{avatar:'preset:gc-smash-animated',font:'classic',color:'garnet'}},{cookie:first});
  await api('/api/account/profile',{action:'claim-roster',playerId:2,confirm:true},{cookie:second});
  const a=await context(390,'dark',first),p=a.page;
  await p.goto(origin+'/#play');await click(p,'.dock [data-tab=feed]');await visible(p,keySelector);
- const card=p.locator('#histList '+keySelector),reaction=card.locator(':scope > .social-bar [data-reaction="fire"]');
- await p.waitForFunction(()=>document.querySelector('#histList .social-reaction')?.getAttribute('aria-label')?.includes('reaction'));
- await reaction.click();await p.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="fire"]')?.getAttribute('aria-pressed')==='true',keySelector);
- const add=card.locator(':scope > .social-bar').getByRole('button',{name:'Add custom emoji reaction'});
- assert.equal(await card.locator(':scope > .social-emoji-picker input').count(),0,'picker is mounted lazily');
- const emoji=card.locator(':scope > .social-emoji-picker').getByRole('textbox',{name:'Your emoji'}), sendEmoji=card.locator(':scope > .social-emoji-picker').getByRole('button',{name:'React',exact:true});
- await add.click();await emoji.waitFor({state:'visible'});assert.equal(await add.getAttribute('aria-expanded'),'true');
+ const card=p.locator('#histList '+keySelector);
+ const pill=c=>c.locator(':scope > .social-bar .social-summary-pill');
+ const picker=c=>c.locator(':scope > .social-emoji-picker');
+ const pick=async c=>{await pill(c).click();await picker(c).waitFor({state:'visible'});};
+ const collapsed=async c=>{await picker(c).waitFor({state:'hidden'});assert.equal(await pill(c).getAttribute('aria-expanded'),'false');};
+ assert.equal(await picker(card).locator('input').count(),0,'choices mount lazily');
+ assert.equal(await card.locator(':scope > .social-bar .social-reaction').count(),0,'no clutter');
+ await pick(card);
+ const reaction=picker(card).locator('[data-reaction="fire"]');
+ await reaction.click();await collapsed(card);assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'fire');
+ assert.equal(await pill(card).locator('.social-summary-icons').textContent(),'🔥');
+ await pick(card);assert.equal(await reaction.getAttribute('aria-pressed'),'true');
+ const emoji=picker(card).getByRole('textbox',{name:'Your emoji'}),sendEmoji=picker(card).getByRole('button',{name:'React',exact:true});
  assert.equal(await emoji.getAttribute('placeholder'),'Choose Your Own');
- assert.equal(await emoji.evaluate(e=>getComputedStyle(e,'::placeholder').opacity),'1');
- await emoji.focus();await placeholderOpacity(emoji,0);
- await emoji.blur();await placeholderOpacity(emoji,1);
+ await emoji.focus();await placeholderOpacity(emoji,0);await emoji.blur();await placeholderOpacity(emoji,1);
  await emoji.fill('not an emoji');assert.equal(await sendEmoji.isEnabled(),false);
  await emoji.fill('🥳🥳');assert.equal(await sendEmoji.isEnabled(),false);
- await emoji.fill('👨‍👩‍👧‍👦');assert.equal(await sendEmoji.isEnabled(),true);
- if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(300);await card.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'emoji-picker-390.png')});}
- await sendEmoji.click();const custom=card.locator('[data-reaction="emoji:👨‍👩‍👧‍👦"]');
- await custom.waitFor({state:'visible'});await p.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="emoji:👨‍👩‍👧‍👦"]')?.getAttribute('aria-pressed')==='true',keySelector);
- assert.equal(await reaction.getAttribute('aria-pressed'),'false');await emoji.waitFor({state:'hidden'});
- await add.click();await card.getByRole('button',{name:'React with 🥳',exact:true}).click();const party=card.locator('[data-reaction="emoji:🥳"]');
- await party.waitFor({state:'visible'});assert.equal((await api(apiTarget)).summary.counts['emoji:🥳'],1);
- await party.click();await party.waitFor({state:'detached'});
- await add.click();await emoji.fill('🏳️‍🌈');await sendEmoji.click();
- const flag=card.locator('[data-reaction="emoji:🏳️‍🌈"]');await flag.waitFor({state:'visible'});
+ await emoji.fill('👨‍👩‍👧‍👦');await sendEmoji.click();await collapsed(card);
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:👨‍👩‍👧‍👦');
+ await pick(card);assert.equal(await picker(card).locator('[data-reaction="emoji:👨‍👩‍👧‍👦"]').getAttribute('aria-pressed'),'true');
+ await picker(card).getByRole('button',{name:'React with 🥳',exact:true}).click();await collapsed(card);
+ await pick(card);await picker(card).locator('[data-reaction="emoji:🥳"]').click();await collapsed(card);
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,null);
+ await pick(card);await emoji.fill('🏳️‍🌈');await sendEmoji.click();await collapsed(card);
  await card.locator('.social-toggle').click();await card.locator('textarea[aria-label="Write a comment"]').waitFor({state:'visible'});
  const message='<b>Nice rally!</b>';
- await card.locator('textarea[aria-label="Write a comment"]').fill(message);
- await card.getByRole('button',{name:'Post comment'}).click();
- await card.locator('.social-comment-body').filter({hasText:message}).waitFor({state:'visible'});
- assert.equal(await card.locator('.social-comment-body b').count(),0,'HTML should be literal');
- await card.getByRole('button',{name:'See who reacted'}).click();
- await card.locator('.social-reactor-list .profile-name').first().waitFor({state:'visible'});
- await card.locator('.social-reaction-title').filter({hasText:'🏳️‍🌈'}).waitFor({state:'visible'});
-
- const comment=card.locator('.social-comment-card'),commentFire=comment.locator('[data-reaction="fire"]');
- await commentFire.click();await p.waitForFunction(()=>document.querySelector('#histList .social-comment-card [data-reaction="fire"]')?.getAttribute('aria-pressed')==='true');
- assert.equal(await reaction.getAttribute('aria-pressed'),'false','comment and game reactions are independent');
- const commentAdd=comment.getByRole('button',{name:'Add custom emoji reaction'});
- const draftBox=card.locator('textarea[aria-label="Write a comment"]');
- await draftBox.fill('A draft to preserve');
- await add.click();await emoji.waitFor({state:'visible'});
- await commentAdd.click();await emoji.waitFor({state:'hidden'});
- const commentEmoji=comment.getByRole('textbox',{name:'Your emoji'});
- await commentEmoji.waitFor({state:'visible'});await checkOverflow(p,'comment picker 390');
- if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(300);await comment.evaluate(el=>el.scrollIntoView({block:'center'}));await delay(100);await comment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'comment-picker-390.png')});}
- await commentEmoji.focus();await placeholderOpacity(commentEmoji,0);
- await commentEmoji.blur();await placeholderOpacity(commentEmoji,1);
- await commentEmoji.fill('🥳');await comment.getByRole('button',{name:'React',exact:true}).click();
- await comment.locator('[data-reaction="emoji:🥳"]').waitFor({state:'visible'});
- assert.equal(await commentFire.getAttribute('aria-pressed'),'false');
- assert.equal(await comment.locator('[data-reaction="emoji:🥳"]').getAttribute('aria-pressed'),'true');
- assert.equal(await draftBox.inputValue(),'A draft to preserve');
- await draftBox.fill('');
- await comment.getByRole('button',{name:'See who reacted'}).click();
- await comment.locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
- await comment.getByRole('button',{name:'Hide reactions'}).click();
-
- assert.equal(await card.locator('.social-comment .player-identity').getAttribute('data-color'),'garnet');
- assert.equal(await card.locator('.social-comment .player-identity').getAttribute('data-font'),'classic');
- await card.getByRole('button',{name:'Edit',exact:true}).click();
- await card.locator('textarea[aria-label="Edit comment"]').fill('Excellent rally!');
- await card.getByRole('button',{name:'Save',exact:true}).click();
+ await card.locator('textarea[aria-label="Write a comment"]').fill(message);await card.getByRole('button',{name:'Post comment'}).click();
+ await card.locator('.social-comment-body').filter({hasText:message}).waitFor({state:'visible'});assert.equal(await card.locator('.social-comment-body b').count(),0);
+ await pick(card);await picker(card).getByRole('button',{name:'See who reacted'}).click();await picker(card).locator('.social-reaction-title').filter({hasText:'🏳️‍🌈'}).waitFor({state:'visible'});
+ const comment=card.locator('.social-comment-card');assert.equal(await picker(comment).locator('input').count(),0);
+ assert.equal(await card.locator('.social-comment-actions').isVisible(),false);
+ const draftBox=card.locator('textarea[aria-label="Write a comment"]');await draftBox.fill('A draft to preserve');
+ await pick(comment);await collapsed(card);
+ await picker(comment).locator('[data-reaction="fire"]').click();await collapsed(comment);
+ assert.equal(await pill(comment).locator('.social-summary-icons').textContent(),'🔥');
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:🏳️‍🌈');
+ await pick(comment);await checkOverflow(p,'comment picker 390');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await comment.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(350);await comment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-comment-picker-390.png')});}
+ const commentEmoji=picker(comment).getByRole('textbox',{name:'Your emoji'});
+ await commentEmoji.focus();await placeholderOpacity(commentEmoji,0);await commentEmoji.blur();await placeholderOpacity(commentEmoji,1);
+ await commentEmoji.fill('🥳');await picker(comment).getByRole('button',{name:'React',exact:true}).click();await collapsed(comment);
+ assert.equal(await draftBox.inputValue(),'A draft to preserve');await draftBox.fill('');
+ await pick(comment);await picker(comment).getByRole('button',{name:'See who reacted'}).click();await picker(comment).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
+ await picker(comment).getByRole('button',{name:'Done',exact:true}).click();await collapsed(comment);
+ assert.equal(await card.locator('.social-comment-head > .player-identity').getAttribute('data-color'),'garnet');
+ await comment.getByRole('button',{name:'Comment actions'}).click();await card.getByRole('button',{name:'Edit',exact:true}).click();
+ await card.locator('textarea[aria-label="Edit comment"]').fill('Excellent rally!');await card.getByRole('button',{name:'Save',exact:true}).click();
  await card.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
- if(process.env.DINK_SMOKE_SCREENSHOTS)await card.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'social-390.png')});
- await checkOverflow(p,'social history 390');
- // Same post in the signed-in player's collapsed Recent games.
- await route(p,'profile','#profile-linked');
- await click(p,'[data-section=recent] .profile-stat-toggle');
- const recent=p.locator('#profile-stats-recent '+keySelector);
- await recent.waitFor({state:'visible'});
- // Open state can survive navigation, but no duplicate thread or count.
+ await checkOverflow(p,'compact history 390');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await card.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(350);await card.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-thread-390.png')});}
+ await route(p,'profile','#profile-linked');await click(p,'[data-section=recent] .profile-stat-toggle');
+ const recent=p.locator('#profile-stats-recent '+keySelector);await recent.waitFor({state:'visible'});
  if(await recent.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await recent.locator('.social-toggle').click();
  await recent.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
- await recent.locator(':scope > .social-custom-row [data-reaction="emoji:🏳️‍🌈"]').waitFor({state:'visible'});
- await recent.locator('.social-comment-card [data-reaction="emoji:🥳"]').waitFor({state:'visible'});
+ assert.ok((await pill(recent).textContent()).includes('🏳️‍🌈'));assert.ok((await pill(recent.locator('.social-comment-card')).textContent()).includes('🥳'));
 
  const g=await context(320,'light',null,true),gp=g.page;await gp.goto(origin+'/#history');const gc=gp.locator('#histList '+keySelector);await gc.waitFor({state:'visible'});
  await gc.locator('.social-toggle').click();await gc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
- assert.equal(await gc.locator('textarea').count(),0);assert.equal(await gc.locator('.social-comment .social-actions button').count(),0);
- await gc.locator('.social-inner > .social-guest').getByRole('link',{name:'Go to Profile'}).waitFor({state:'visible'});
- await gc.locator('[data-reaction="emoji:🏳️‍🌈"]').waitFor({state:'visible'});
- await gc.locator('.social-comment-card').getByRole('button',{name:'Add custom emoji reaction'}).click();
- await gc.locator('.social-comment-card').getByRole('link',{name:'Go to Profile'}).waitFor({state:'visible'});
- await gc.locator('.social-comment-card [data-reaction="emoji:🥳"]').waitFor({state:'visible'});
- assert.equal(await gc.getByRole('textbox',{name:'Your emoji'}).count(),0);
-
+ assert.equal(await gc.locator('textarea').count(),0);assert.equal(await gc.locator('.social-comment-menu').count(),0);
+ await pick(gc.locator('.social-comment-card'));await picker(gc.locator('.social-comment-card')).getByRole('link',{name:'Go to Profile'}).waitFor({state:'visible'});
+ assert.equal(await picker(gc.locator('.social-comment-card')).getByRole('textbox',{name:'Your emoji'}).isVisible(),false);
+ await picker(gc.locator('.social-comment-card')).getByRole('button',{name:'See who reacted'}).click();
+ await picker(gc.locator('.social-comment-card')).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
  await checkOverflow(gp,'social guest320');
- if(process.env.DINK_SMOKE_SCREENSHOTS)await gc.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'social-320.png')});
- const b=await context(430,'light',second),bp=b.page;await bp.goto(origin+'/#feed');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
+ const b=await context(320,'light',second,true),bp=b.page;await bp.goto(origin+'/#feed');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
  await bc.locator('.social-toggle').click();await bc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
- assert.equal(await bc.getByRole('button',{name:'Edit',exact:true}).count(),0);
- // A linked second player can pick the same custom emoji at compact phone
- // width with Reduce Motion; counts aggregate and reselecting a preset replaces it.
- await bp.setViewportSize({width:320,height:900});await bp.emulateMedia({reducedMotion:'reduce'});
- await bc.locator(':scope > .social-bar').getByRole('button',{name:'Add custom emoji reaction'}).click();
- const otherEmoji=bc.locator(':scope > .social-emoji-picker').getByRole('textbox',{name:'Your emoji'});
- assert.equal(await otherEmoji.getAttribute('placeholder'),'Choose Your Own');
- await otherEmoji.fill('🏳️‍🌈');await checkOverflow(bp,'compact emoji picker');
- if(process.env.DINK_SMOKE_SCREENSHOTS)await bc.locator(':scope > .social-emoji-picker').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'emoji-picker-320.png')});
- await bc.locator(':scope > .social-emoji-picker').getByRole('button',{name:'React',exact:true}).click();
- await bp.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="emoji:🏳️‍🌈"] .social-count')?.textContent==='2',keySelector);
- await bc.locator(':scope > .social-bar [data-reaction="clap"]').click();await bp.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="clap"]')?.getAttribute('aria-pressed')==='true',keySelector);
- const bcComment=bc.locator('.social-comment-card');
- await bcComment.getByRole('button',{name:'Add custom emoji reaction'}).click();
- const bcEmoji=bcComment.getByRole('textbox',{name:'Your emoji'});
- await bcEmoji.waitFor({state:'visible'});await checkOverflow(bp,'compact comment picker');
+ await pick(bc);await picker(bc).getByRole('textbox',{name:'Your emoji'}).fill('🏳️‍🌈');await picker(bc).getByRole('button',{name:'React',exact:true}).click();await collapsed(bc);
+ assert.equal(await pill(bc).locator('.social-summary-label').textContent(),'2');
+ await pick(bc);await picker(bc).locator('[data-reaction="clap"]').click();await collapsed(bc);
+ const bcComment=bc.locator('.social-comment-card');await pick(bcComment);await checkOverflow(bp,'compact comment picker');
+ const bcEmoji=picker(bcComment).getByRole('textbox',{name:'Your emoji'});
  assert.equal(await bcEmoji.evaluate(e=>getComputedStyle(e,'::placeholder').transitionDuration),'0s');
- if(process.env.DINK_SMOKE_SCREENSHOTS){await bcComment.evaluate(el=>el.scrollIntoView({block:'center'}));await delay(100);await bcComment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'comment-picker-320.png')});}
- await bcComment.getByRole('button',{name:'React with 🥳',exact:true}).click();
- await bp.waitForFunction(()=>document.querySelector('#histList .social-comment-card [data-reaction="emoji:🥳"] .social-count')?.textContent==='2');
- await bcComment.locator('[data-reaction="emoji:🥳"]').click();
- await bp.waitForFunction(()=>document.querySelector('#histList .social-comment-card [data-reaction="emoji:🥳"] .social-count')?.textContent==='1');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await bcComment.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await bcComment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-comment-picker-320.png')});}
+ await picker(bcComment).getByRole('button',{name:'React with 🥳',exact:true}).click();await collapsed(bcComment);
+ assert.equal(await pill(bcComment).locator('.social-summary-label').textContent(),'2');
+ await pick(bcComment);await picker(bcComment).locator('[data-reaction="emoji:🥳"]').click();await collapsed(bcComment);
+ assert.equal(await pill(bcComment).locator('.social-summary-label').textContent(),'1');
  await checkOverflow(bp,'comment reaction light320');
- await checkOverflow(bp,'social linked430');
- // Password admin without a linked profile can moderate, never impersonate.
  await adminLogin(gp);await click(gp,'.dock [data-tab=feed]');await visible(gp,'#histList .social-card');
  const mod=gp.locator('#histList '+keySelector);
  if(await mod.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await mod.locator('.social-toggle').click();
- await mod.getByRole('button',{name:'Remove',exact:true}).waitFor({state:'visible'});
- assert.equal(await mod.locator('textarea').count(),0);
- await mod.getByRole('button',{name:'Remove',exact:true}).click();
- await mod.getByRole('button',{name:'Confirm removal'}).click();
+ await mod.locator('.social-comment-menu').click();await mod.getByRole('button',{name:'Remove',exact:true}).click();await mod.getByRole('button',{name:'Confirm removal'}).click();
  await mod.locator('.social-comment-body').waitFor({state:'detached'});
- assert.equal((await api(apiTarget)).summary.comments,0);
- assert.equal((await api(apiTarget)).summary.counts['emoji:🏳️‍🌈'],1);
+ assert.equal((await api(apiTarget)).summary.comments,0);assert.equal((await api(apiTarget)).summary.counts['emoji:🏳️‍🌈'],1);
  await a.c.close();await b.c.close();await g.c.close();
- console.log('PASS signed-in reactions, shared recent games, comments/edit, guest reads, password moderation, mobile layouts');
+ console.log('PASS compact game and comment reactions, independent counts, fade, guest list, moderation, and mobile layouts');
+}
+async function quietMatchActions(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false]]){
+   const v=await context(width,theme,null,reduce),p=v.page;await p.goto(origin+'/#feed');await visible(p,'#histList .feed-match');
+   await adminLogin(p);await click(p,'.dock [data-tab=feed]');await visible(p,'#histList .history-action-toggle');
+   const match=p.locator('#histList .feed-match').first(),menu=match.getByRole('button',{name:'Match actions'}),panel=match.locator('.history-actions');
+   assert.equal(await panel.isVisible(),false);assert.equal(await match.locator('.feed-team-players .profile-avatar').count(),4);
+   await checkOverflow(p,'quiet match '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(350);await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-feed-'+width+'.png')});}
+   await menu.click();await panel.waitFor({state:'visible'});assert.equal(await menu.getAttribute('aria-expanded'),'true');
+   assert.equal(await panel.getByRole('button',{name:'Switch the winner of this game'}).isVisible(),true);
+   const before=await match.locator('.feed-team-winner .profile-name').allTextContents();
+   await panel.getByRole('button',{name:'Switch the winner of this game'}).click();
+   await p.waitForFunction(before=>JSON.stringify(Array.from(document.querySelector('#histList .feed-match').querySelectorAll('.feed-team-winner .profile-name'),e=>e.textContent))!==JSON.stringify(before),before);
+   // Restore the fixture before other tests; verify the real server changed the winner.
+   await panel.getByRole('button',{name:'Switch the winner of this game'}).click();
+   await p.waitForFunction(before=>JSON.stringify(Array.from(document.querySelector('#histList .feed-match').querySelectorAll('.feed-team-winner .profile-name'),e=>e.textContent))===JSON.stringify(before),before);
+   await panel.getByRole('button',{name:'Change the score for this game'}).click();await visible(p,'#histList .history-actions .score');
+   await checkOverflow(p,'quiet score '+width);
+   await panel.locator('.scchips [data-low="4"]').click();
+   await p.waitForFunction(()=>document.querySelector('#histList .feed-match .feed-team:not(.feed-team-winner) .feed-team-score')?.textContent==='4');
+   await panel.locator('.sctop .dpill').click();await panel.locator('.score').waitFor({state:'detached'});
+   await panel.getByRole('button',{name:'Delete this game'}).click();await panel.getByRole('button',{name:'Confirm removal'}).waitFor({state:'visible'});
+   await panel.locator('.history-delete-confirm').getByRole('button',{name:'Cancel'}).click();
+   assert.equal(await panel.locator('.history-delete-confirm').isVisible(),false);
+   await menu.click();await panel.waitFor({state:'hidden'});
+   const id='fixture-quiet-remove-'+width;
+   await api('/api/games',{id,a:[1,2],b:[3,4],winner:'a',score_a:11,score_b:8});
+   await p.reload();await visible(p,'#histList .feed-match');
+   const extra=p.locator('.social-game').filter({has:p.locator('.social-card[data-social-key="pickup:'+id+'"]')});
+   await extra.getByRole('button',{name:'Match actions'}).click();
+   await extra.locator('.history-rating > .history-rate').click();
+   await extra.locator('.history-elo-apply').click();
+   await extra.locator('.history-rated').waitFor({state:'visible'});
+   await extra.locator('.history-rating > .history-rate').click();
+   await extra.locator('.history-elo-apply').click();
+   await extra.locator('.history-rated').waitFor({state:'detached'});
+   await extra.getByRole('button',{name:'Delete this game'}).click();
+   await extra.getByRole('button',{name:'Confirm removal'}).click();
+   await extra.waitFor({state:'detached'});
+   await v.c.close();
+   console.log('PASS quiet match, condensed actions, score, remove confirmation, mobile',width);
+ }
 }
 async function playerPickerGrid(){
  // Long names (including a long unbroken surname), styled animated
@@ -433,6 +436,7 @@ async function aboutGuide(){
  if(process.argv.includes('--dock-only')){await dockRootNavigation();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--feed-only')){await feedNavigation();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--quiet-only')){await quietMatchActions();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--social-only')){await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
@@ -625,8 +629,8 @@ async function aboutGuide(){
  await click(p,'#adminLogout');await p.locator('#admin-role-manager').waitFor({state:'hidden'});await visible(p,'#registration-trusted');await click(p,'#registration-approval');await textHas(p,'#registration-status','Private-code approval');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin.png')});
  await click(p,'#registration-history summary');await visible(p,'#registration-history-list .registration-history-row');await delay(270);await click(p,'#registration-history summary');await p.waitForFunction(()=>!document.querySelector('#registration-history').open);
- await click(p,'.dock [data-tab=feed]');await visible(p,'#histList .history-rate');
- await click(p,'#histList .history-rate');await visible(p,'.history-elo-apply');await click(p,'.history-elo-apply');
+ await click(p,'.dock [data-tab=feed]');const rateMatch=p.locator('#histList .feed-match:has(.history-rate)').first();await rateMatch.locator('.history-action-toggle').click();
+ await rateMatch.locator('.history-rating > .history-rate').click();await rateMatch.locator('.history-elo-apply').waitFor({state:'visible'});await rateMatch.locator('.history-elo-apply').click();
  await p.waitForFunction(()=>document.querySelector('#histList .history-rated'));
  await route(p,'tournament','#tp-today');await click(p,'#tp-today');await click(p,'#tp-shuffle');
  await p.locator('#tp-format').selectOption('knockout');await p.getByRole('button',{name:'Start tournament'}).click();

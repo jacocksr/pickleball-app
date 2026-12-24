@@ -16,7 +16,15 @@ ranking changes are included in this phase.
   independent of match reactions and other comments; a player may react once
   to each comment, change it, or tap it again to remove it. The custom entry
   placeholder fades away on focus and returns on blur (instant with Reduce
-  Motion).
+  Motion). Matches and comments show a compact reaction summary by default:
+  up to three active reaction types, the total count, and an ellipsis. Tap to
+  reveal the themed choices, additional emoji, custom input, and reactor list.
+  A selected reaction collapses the picker; reopen it to change or remove it.
+- The Feed displays winning and losing teams in compact score rows. Match
+  actions are behind an inline three-dot button visible only to authorized
+  editors; score, switch winner, deletion confirmation, and Elo controls
+  remain available. Comment edit/delete or moderator removal also live inside
+  a small actions disclosure.
 - Players can edit/delete their own comments. Both password administrators and
   currently delegated account administrators may remove inappropriate comments
   but cannot edit another player's words. Removal is confirmed inline.
@@ -59,7 +67,7 @@ only on interaction, not for every historical game.
 ## Verify
 
 `node --test tests/*.test.cjs` exercises the Worker against disposable SQLite.
-The focused browser suite is
+The compact Feed regression is `node tests/profile-browser-smoke.cjs --quiet-only`. The focused social browser suite is
 `node tests/profile-browser-smoke.cjs --social-only` (use `--webkit` for
 WebKit). It uses synthetic player sessions and no live accounts or databases.
 Before announcing the feature on main, verify with two real linked accounts on

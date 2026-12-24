@@ -98,3 +98,30 @@ html[data-theme=dark] .social-action.primary{color:#102018}
   .social-comment-card .social-emoji-input::placeholder{font-size:.73rem}
 }
 @media(prefers-reduced-motion:reduce){.social-emoji-input::placeholder{transition:none!important}}
+
+/* Quiet by default: actual engagement is visible, choices appear on demand. */
+.social-bar{gap:7px}
+.social-summary-pill{gap:6px;min-height:36px;padding:5px 10px;border-style:solid;border-color:var(--line);font-size:.8rem;font-weight:750;background:var(--card);color:var(--muted)}
+.social-summary-pill.has-mine,.social-summary-pill[aria-expanded=true]{border-color:var(--brand);background:var(--brand-soft);color:var(--ok)}
+.social-summary-icons{font-size:1rem;line-height:1.1;white-space:nowrap}
+.social-summary-label{white-space:nowrap;color:inherit}
+.social-summary-dots{font-size:1.1rem;line-height:.8;letter-spacing:.03em;transition:transform .2s var(--ease)}
+.social-summary-pill[aria-expanded=true] .social-summary-dots{transform:rotate(90deg)}
+.social-bar .social-toggle{min-height:36px;padding:5px 10px}
+.social-preset-row{display:flex;flex-wrap:wrap;gap:5px;margin:8px 0 0}
+.social-preset-row .social-reaction{flex:1 0 auto;min-width:29px}
+.social-picker-options[hidden],.social-picker-guest[hidden],.social-picker-reactors[hidden],.social-emoji-inner .social-who[hidden],.social-comment-actions[hidden]{display:none}
+.social-emoji-inner .social-who{margin:9px 0 0}
+.social-picker-reactors .social-reactors{margin:8px 0 0;border-bottom:0;padding:0}
+.social-picker-guest{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.social-picker-guest p{margin:0}
+.social-comment-menu{margin-inline-start:auto;border:1px solid var(--line);border-radius:999px;background:var(--card);color:var(--muted);font:inherit;font-weight:800;line-height:1;min-width:36px;min-height:34px;padding:5px 9px;cursor:pointer;transition:background .2s var(--ease),color .2s var(--ease),border-color .2s var(--ease)}
+.social-comment-menu[aria-expanded=true],.social-comment-menu:hover{border-color:var(--brand);color:var(--ok);background:var(--brand-soft)}
+.social-comment-actions{margin-top:6px}
+@media(max-width:360px){
+  .social-bar{gap:5px}
+  .social-summary-pill,.social-bar .social-toggle{padding:5px 8px;font-size:.76rem}
+  .social-summary-icons{font-size:.94rem}
+  .social-preset-row{gap:4px}
+  .social-preset-row .social-reaction{padding:4px 5px;min-width:28px}
+}

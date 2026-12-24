@@ -50,13 +50,13 @@
   function setViewer(v){if(v)viewer=v;}
   function count(n,word){return n+' '+word+(n===1?'':'s');}
   function reactionButton(c,s){
-    var b=button('social-reaction',null,function(){react(s,c[0],b);});
+    var b=button('social-reaction',null,function(){chooseEmoji(s,c[0],b);});
     b.dataset.reaction=c[0];b.dataset.label=c[2];b.title=c[2];
     var icon=el('span','social-emoji',c[1]);icon.setAttribute('aria-hidden','true');
     b.append(icon,el('span','social-count'));return b;
   }
   function paintCustom(card,s){
-    var row=card.querySelector(':scope > .social-custom-row'), all=customChoices(s.summary), shown=all.slice(0,6);
+    var row=card.querySelector('.social-emoji-picker .social-custom-row'), all=customChoices(s.summary), shown=all.slice(0,6);
     var mine=s.summary&&all.find(c=>c[0]===s.summary.mine);
     if(mine&&!shown.includes(mine))shown[shown.length-1]=mine;
     var more=all.length-shown.length, sig=JSON.stringify([shown.map(c=>c[0]),more]);
@@ -64,7 +64,7 @@
       var focus=row.contains(document.activeElement)?document.activeElement.dataset.reaction:null;
       row.replaceChildren(...shown.map(c=>reactionButton(c,s)));
       if(more){
-        var extra=button('social-action social-custom-more','+'+more+' more',function(){s.showReactors=true;if(s.parent)repaint(s,false);else toggle(s,true);});
+        var extra=button('social-action social-custom-more','+'+more+' more',function(){s.showReactors=true;repaint(s,false);if(!s.parent)load(s);});
         extra.setAttribute('aria-label','See '+more+' more emoji reactions');row.appendChild(extra);
       }
       row.dataset.signature=sig;
@@ -72,34 +72,66 @@
     }
     row.hidden=!all.length;
   }
+  function paintSummary(card,s){
+    var trigger=card.querySelector(':scope > .social-bar .social-add-emoji'), summary=s.summary;
+    var counts=summary?Object.entries(summary.counts).filter(([k,n])=>n>0):[];
+    counts.sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0]));
+    var total=counts.reduce((sum,r)=>sum+r[1],0), shown=counts.slice(0,3);
+    var mine=summary&&counts.find(r=>r[0]===summary.mine);
+    if(mine&&!shown.includes(mine))shown[shown.length-1]=mine;
+    var icons=trigger.querySelector('.social-summary-icons');
+    icons.textContent=total?shown.map(r=>describe(r[0])[1]).join(' '):'🙂';
+    trigger.querySelector('.social-summary-label').textContent=total?String(total):'React';
+    trigger.classList.toggle('has-reactions',!!total);
+    trigger.classList.toggle('has-mine',!!mine);
+    trigger.setAttribute('aria-label',(s.emojiOpen?'Hide':'Show')+' reactions'+(summary?', '+count(total,'reaction'):'')+(mine?', your reaction '+describe(mine[0])[1]:''));
+    trigger.setAttribute('aria-expanded',String(s.emojiOpen));
+    trigger.disabled=isBusy(s)||s.loading;
+  }
   function paintPicker(card,s){
-    var trigger=card.querySelector(':scope > .social-bar .social-add-emoji'), picker=card.querySelector(':scope > .social-emoji-picker');
-    trigger.setAttribute('aria-expanded',String(s.emojiOpen));trigger.disabled=isBusy(s)||s.loading;
-    // Don't create a dozen hidden buttons for every historical game. Mount
-    // the picker only for the game the player actually opens.
+    var picker=card.querySelector(':scope > .social-emoji-picker');
+    // Mount the options only after the compact summary is first tapped.
     if(!picker.firstElementChild){if(!s.emojiOpen)return;mountPicker(picker,s);}
     var input=picker.querySelector('input'), submit=picker.querySelector('[type=submit]'), hint=picker.querySelector('.social-emoji-hint');
+    var canPost=!!(viewer&&viewer.canPost);
+    picker.querySelector('.social-picker-options').hidden=!canPost;
+    var guest=picker.querySelector('.social-picker-guest');guest.hidden=canPost;
+    guest.querySelector('p').textContent=viewer&&viewer.signedIn?'Link your player to react.':'Sign in to react.';
+    guest.querySelector('a').textContent=viewer&&viewer.signedIn?'Link my player':'Go to Profile';
     if(input.value!==s.emojiDraft)input.value=s.emojiDraft;
     var kind=emojiKey(s.emojiDraft), invalid=!!s.emojiDraft.trim()&&!kind;
     submit.disabled=isBusy(s)||s.loading||!kind;input.setAttribute('aria-invalid',String(invalid));
     hint.textContent=invalid?'Choose just one emoji.':'Use your keyboard’s emoji key or paste an emoji.';
     hint.classList.toggle('error',invalid);
-    picker.querySelectorAll('.social-emoji-quick').forEach(b=>b.disabled=isBusy(s)||s.loading);
+    paintCustom(card,s);
+    picker.querySelectorAll('.social-reaction').forEach(function(b){
+      var kind=b.dataset.reaction,n=s.summary?(s.summary.counts[kind]||0):0;
+      b.querySelector('.social-count').textContent=n?String(n):'';
+      b.setAttribute('aria-pressed',String(!!s.summary&&s.summary.mine===kind));
+      b.setAttribute('aria-label',b.dataset.label+(s.summary?', '+count(n,'reaction'):''));
+      b.disabled=isBusy(s)||s.loading||!canPost;
+    });
+    picker.querySelectorAll('.social-emoji-quick').forEach(b=>b.disabled=isBusy(s)||s.loading||!canPost);
+    var who=picker.querySelector('.social-who'), list=picker.querySelector('.social-picker-reactors');
+    var has=s.summary&&Object.values(s.summary.counts).some(n=>n>0);
+    who.hidden=!has;who.textContent=s.showReactors?'Hide reactions':'See who reacted';
+    who.setAttribute('aria-expanded',String(!!has&&s.showReactors));
+    list.hidden=!has||!s.showReactors;
+    if(!list.hidden){
+      var reactors=s.parent?s.reactors:(s.thread&&s.thread.reactors);
+      list.replaceChildren(reactors?reactorList(s.summary,reactors):el('p','social-status','Loading reactions…'));
+    }else list.replaceChildren();
   }
   function paintToolbar(card,s){
     var summary=s.summary;
-    paintPicker(card,s);paintCustom(card,s);
-    card.querySelectorAll(':scope > .social-bar .social-reaction,:scope > .social-custom-row .social-reaction').forEach(function(b){
-      var kind=b.dataset.reaction, n=summary?(summary.counts[kind]||0):0;
-      b.querySelector('.social-count').textContent=n?String(n):'';
-      b.setAttribute('aria-pressed',String(!!summary&&summary.mine===kind));
-      b.setAttribute('aria-label',b.dataset.label+(summary?', '+count(n,'reaction'):''));
-      b.disabled=isBusy(s);
-    });
-    if(s.parent){paintCommentAux(card,s);return;}
+    paintSummary(card,s);paintPicker(card,s);
+    if(s.parent){
+      var commentStatus=card.querySelector(':scope > .social-inline-status');commentStatus.hidden=!s.error;commentStatus.textContent=s.error;
+      return;
+    }
     var toggle=card.querySelector('.social-toggle');
     toggle.setAttribute('aria-expanded',String(s.open));
-    toggle.querySelector('.social-comment-count').textContent=summary&&summary.comments?String(summary.comments):'';
+    toggle.querySelector('.social-comment-count').textContent=summary&&summary.comments?String(summary.comments):'Comment';
     toggle.setAttribute('aria-label',(s.open?'Hide':'Show')+' comments'+(summary?', '+count(summary.comments,'comment'):''));
     toggle.classList.toggle('active',s.open);
     var status=card.querySelector('.social-inline-status');status.hidden=s.open||!s.error;status.textContent=s.error;
@@ -117,27 +149,10 @@
     if(reactors.length<Object.values(summary.counts).reduce((a,b)=>a+b,0))people.appendChild(el('p','muted hint','Showing the most recent reactions.'));
     return people;
   }
-  function paintCommentAux(card,s){
-    var aux=card.querySelector(':scope > .social-comment-aux');
-    var who=aux.querySelector('.social-who');
-    var visible=s.summary&&Object.values(s.summary.counts).some(n=>n>0);
-    who.hidden=!visible;who.textContent=s.showReactors?'Hide reactions':'See who reacted';
-    who.setAttribute('aria-expanded',String(!!visible&&s.showReactors));
-    var list=aux.querySelector('.social-comment-reactors');list.hidden=!visible||!s.showReactors;
-    if(!list.hidden)list.replaceChildren(reactorList(s.summary,s.reactors));
-    else list.replaceChildren();
-    var prompt=aux.querySelector('.social-guest');prompt.hidden=!s.guestPrompt||!!(viewer&&viewer.canPost);
-    if(!prompt.hidden){prompt.querySelector('p').textContent=viewer&&viewer.signedIn?'Link your player to react.':'Sign in to react.';prompt.querySelector('a').textContent=viewer&&viewer.signedIn?'Link my player':'Go to Profile';}
-    var status=card.querySelector(':scope > .social-inline-status');status.hidden=!s.error;status.textContent=s.error;
-  }
   function commentControls(parent,c){
     var s=commentState(parent,c),card=el('div','social-comment-card');card.dataset.commentId=c.id;
     card.setAttribute('role','group');card.setAttribute('aria-label','Reactions to comment');
-    var aux=el('div','social-comment-aux'),who=button('social-who','See who reacted',function(){s.showReactors=!s.showReactors;repaint(s,false);});
-    var list=el('div','social-comment-reactors');list.hidden=true;
-    var prompt=el('div','social-guest');prompt.hidden=true;var a=el('a','social-action','Go to Profile');a.href='#profile';prompt.append(el('p','muted hint'),a);
-    aux.append(who,list,prompt);
-    mountReactionBar(card,s);card.appendChild(aux);paintToolbar(card,s);return card;
+    mountReactionBar(card,s);paintToolbar(card,s);return card;
   }
   function displayAuthor(a){return window.PB.identity.node({id:a.id||0,name:a.name},{compact:true});}
   function notice(panel,text,error){if(!text)return;var n=el('p','social-status'+(error?' error':''),text);n.setAttribute('role','status');panel.appendChild(n);}
@@ -172,13 +187,6 @@
     var inner=card.querySelector('.social-inner'), active=document.activeElement;
     var focus=inner.contains(active)&&active.matches('textarea')?{label:active.getAttribute('aria-label'),start:active.selectionStart,end:active.selectionEnd}:null;
     inner.replaceChildren();
-    if(s.summary&&Object.values(s.summary.counts).some(n=>n>0)){
-      var who=button('social-who',s.showReactors?'Hide reactions':'See who reacted',function(){s.showReactors=!s.showReactors;repaint(s,true);});
-      who.setAttribute('aria-expanded',String(s.showReactors));inner.appendChild(who);
-      if(s.showReactors&&s.thread){
-        inner.appendChild(reactorList(s.summary,s.thread.reactors));
-      }
-    }
     var head=el('div','social-thread-head');head.appendChild(el('strong',null,'Post-game banter'));head.appendChild(el('small','muted',s.summary?count(s.summary.comments,'comment'):''));inner.appendChild(head);
     if(!s.thread&&s.loading)notice(inner,'Loading the conversation…');
     if(s.thread){
@@ -193,10 +201,26 @@
           editActions.append(save,button('social-action','Cancel',function(){s.editId=null;s.editDraft='';repaint(s,true);}));article.appendChild(editActions);
         }else{
           article.appendChild(el('p','social-comment-body',c.body));
-          article.appendChild(commentControls(s,c));
+          var controls=commentControls(s,c);article.appendChild(controls);
           if(c.canEdit||c.canDelete){
-            var actions=el('div','social-actions');
-            if(c.canEdit)actions.appendChild(button('social-action','Edit',function(){if(s.commentStates.has(c.id))setEmojiOpen(s.commentStates.get(c.id),false,false);s.editId=c.id;s.editDraft=c.body;s.confirmId=null;repaint(s,true);cards(s).filter(n=>n.offsetWidth).at(0)?.querySelector('textarea[aria-label="Edit comment"]')?.focus();}));
+            var cs=commentState(s,c),actions=el('div','social-actions social-comment-actions');
+            var menu=button('social-comment-menu','···',function(){
+              cs.menuOpen=!cs.menuOpen;menu.setAttribute('aria-expanded',String(cs.menuOpen));
+              if(!cs.menuOpen&&s.confirmId===c.id){s.confirmId=null;repaint(s,true);return;}
+              if(actions.motion){actions.motion.cancel();actions.motion=null;}
+              actions.inert=!cs.menuOpen;
+              if(cs.menuOpen)actions.hidden=false;
+              if(!calm.matches&&actions.animate&&!actions.hidden){
+                var height=actions.scrollHeight,opening=cs.menuOpen;
+                actions.style.overflow='hidden';
+                var motion=actions.animate(opening?[{height:'0px',opacity:0},{height:height+'px',opacity:1}]:[{height:actions.getBoundingClientRect().height+'px',opacity:1},{height:'0px',opacity:0}],{duration:opening?200:170,easing:'ease-out'});
+                actions.motion=motion;motion.onfinish=function(){if(actions.motion!==motion)return;actions.hidden=!cs.menuOpen;actions.style.overflow='';actions.motion=null;};
+              }else{actions.hidden=!cs.menuOpen;actions.style.overflow='';}
+            });
+            menu.setAttribute('aria-label','Comment actions');menu.title='Comment actions';menu.setAttribute('aria-expanded',String(!!cs.menuOpen));
+            controls.querySelector(':scope > .social-bar').appendChild(menu);
+            actions.hidden=!cs.menuOpen;actions.inert=!cs.menuOpen;
+            if(c.canEdit)actions.appendChild(button('social-action','Edit',function(){setEmojiOpen(cs,false,false);cs.menuOpen=false;s.editId=c.id;s.editDraft=c.body;s.confirmId=null;repaint(s,true);cards(s).filter(n=>n.offsetWidth).at(0)?.querySelector('textarea[aria-label="Edit comment"]')?.focus();}));
             if(c.canDelete)actions.appendChild(button('social-action danger',c.canEdit?'Delete':'Remove',function(){s.confirmId=s.confirmId===c.id?null:c.id;s.editId=null;repaint(s,true);}));
             article.appendChild(actions);
           }
@@ -252,7 +276,7 @@
   }
   function toggle(s,open){
     s.open=open;
-    if(!open)s.commentStates.forEach(c=>setEmojiOpen(c,false,false));
+    if(!open)s.commentStates.forEach(c=>{setEmojiOpen(c,false,false);c.menuOpen=false;});
     cards(s).forEach(function(card){paintToolbar(card,s);revealPanel(card,s,true);});
     if(open)load(s);
   }
@@ -277,15 +301,14 @@
         if(trigger.disabled)requestAnimationFrame(function(){if(card.isConnected&&document.activeElement===document.body)trigger.focus({preventScroll:true});});
         else trigger.focus({preventScroll:true});
       }
-      paintPicker(card,s);revealEmoji(card,s,animate);
+      paintSummary(card,s);paintPicker(card,s);revealEmoji(card,s,animate);
     });
   }
   function openEmoji(s){
     if(isBusy(s)||s.loading)return;
-    if(s.parent&&(!viewer||!viewer.canPost)){s.guestPrompt=true;repaint(s,false);return;}
-    if(!viewer||!s.summary){load(s).then(function(){if(viewer&&viewer.canPost&&s.summary)setEmojiOpen(s,true,true);else toggle(s,true);});return;}
-    if(!viewer.canPost){toggle(s,true);return;}
-    setEmojiOpen(s,!s.emojiOpen,true);
+    if(s.emojiOpen){setEmojiOpen(s,false,true);return;}
+    if(!s.parent&&(!viewer||!s.summary)){load(s).then(function(){if(s.summary)setEmojiOpen(s,true,true);});return;}
+    setEmojiOpen(s,true,true);
   }
   function chooseEmoji(s,kind,b){
     if(!kind||isBusy(s))return;
@@ -294,6 +317,9 @@
   function mountPicker(picker,s){
     var inner=el('div','social-emoji-inner');
     var heading=el('div','social-emoji-heading');heading.append(el('strong',null,'Pick a reaction'),button('social-action social-emoji-close','Done',function(){setEmojiOpen(s,false,true);}));
+    var options=el('div','social-picker-options'),presets=el('div','social-preset-row');
+    choices.forEach(c=>presets.appendChild(reactionButton(c,s)));
+    options.append(presets,el('div','social-custom-row'));
     var quick=el('div','social-emoji-grid');
     quickEmoji.forEach(function(emoji){
       var b=button('social-emoji-quick',emoji,function(){chooseEmoji(s,emojiKey(emoji),b);});
@@ -305,12 +331,16 @@
     var submit=el('button','social-action primary','React');submit.type='submit';
     input.addEventListener('input',function(){s.emojiDraft=input.value;cards(s).forEach(c=>paintPicker(c,s));});
     form.addEventListener('submit',function(e){e.preventDefault();chooseEmoji(s,emojiKey(s.emojiDraft),submit);});
-    form.append(input,submit);inner.append(heading,quick,form,el('p','social-emoji-hint','Use your keyboard’s emoji key or paste an emoji.'));picker.appendChild(inner);
+    form.append(input,submit);options.append(quick,form,el('p','social-emoji-hint','Use your keyboard’s emoji key or paste an emoji.'));
+    var guest=el('div','social-picker-guest'), link=el('a','social-action','Go to Profile');link.href='#profile';guest.append(el('p','muted hint'),link);
+    var who=button('social-who','See who reacted',function(){s.showReactors=!s.showReactors;repaint(s,false);if(!s.parent&&s.showReactors)load(s);});
+    var list=el('div','social-picker-reactors');list.hidden=true;
+    inner.append(heading,options,guest,who,list);picker.appendChild(inner);
     picker.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();setEmojiOpen(s,false,true);}});
   }
   function reactComment(s,kind,b,done){
     if(isBusy(s)||s.parent.loading)return;
-    if(!viewer||!viewer.canPost){s.guestPrompt=true;repaint(s,false);return;}
+    if(!viewer||!viewer.canPost){setEmojiOpen(s,true,true);return;}
     var parent=s.parent,next=s.summary.mine===kind?null:kind,epoch=generation;
     if(!calm.matches&&b&&b.animate)b.animate([{transform:'scale(.94)'},{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:300,easing:'ease-out'});
     s.busy=true;parent.busy=true;parent.version++;s.error='';repaintCommentTree(parent);
@@ -352,16 +382,15 @@
   }).observe(document.body,{childList:true,subtree:true});
   function mountReactionBar(card,s){
     var bar=el('div','social-bar');
-    choices.forEach(c=>bar.appendChild(reactionButton(c,s)));
-    var add=button('social-add-emoji',null,function(){openEmoji(s);});
-    add.setAttribute('aria-label','Add custom emoji reaction');add.title='Add custom emoji reaction';
-    var addIcon=document.createElementNS('http://www.w3.org/2000/svg','svg');
-    addIcon.setAttribute('viewBox','0 0 24 24');addIcon.setAttribute('aria-hidden','true');
-    var addPath=document.createElementNS(addIcon.namespaceURI,'path');
-    addPath.setAttribute('d','M12 5v14M5 12h14');addIcon.appendChild(addPath);add.appendChild(addIcon);bar.appendChild(add);
+    var add=button('social-add-emoji social-summary-pill',null,function(){openEmoji(s);});
+    add.title='Reactions';
+    var icons=el('span','social-summary-icons','🙂'),label=el('span','social-summary-label','React');
+    icons.setAttribute('aria-hidden','true');label.setAttribute('aria-hidden','true');
+    var dots=el('span','social-summary-dots','…');dots.setAttribute('aria-hidden','true');
+    add.append(icons,label,dots);bar.appendChild(add);
     var status=el('p','social-inline-status social-status error');status.hidden=true;status.setAttribute('role','status');
     var picker=el('div','social-emoji-picker');picker.hidden=!s.emojiOpen;picker.inert=!s.emojiOpen;
-    card.append(bar,el('div','social-custom-row'),status,picker);return bar;
+    card.append(bar,status,picker);return bar;
   }
   function wrap(row,g){
     var key=keyFor(g);if(!key)return row;
