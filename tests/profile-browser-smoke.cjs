@@ -210,6 +210,35 @@ async function statsCardScrolling(){
  }
 }
 
+async function aboutGuide(){
+ const destinations=[['#play','#view-play'],['#stats','#view-stats'],['#league','#league-standings'],['#tournament','#view-tournament'],['#profile','#view-profile'],['#history','#more-history']];
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false],[1280,'dark',true]]){
+   const {c,page:p}=await context(width,theme,null,reduce);
+   await p.goto(origin+'/#more');await visible(p,'#about-card');
+   const about=p.locator('#about-card');
+   assert.equal(await about.locator('.about-feature').count(),destinations.length);
+   await textHas(p,'#about-card','About DINK Teams');
+   await textHas(p,'#about-card','Elo (ranking)');
+   await textHas(p,'#about-card','Linked players can react and comment');
+   const metrics=await about.evaluate(el=>{
+     const links=[...el.querySelectorAll('.about-feature')],r=el.getBoundingClientRect();
+     return {count:new Set(links.map(a=>Math.round(a.getBoundingClientRect().left))).size,
+       inside:links.every(a=>{const b=a.getBoundingClientRect();return b.left>=r.left&&b.right<=r.right&&a.scrollWidth<=a.clientWidth+1}),
+       motion:getComputedStyle(links[0]).transitionDuration};
+   });
+   assert.equal(metrics.count,width>=650?2:1);assert.ok(metrics.inside,JSON.stringify(metrics));
+   if(reduce)assert.equal(metrics.motion,'0s');
+   await checkOverflow(p,'about '+width+' '+theme);
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await about.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'about-'+width+'.png')});
+   for(const [href,target] of destinations){
+     await about.locator('a[href="'+href+'"]').click();
+     await p.waitForFunction(h=>location.hash===h,href);await visible(p,target);
+     await route(p,'more','#about-card');
+   }
+   await c.close();console.log('PASS About guide links, layout, and motion',width,theme);
+ }
+}
+
 (async()=>{
  worker=(await import(pathToFileURL(path.join(root,'src/entry.js')).href)).default;
  // Initialize guest-only runtime, then explicitly apply all six account files twice.
@@ -226,6 +255,7 @@ async function statsCardScrolling(){
    const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
    browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
  } else browser=await chromium.launch({headless:true});
+ if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--social-only')){await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
