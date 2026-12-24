@@ -142,8 +142,8 @@
   function decorate(li) {
     if (li.classList.contains('sw')) return;
     var rn = li.querySelector('.rname');
-    var nm = rn && rn.firstChild ? rn.firstChild.nodeValue : '';
-    var p = P.state().players.filter(function (x) { return x.name === nm; })[0];
+    var pid = rn && Number(rn.dataset.pid);
+    var p = P.state().players.find(function (x) { return x.id === pid; });
     if (!p) return;
     var old = li.querySelector('button.btn');
     if (old) old.remove();
@@ -157,10 +157,12 @@
     del.addEventListener('focus', function () { setOpen(front, true); });
     del.addEventListener('click', function () { act(front, p, del); });
     under.appendChild(del);
-    var ed = pill('Edit', 'sw-pill sw-edit');
-    ed.setAttribute('aria-label', 'Edit name for ' + p.name);
-    ed.addEventListener('click', function () { edit(front, p); });
-    front.appendChild(ed);
+    if (!p.nameLocked || P.isAdmin()) {
+      var ed = pill('Edit', 'sw-pill sw-edit');
+      ed.setAttribute('aria-label', 'Edit name for ' + p.name);
+      ed.addEventListener('click', function () { edit(front, p); });
+      front.appendChild(ed);
+    }
     li.appendChild(under);
     li.appendChild(front);
 

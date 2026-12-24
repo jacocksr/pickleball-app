@@ -16,6 +16,8 @@ It runs on a Cloudflare Worker with a D1 (SQLite) database. The website is plain
 | League (trophy) | View shared doubles Elo standings or open Tournament. |
 | More | Open History for logged games and errors, send feedback, download a copy, sign in as administrator, or reset the lineup. |
 
+See [Player account setup](docs/player-accounts.md) to enable the optional WorkOS pilot on the separate preview database.
+
 ## Match rules
 
 - Groups of 4 play doubles (2 vs 2).

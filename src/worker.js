@@ -1,4 +1,7 @@
 import { leagueStandings } from './league.js';
+import { accounts } from './accounts.js';
+import { isAdmin, isPasswordAdmin, isPlayerAdmin, isGrantedPlayer, REGISTRATION_SCHEMA, ADMIN_ROLE_SCHEMA } from './admin-access.js';
+import { PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, publicAppearance, sharedPhotoBytes } from './profile-style.js';
 
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
@@ -10,6 +13,7 @@ const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-or
 const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
 const HIDDEN = ['/src', '/wrangler', '/package', '/readme', '/.'];
 const SCHEMA = [
+  PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, REGISTRATION_SCHEMA, ADMIN_ROLE_SCHEMA,
   `CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, deleted_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER, score_a INTEGER, score_b INTEGER)`,
   `CREATE TABLE IF NOT EXISTS game_players(game_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), player_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(game_id, side, player_id))`,
@@ -68,16 +72,6 @@ async function creatorOf(req) {
 async function makeToken(env) {
   const exp = Date.now() + 12 * 3600 * 1000;
   return { token: exp + '.' + (await hmac(env.ADMIN_PASSWORD, 'dink-admin|' + exp)), expires: exp };
-}
-async function isAdmin(req, env) {
-  if (!env.ADMIN_PASSWORD) return false;
-  const h = req.headers.get('Authorization') || '';
-  if (h.slice(0, 7) !== 'Bearer ') return false;
-  const t = h.slice(7), i = t.indexOf('.');
-  if (i < 1) return false;
-  const exp = Number(t.slice(0, i));
-  if (!Number.isFinite(exp) || exp < Date.now()) return false;
-  return same(t.slice(i + 1), await hmac(env.ADMIN_PASSWORD, 'dink-admin|' + exp));
 }
 /* Anyone may fix or remove a logged error unless ERROR_EDIT is set to "creator". Administrators always may. */
 function errorsOpen(env) { return String(env.ERROR_EDIT || 'everyone').toLowerCase() !== 'creator'; }
@@ -321,11 +315,23 @@ async function correctTournamentResult(db, b) {
 }
 
 async function readData(db, req, env) {
-  const admin = await isAdmin(req, env);
+  const [passwordAdmin, playerAdmin] = await Promise.all([isPasswordAdmin(req, env), isPlayerAdmin(req, env)]);
+  const admin = passwordAdmin || playerAdmin;
   const gameColumns = 'g.id,g.ts,g.type,g.winner,g.score_a,g.score_b';
   const recentGames = ' WHERE g.deleted_at IS NULL ORDER BY g.ts DESC, g.id DESC LIMIT 3000';
+  const hasLinks = !!await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='player_account_links'").first();
+  const roster = hasLinks
+    ? `SELECT p.id,p.name,l.workos_user_id IS NOT NULL AS nameLocked,
+        COALESCE(v.avatar,o.avatar) AS avatar,COALESCE(v.font,o.font) AS font,COALESCE(v.color,o.color) AS color,
+        CASE WHEN v.avatar='photo' AND s.player_id IS NOT NULL THEN v.updated_at END AS photoRevision
+        FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id AND l.workos_user_id IS NOT NULL
+        LEFT JOIN player_profile_styles_v2 v ON v.workos_user_id=l.workos_user_id AND v.player_id=p.id
+        LEFT JOIN player_profile_styles o ON o.workos_user_id=l.workos_user_id AND o.player_id=p.id
+        LEFT JOIN player_profile_photo_sharing s ON s.workos_user_id=l.workos_user_id AND s.player_id=p.id
+        WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE`
+    : 'SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE';
   const res = await db.batch([
-    db.prepare('SELECT id,name FROM players WHERE deleted_at IS NULL ORDER BY name COLLATE NOCASE'),
+    db.prepare(roster),
     db.prepare(admin
       ? `SELECT ${gameColumns}, COALESCE(g.updated_at,g.created_at) AS revision, r.game_id IS NOT NULL AS rated,
           (${SCORED_DOUBLES} AND ${LEAGUE_DOUBLES_SIDES}) AS canRate
@@ -354,7 +360,11 @@ async function readData(db, req, env) {
   }
   const tournamentAvailable = await tournamentStorageReady(db);
   const tournamentGames = tournamentAvailable ? await readTournamentGames(db) : [];
-  return { players: res[0].results, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: admin, canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
+  const players = res[0].results.map(row => {
+    const appearance = publicAppearance(row);
+    return { id: row.id, name: row.name, ...(hasLinks ? { nameLocked: row.nameLocked } : {}), ...(appearance ? { appearance } : {}) };
+  });
+  return { players, games: games, tournamentGames: tournamentGames, tournamentAvailable: tournamentAvailable, errors: res[3].results, errorsOpen: errorsOpen(env), admin: admin, passwordAdmin, playerAdmin, canEdit: canEdit, editWindowMinutes: editWindow(env) / 60000, version: VERSION, serverTime: Date.now() };
 }
 
 /* ---------- League standings ---------- */
@@ -426,6 +436,18 @@ async function changeLeague(db, b) {
 }
 
 /* ---------- Writes ---------- */
+// Account migrations are optional on guest-only installations. Only clean
+// records while this specific soft deletion is still current in the batch.
+async function deletedPlayerCleanup(db, id, deletedAt) {
+  const tables = await db.prepare(`SELECT name FROM sqlite_master WHERE type='table'
+    AND name IN ('player_requests','player_account_links')`).all();
+  const names = new Set(tables.results.map(row => row.name));
+  return ['player_account_admins', 'player_profile_photo_sharing',
+    ...['player_requests', 'player_account_links'].filter(name => names.has(name))]
+    .map(table => db.prepare(`DELETE FROM ${table} WHERE player_id=?
+      AND EXISTS (SELECT 1 FROM players WHERE id=? AND deleted_at=?)`).bind(id, id, deletedAt));
+}
+
 async function addPlayer(db, b) {
   const name = cleanName(b.name), key = name.toLowerCase();
   let row = await db.prepare('SELECT id,name,deleted_at FROM players WHERE name_key=?').bind(key).first();
@@ -435,7 +457,12 @@ async function addPlayer(db, b) {
     await db.prepare('INSERT OR IGNORE INTO players(name,name_key,created_at) VALUES(?,?,?)').bind(name, key, Date.now()).run();
     row = await db.prepare('SELECT id,name,deleted_at FROM players WHERE name_key=?').bind(key).first();
   } else if (row.deleted_at) {
-    await db.prepare('UPDATE players SET deleted_at=NULL WHERE id=?').bind(row.id).run();
+    // Older deletions may still have a link. Never clear a guest's newly
+    // restored and re-claimed record if another request restored it first.
+    await db.batch([
+      ...await deletedPlayerCleanup(db, row.id, row.deleted_at),
+      db.prepare('UPDATE players SET deleted_at=NULL WHERE id=? AND deleted_at=?').bind(row.id, row.deleted_at)
+    ]);
   }
   return { ok: true, player: { id: row.id, name: row.name } };
 }
@@ -639,8 +666,18 @@ async function importData(db, b) {
 /* ---------- Router ---------- */
 async function api(request, env, url) {
   const db = env.DB, path = url.pathname;
+  const adminAccounts = path === '/api/admin/player-accounts';
+  const accountRoute = adminAccounts || path === '/api/account' || path.startsWith('/api/account/');
   if (request.method === 'GET') {
+    if (accountRoute) return accounts(request, env, url, null, adminAccounts && await isAdmin(request, env), need, json, cleanName, MAX_PLAYERS);
     if (path === '/api/data') return json(await readData(db, request, env));
+    if (path === '/api/player-avatar') {
+      const raw = url.searchParams.get('player'), id = Number(raw);
+      need(typeof raw === 'string' && /^[1-9][0-9]*$/.test(raw) && Number.isSafeInteger(id), 'Choose a player.');
+      const photo = await sharedPhotoBytes(db, id, url.searchParams.get('still') === '1');
+      if (!photo) return json({ error: 'Avatar not found' }, 404);
+      return new Response(photo.bytes, { headers: { 'Content-Type': photo.type, 'Cache-Control': 'no-store', ...SEC } });
+    }
     if (path === '/api/league') return json(await readLeague(db));
     if (path === '/api/league/report') {
       const raw = url.searchParams.get('player'), id = Number(raw);
@@ -665,10 +702,12 @@ async function api(request, env, url) {
   need(request.headers.get('Origin') === url.origin, 'Cross-origin or missing-origin write rejected.', 403);
   need((request.headers.get('Content-Type') || '').startsWith('application/json'), 'JSON required.', 415);
   const text = await request.text();
-  need(text.length <= (path === '/api/admin/import' ? 1500000 : 20000), 'Request too large.', 413);
+  need(text.length <= (path === '/api/admin/import' ? 1500000 : path === '/api/account/profile' ? 90000 : 20000), 'Request too large.', 413);
   let b;
   try { b = text ? JSON.parse(text) : {}; } catch (e) { throw new HttpError(400, 'Invalid JSON.'); }
   need(b && typeof b === 'object', 'Invalid request.');
+
+  if (accountRoute) return accounts(request, env, url, b, adminAccounts && await isAdmin(request, env), need, json, cleanName, MAX_PLAYERS);
 
   if (path === '/api/admin/login') {
     need(env.ADMIN_PASSWORD, 'The administrator password has not been set up yet.', 503, 'NO_ADMIN');
@@ -707,7 +746,18 @@ async function api(request, env, url) {
   if (path === '/api/admin/player/delete') {
     const id = Number(b.id);
     need(Number.isInteger(id), 'Invalid player.');
-    await db.batch([db.prepare('UPDATE players SET deleted_at=? WHERE id=?').bind(Date.now(), id), audit(db, 'admin', 'delete-player', null, { id: id })]);
+    const passwordAdmin = await isPasswordAdmin(request, env);
+    need(passwordAdmin || !await isGrantedPlayer(db, id), 'Use the administrator password to remove an administrator’s player.', 403, 'PASSWORD_ADMIN');
+    const guard = passwordAdmin ? '1=1' : `NOT EXISTS(SELECT 1 FROM player_account_admins a
+      JOIN player_account_links l ON a.player_id=l.player_id AND a.workos_user_id=l.workos_user_id AND a.linked_at=l.linked_at
+      WHERE a.player_id=?)`;
+    const now = Date.now();
+    const [result] = await db.batch([
+      db.prepare('UPDATE players SET deleted_at=? WHERE id=? AND deleted_at IS NULL AND ' + guard).bind(now,id,...(passwordAdmin ? [] : [id])),
+      db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,'admin','delete-player',NULL,? WHERE changes()=1").bind(now,JSON.stringify({ id })),
+      ...await deletedPlayerCleanup(db, id, now)
+    ]);
+    need(result.meta.changes === 1, 'The player or administrator access changed. Refresh and try again.', 409);
     return json({ ok: true });
   }
   return json({ error: 'Not found' }, 404);

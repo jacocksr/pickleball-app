@@ -1,0 +1,14 @@
+[
+  {"id":"gc-smash","label":"Gamecock Smash"},
+  {"id":"gc-smash-animated","label":"Gamecock Smash","format":"gif","animated":true},
+  {"id":"dinkalot-animated-still","label":"Sir Dink-A-Lot"},
+  {"id":"dinkalot-animated","label":"Sir Dink-A-Lot","format":"gif","animated":true},
+  {"id":"dyed","label":"Do You Even Dink?!"},
+  {"id":"dyed-animated","label":"Do You Even Dink?!","format":"gif","animated":true},
+  {"id":"in-a-pickle-animated-still","label":"In a Pickle"},
+  {"id":"in-a-pickle-animated","label":"In a Pickle","format":"gif","animated":true},
+  {"id":"smashsquatch-animated-still","label":"Smashquatch"},
+  {"id":"smashsquatch-animated","label":"Smashquatch","format":"gif","animated":true},
+  {"id":"tiger-netmag-animated-still","label":"Net Magnet"},
+  {"id":"tiger-netmag-animated","label":"Net Magnet","format":"gif","animated":true}
+]

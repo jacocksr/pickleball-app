@@ -22,7 +22,7 @@
   function blankRotation() { return { singles: {}, lastSingles: [], lastPartners: {} }; }
 
   function blank() {
-    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, rotation: blankRotation(), courts: 0, twoOne: false, round: null, players: [], games: [], tournamentGames: [], tournamentAvailable: false, errors: [], errorsOpen: true, admin: null, adminOn: false, editId: null, windowMin: 120 };
+    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, rotation: blankRotation(), courts: 0, twoOne: false, round: null, players: [], games: [], tournamentGames: [], tournamentAvailable: false, errors: [], errorsOpen: true, admin: null, adminOn: false, passwordAdmin: false, playerAdmin: false, editId: null, windowMin: 120 };
   }
 
   function load() {
@@ -108,7 +108,7 @@
   function refresh() {
     return api('/api/data').then(function (d) {
       var live = {};
-      S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, here: !!S.here[p.id] }; });
+      S.players = d.players.map(function (p) { live[p.id] = 1; return { id: p.id, name: p.name, nameLocked: !!p.nameLocked, appearance: p.appearance || null, here: !!S.here[p.id] }; });
       Object.keys(S.here).forEach(function (k) { if (!live[k]) delete S.here[k]; });
       S.games = d.games;
       S.tournamentGames = Array.isArray(d.tournamentGames) ? d.tournamentGames : [];
@@ -118,7 +118,9 @@
       S.editId = d.canEdit || null;
       S.windowMin = d.editWindowMinutes || 120;
       S.adminOn = !!d.admin;
-      if (S.admin && !d.admin) S.admin = null;
+      S.passwordAdmin = d.passwordAdmin === true || (d.passwordAdmin === undefined && !!S.admin && !!d.admin);
+      S.playerAdmin = d.playerAdmin === true;
+      if (S.admin && !S.passwordAdmin) S.admin = null;
       reconcile();
       save();
       failing = false;
@@ -134,10 +136,10 @@
     function gameKey(g) { return g.id + ':' + g.winner + ':' + g.score_a + '-' + g.score_b + ':' +
       g.a.concat(g.b).map(function (p) { return p.id + ':' + p.name; }).join(',') +
       ':' + g.revision + ':' + g.rated + ':' + g.canRate; }
-    return S.players.map(function (p) { return p.id + ':' + p.name; }).join(',') + '|' +
+    return S.players.map(function (p) { return p.id + ':' + p.name + ':' + !!p.nameLocked + ':' + JSON.stringify(p.appearance || null); }).join(',') + '|' +
       S.games.map(gameKey).join('|') + '|' + S.tournamentGames.map(gameKey).join('|') + '|' +
       S.tournamentAvailable + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') +
-      '|' + S.adminOn + '|' + S.editId;
+      '|' + S.adminOn + '|' + S.passwordAdmin + '|' + S.playerAdmin + '|' + S.editId;
   }
 
   function shareTournament(payload) {
@@ -537,7 +539,7 @@
       if (out.byType[g.type]) out.byType[g.type][won ? 'w' : 'l']++;
       if (g.score_a != null && g.score_b != null) { out.sc++; out.pf += g['score_' + side]; out.pa += g['score_' + other]; }
       out.last = g.ts;
-      out.recent.unshift({ ts: g.ts, type: g.type, source: g.source || 'pickup', won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm) });
+      out.recent.unshift({ ts: g.ts, type: g.type, source: g.source || 'pickup', won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm), partners: g[side].filter(function (p) { return p.id !== id; }), opponents: g[other] });
     });
     out.recent = out.recent.slice(0, 5);
     out.pct = out.g ? out.w / out.g : 0;
@@ -594,12 +596,12 @@
   function adminLogin(pw) {
     return api('/api/admin/login', { password: pw }).then(function (r) {
       S.admin = { token: r.token, expires: r.expires };
-      S.adminOn = true;
+      S.adminOn = true; S.passwordAdmin = true;
       save();
       return refresh();
     }).then(function () { return { ok: true }; }).catch(fail);
   }
-  function adminLogout() { S.admin = null; S.adminOn = false; save(); return refresh(); }
+  function adminLogout() { S.admin = null; S.passwordAdmin = false; S.adminOn = S.playerAdmin; save(); return refresh(); }
 
   function sendImport(d) {
     return api('/api/admin/import', { players: d.players || [], games: d.games || [] }).then(function (r) {
@@ -635,6 +637,11 @@
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsRange: statsRange, statsErrors: statsErrors,
     shareTournament: shareTournament,
+    account: function () { return api('/api/account'); },
+    accountProfile: function (payload) { return api('/api/account/profile', payload); },
+    accountClaim: function (token, confirm) { return api('/api/account/claim', { token: token, confirm: confirm }); },
+    accountSignOut: function () { return api('/api/account/sign-out', {}); },
+    accountAdmin: function (payload) { return api('/api/admin/player-accounts', payload); },
     league: function () { return api('/api/league'); },
     leagueReport: function (id) { return api('/api/league/report?player=' + encodeURIComponent(id)); },
     leagueReview: function (range) { return api('/api/admin/league?start=' + range.start + '&end=' + range.end); },
@@ -644,7 +651,7 @@
     adminTournamentChange: function (payload) { return api('/api/admin/tournaments/results', payload); },
     newTournamentId: function () { return rid(16); },
     winnerPoints: winnerPoints, setScore: setScore, clearScore: clearScore,
-    isAdmin: function () { return S.adminOn; }, editMinutes: function () { return S.windowMin; },
+    isAdmin: function () { return S.adminOn; }, isPasswordAdmin: function () { return S.passwordAdmin; }, isPlayerAdmin: function () { return S.playerAdmin; }, editMinutes: function () { return S.windowMin; },
     adminLogin: adminLogin, adminLogout: adminLogout, importBackup: importBackup, importLocalOld: importLocalOld, exportJSON: exportJSON
   } };
 })();

@@ -44,7 +44,7 @@
     var startDay = date.format(history[0].ts), endDay = date.format(latest.ts);
     cap.append(el('h3', null, 'Rating trend'), el('p', 'muted', startDay === endDay ? startDay : startDay + ' to ' + endDay));
     var chart = el('div', 'elo-chart');
-    var description = 'Elo began at ' + fmt(first) + ' and ended at ' + fmt(latest.elo) + ' after ' + history.length + ' rated ' + (history.length === 1 ? 'game.' : 'games.');
+    var description = 'Elo (ranking) began at ' + fmt(first) + ' and ended at ' + fmt(latest.elo) + ' after ' + history.length + ' rated ' + (history.length === 1 ? 'game.' : 'games.');
     chart.setAttribute('role', 'img');
     chart.setAttribute('aria-label', description);
     var axes = el('div', 'elo-chart-axis');
@@ -75,7 +75,7 @@
     chart.append(axes, plot);
     var labels = el('div', 'elo-chart-labels');
     labels.append(el('span', null, 'Start'), el('span', null, 'Game ' + fmt(history.length)));
-    var key = el('p', 'elo-chart-key', fmt(first) + ' starting Elo');
+    var key = el('p', 'elo-chart-key', fmt(first) + ' starting Elo (ranking)');
     card.append(cap, chart, labels, key);
     return card;
   }
@@ -87,7 +87,7 @@
     table.setAttribute('aria-label', 'Rated games, latest first. Scores are shown from this player’s side.');
     var head = el('thead');
     var header = el('tr');
-    ['Date (ET)', 'Result', 'Elo +/−', 'Elo'].forEach(function (label) {
+    ['Date (ET)', 'Result', 'Elo (ranking) +/−', 'Elo (ranking)'].forEach(function (label) {
       var th = el('th', null, label);
       th.scope = 'col';
       header.appendChild(th);
@@ -124,11 +124,11 @@
     return history;
   }
 
-  function render(data) {
-    title.textContent = data.name;
+  function render(data, id) {
+    title.replaceChildren(window.PB.identity.node({ id: id, name: data.name }));
     var p = data.player;
     if (!p) {
-      content.appendChild(el('p', 'elo-no-games', 'No rated games yet. Your Elo and chart will appear after an administrator adds a scored pickup doubles game to League ratings.'));
+      content.appendChild(el('p', 'elo-no-games', 'No rated games yet. Your Elo (ranking) and chart will appear after an administrator adds a scored pickup doubles game to League ratings.'));
       return;
     }
     var latest = data.history[data.history.length - 1];
@@ -138,7 +138,7 @@
     hero.id = 'elo-current-scorecard';
     var summary = el('div', 'elo-score-main');
     var rating = el('div', null);
-    rating.append(el('p', 'stat-report-kicker', 'Current Elo'), el('strong', 'elo-score', fmt(p.elo)));
+    rating.append(el('p', 'stat-report-kicker', 'Current Elo (ranking)'), el('strong', 'elo-score', fmt(p.elo)));
     var tags = el('div', 'elo-tags');
     if (p.provisional) tags.appendChild(el('span', 'elo-tag', 'Provisional'));
     tags.appendChild(el('span', 'elo-tag' + tone(net), signed(net) + ' since start'));
@@ -147,7 +147,7 @@
     metric(metrics, 'Rated games', fmt(p.games));
     metric(metrics, 'Rated record', p.wins + ' W · ' + p.losses + ' L');
     metric(metrics, 'Win rate', Math.round(100 * p.wins / p.games) + '%');
-    metric(metrics, 'Peak Elo', fmt(peak));
+    metric(metrics, 'Peak Elo (ranking)', fmt(peak));
     hero.append(makeFoil(), summary, metrics);
     var note = p.provisional
       ? 'Provisional until 10 rated games across 3 play dates with 3 partners. So far: ' + p.games + ' games, ' + p.sessions + ' dates, ' + p.partners + ' partners.'
@@ -166,7 +166,7 @@
       if (run !== serial || !dialog.open) return;
       if (!data || typeof data.name !== 'string' || !Array.isArray(data.history)) throw new Error('Report is unavailable.');
       status.textContent = '';
-      render(data);
+      render(data, id);
     }).catch(function () {
       if (run !== serial || !dialog.open) return;
       status.textContent = 'Couldn’t load this report.';
@@ -342,14 +342,14 @@
     button.type = 'button';
     icon.setAttribute('aria-hidden', 'true');
     arrow.setAttribute('aria-hidden', 'true');
-    button.setAttribute('aria-label', 'View Elo report');
+    button.setAttribute('aria-label', 'View Elo (ranking) report');
     button.setAttribute('aria-describedby', scope.id);
     button.setAttribute('aria-haspopup', 'dialog');
-    label.append(el('strong', null, 'View Elo report'), scope);
+    label.append(el('strong', null, 'View Elo (ranking) report'), scope);
     button.append(makeFoil(), icon, label, arrow);
     button.addEventListener('click', function () {
       launchButton = button.id;
-      title.textContent = name;
+      title.replaceChildren(window.PB.identity.node({ id: id, name: name }));
       dialog.showModal();
       syncGold();
       dialog.scrollTop = 0;

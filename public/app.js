@@ -1,7 +1,7 @@
 (function () {
   'use strict';
   var P = window.PB.store;
-  var TABS = ['players', 'stats', 'play', 'league', 'more'];
+  var TABS = ['profile', 'players', 'stats', 'play', 'league', 'more'];
   var TIMES = String.fromCharCode(215);
   var FLIP = String.fromCharCode(0x21C4);
   var MEDALS = [0x1F947, 0x1F948, 0x1F949].map(function (c) { return String.fromCodePoint(c); });
@@ -33,6 +33,12 @@
     if (cls) e.className = cls;
     if (text != null) e.textContent = text;
     return e;
+  }
+  function identity(p, compact) { return window.PB.identity.node(p, { compact: !!compact }); }
+  function identityTeam(list, sep) { return window.PB.identity.team(list, sep, { compact: true }); }
+  function rosterTint(root, identityNode) {
+    root.classList.add('profile-identity', 'identity-roster-chip');
+    root.dataset.color = identityNode.dataset.color;
   }
   function names(list) { return list.map(function (p) { return p.name; }).join(' & '); }
   function count(n, one, many) { return n + ' ' + (n === 1 ? one : many); }
@@ -160,7 +166,7 @@
     var next = {};
     here.forEach(function (p) {
       var li = h('li', 'chip' + (seen[p.id] ? '' : ' new'));
-      li.appendChild(h('span', null, p.name));
+      var ident = identity(p); rosterTint(li, ident); li.appendChild(ident);
       var b = h('button', null, TIMES);
       b.type = 'button';
       b.setAttribute('aria-label', 'Remove ' + p.name + ' from today');
@@ -181,7 +187,7 @@
     var regs = $('regulars');
     regs.innerHTML = '';
     away.forEach(function (p) {
-      var b = h('button', 'reg', '+ ' + p.name);
+      var b = h('button', 'reg'); var ident = identity(p, true); rosterTint(b, ident); b.append(document.createTextNode('+ '), ident);
       b.type = 'button';
       b.addEventListener('click', function () {
         var r = P.setHere(p.id, true);
@@ -354,7 +360,7 @@
 
   function pickBtn(p) {
     var on = picked === p.id;
-    var b = h('button', 'btn small ' + (on ? 'primary' : 'ghost'), p.name);
+    var b = h('button', 'btn small ' + (on ? 'primary' : 'ghost')); b.appendChild(identity(p, true));
     b.type = 'button';
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.addEventListener('click', function () {
@@ -444,7 +450,7 @@
       var t = h('div', 'sctile ' + side + (g.winner === side ? ' win' : ''));
       nums[side] = h('span', 'scn', g['score_' + side] == null ? '\u2013' : String(g['score_' + side]));
       t.appendChild(nums[side]);
-      t.appendChild(h('small', null, names(g[side])));
+      var participants = h('small'); participants.appendChild(identityTeam(g[side], ' & ')); t.appendChild(participants);
       tiles.appendChild(t);
       if (k === 0) tiles.appendChild(h('span', 'scdash', '\u2013'));
     });
@@ -582,7 +588,7 @@
 
   function errPlayerBtn(p, today) {
     var n = today[p.id] || 0, open = errPick === p.id;
-    var b = h('button', 'btn small errp' + (open ? ' on' : ''), p.name);
+    var b = h('button', 'btn small errp' + (open ? ' on' : '')); b.appendChild(identity(p, true));
     b.type = 'button';
     b.setAttribute('aria-expanded', open ? 'true' : 'false');
     b.setAttribute('aria-label', 'Log an error for ' + p.name + (n ? '. ' + count(n, 'error', 'errors') + ' today.' : '.'));
@@ -676,7 +682,7 @@
       ['a', 'b'].forEach(function (side, k) {
         if (m.type === 'twoone') {
           var col = h('div', 'side ' + side);
-          m[side].forEach(function (p) { col.appendChild(h('span', null, p.name)); });
+          m[side].forEach(function (p) { col.appendChild(identity(p, true)); });
           sides.appendChild(col);
           if (k === 0) sides.appendChild(h('div', 'vs', 'vs'));
           return;
@@ -687,7 +693,7 @@
         b.id = 'play-match-' + i + '-' + side;
         b.setAttribute('aria-pressed', m.winner === side ? 'true' : 'false');
         b.setAttribute('aria-label', names(m[side]) + (m.winner === side ? ', winner. Tap to undo.' : '. Tap if they won.'));
-        m[side].forEach(function (p) { b.appendChild(h('span', null, p.name)); });
+        m[side].forEach(function (p) { b.appendChild(identity(p, true)); });
         if (m.winner === side) b.appendChild(h('span', 'tag', '✓ Winner'));
         b.addEventListener('click', function (e) {
           var keyboard = e.detail === 0;
@@ -720,8 +726,10 @@
       if (animate) c.style.animationDelay = Math.min(r.matches.length, 12) * 90 + 'ms';
       var one = r.waiting.length === 1;
       c.appendChild(h('h3', null, r.courts > 0 ? 'Waiting' : 'Sitting out'));
-      if (one) c.appendChild(h('p', null, r.waiting[0].name + (r.courts > 0 ? ' waits this round and plays next.' : ' rests this round.')));
-      else c.appendChild(h('p', null, 'In line, first up first: ' + r.waiting.map(function (p) { return p.name; }).join(', ') + '.'));
+      var waiting = h('p');
+      if (one) waiting.append(identity(r.waiting[0], true), document.createTextNode(r.courts > 0 ? ' waits this round and plays next.' : ' rests this round.'));
+      else waiting.append(document.createTextNode('In line, first up first: '), identityTeam(r.waiting, ', '), document.createTextNode('.'));
+      c.appendChild(waiting);
       box.appendChild(c);
     }
     if (scoreFresh) {
@@ -755,7 +763,7 @@
       sw.appendChild(cb);
       sw.appendChild(h('span', 'slider'));
       li.appendChild(sw);
-      var nm = h('div', 'rname', p.name);
+      var nm = h('div', 'rname'); nm.appendChild(identity(p));
       nm.setAttribute('role', 'button');
       nm.tabIndex = 0;
       nm.setAttribute('data-pid', String(p.id));
@@ -895,9 +903,9 @@
   }
 
   /* The error bars for one player. The list of individual errors only shows while the name is being edited. */
-  function fillErrs(c, d, id, showLog, day) {
+  function fillErrs(c, d, id, showLog, day, omitHeading) {
     c.innerHTML = '';
-    c.appendChild(h('div', 'dsec', 'Errors'));
+    if (!omitHeading) c.appendChild(h('div', 'dsec', 'Errors'));
     if (!d.e) {
       c.appendChild(h('p', 'muted', 'No errors logged.'));
       return;
@@ -925,12 +933,61 @@
     c.appendChild(log);
   }
 
+  // Personal stats use page scrolling rather than the compact shared-stat list.
+  // Keep disclosure choices across data refreshes, but use fresh defaults for a
+  // different linked player (or a full page reload).
+  var profileSectionOwner = null, profileSectionPrefs = {};
+  function profileStatSection(box, key, label, defaultOpen, total) {
+    var section = h('section', 'profile-stat-section');
+    section.dataset.section = key;
+    var heading = h('h3', 'profile-stat-heading');
+    var button = h('button', 'profile-stat-toggle');
+    var title = h('span', 'profile-stat-label', label);
+    button.type = 'button';
+    button.append(title);
+    if (total !== undefined) {
+      var badge = h('span', 'profile-stat-count', String(total));
+      badge.setAttribute('aria-label', count(total, key === 'errors' ? 'error' : 'recent game', key === 'errors' ? 'errors' : 'recent games'));
+      button.appendChild(badge);
+    }
+    var icon = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    icon.setAttribute('viewBox', '0 0 24 24');
+    icon.setAttribute('aria-hidden', 'true');
+    icon.setAttribute('class', 'ico profile-stat-chevron');
+    var path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    path.setAttribute('d', 'm6 9 6 6 6-6');
+    icon.appendChild(path);
+    button.appendChild(icon);
+    heading.appendChild(button);
+    var body = h('div', 'profile-stat-body');
+    body.id = 'profile-stats-' + key;
+    var inner = h('div', 'profile-stat-inner');
+    var content = h('div', 'profile-stat-content');
+    inner.appendChild(content);
+    body.appendChild(inner);
+    button.setAttribute('aria-controls', body.id);
+    var opened = Object.hasOwn(profileSectionPrefs, key) ? profileSectionPrefs[key] : defaultOpen;
+    function setOpen(value) {
+      opened = value;
+      profileSectionPrefs[key] = opened;
+      section.classList.toggle('open', opened);
+      button.setAttribute('aria-expanded', String(opened));
+      body.setAttribute('aria-hidden', String(!opened));
+      body.inert = !opened;
+    }
+    setOpen(opened);
+    button.addEventListener('click', function () { setOpen(!opened); });
+    section.append(heading, body);
+    box.appendChild(section);
+    return content;
+  }
+
   /* One player's page, shown in place of the table. Returns false when there is nothing to show. */
-  function renderDetail(box, id, onBack, force) {
+  function renderDetail(box, id, onBack, force, mine) {
     var scoped = box.id === 'board';
     var showErrors = !scoped || statSource !== 'tournament';
     var day = scoped ? statPeriod : null;
-    var d = P.playerStats(id, scoped ? statFilter : null, scoped ? statSource : null, day);
+    var d = P.playerStats(id, scoped ? statFilter : null, scoped ? statSource : (mine ? 'all' : null), day);
     if (!d.has && !force) return false;
     if (box.querySelector('.dform')) {
       var live = box.querySelector('.derrs');
@@ -938,66 +995,87 @@
       return true;
     }
     box.innerHTML = '';
-    box.className = 'scroll detail';
+    box.className = mine ? 'detail profile-stats-detail' : 'scroll detail';
+    if (mine && profileSectionOwner !== id) {
+      profileSectionOwner = id;
+      profileSectionPrefs = {};
+    }
     var head = h('div', 'dhead');
     var back = h('button', 'btn small', '\u2039 All players');
     back.type = 'button';
     back.addEventListener('click', onBack);
-    var title = h('h2', null, d.name);
+    var title = h('h2', null, mine ? 'Your stats' : null); if (!mine) title.appendChild(identity({ id: id, name: d.name }));
     title.tabIndex = -1;
-    title.id = 'playerTitle';
-    head.appendChild(back);
+    title.id = mine ? 'my-player-title' : 'playerTitle';
+    if (!mine) head.appendChild(back);
     head.appendChild(title);
     var ed = h('button', 'dpill dedit', 'Edit');
     ed.type = 'button';
     ed.setAttribute('aria-label', 'Edit name for ' + d.name);
     ed.addEventListener('click', function () { editName(head, ed, d); });
-    head.appendChild(ed);
+    var rosterEntry = P.state().players.find(function (p) { return p.id === id; });
+    if (!mine && (P.isAdmin() || !rosterEntry || !rosterEntry.nameLocked)) head.appendChild(ed);
     box.appendChild(head);
     box.appendChild(window.PB.eloReport.button(id, d.name, box.id));
     if (day) box.appendChild(h('p', 'muted hint', statsPeriodLabel(day)));
 
+    var overview = mine ? profileStatSection(box, 'overview', 'Overview', true) : box;
     var tiles = h('div', 'tiles');
     tiles.appendChild(detailTile(d.w + ' - ' + d.l, 'Record'));
     tiles.appendChild(detailTile(d.g ? Math.round(d.pct * 100) + '%' : '-', 'Win %'));
     tiles.appendChild(detailTile(String(d.g), 'Games'));
-    box.appendChild(tiles);
+    overview.appendChild(tiles);
     var tiles2 = h('div', 'tiles');
     tiles2.appendChild(detailTile(d.streak > 0 ? 'W' + d.streak : (d.streak < 0 ? 'L' + (-d.streak) : '-'), 'Streak'));
     tiles2.appendChild(detailTile(d.bestWin ? 'W' + d.bestWin : '-', 'Best streak'));
     if (showErrors) tiles2.appendChild(detailTile(String(d.e), 'Errors'));
-    box.appendChild(tiles2);
+    overview.appendChild(tiles2);
 
-    box.appendChild(h('div', 'dsec', 'By game type'));
+    if (mine) {
+      var sources = profileStatSection(box, 'source', 'By game source', true);
+      ['pickup', 'tournament'].forEach(function (source) {
+        var line = P.playerStats(id, null, source);
+        sources.appendChild(dline(source === 'pickup' ? 'Pickup' : 'Tournament', line.w + ' W · ' + line.l + ' L · ' + pctText(line.w, line.l)));
+      });
+    }
+
+    var types = mine ? profileStatSection(box, 'type', 'By game type', true) : box;
+    if (!mine) types.appendChild(h('div', 'dsec', 'By game type'));
     ['doubles', 'singles'].forEach(function (k) {
       var t = d.byType[k];
-      box.appendChild(dline(k === 'doubles' ? 'Doubles' : 'Singles', t.w + ' W \u00b7 ' + t.l + ' L \u00b7 ' + pctText(t.w, t.l)));
+      types.appendChild(dline(k === 'doubles' ? 'Doubles' : 'Singles', t.w + ' W \u00b7 ' + t.l + ' L \u00b7 ' + pctText(t.w, t.l)));
     });
 
-    if (d.sc) {
-      var mg = (d.pf - d.pa) / d.sc;
-      box.appendChild(dline('Points \u00b7 ' + count(d.sc, 'scored game', 'scored games'), d.pf + ' for \u00b7 ' + d.pa + ' against'));
-      box.appendChild(dline('Average margin', (mg > 0 ? '+' : '') + mg.toFixed(1)));
+    if (d.sc || mine) {
+      var points = mine ? profileStatSection(box, 'points', 'Points & margins', true) : box;
+      if (d.sc) {
+        var mg = (d.pf - d.pa) / d.sc;
+        points.appendChild(dline('Points \u00b7 ' + count(d.sc, 'scored game', 'scored games'), d.pf + ' for \u00b7 ' + d.pa + ' against'));
+        points.appendChild(dline('Average margin', (mg > 0 ? '+' : '') + mg.toFixed(1)));
+      } else points.appendChild(h('p', 'muted', 'No scored games yet.'));
     }
 
     if (showErrors) {
       var errBox = h('div', 'derrs');
-      fillErrs(errBox, d, id, false, day);
-      box.appendChild(errBox);
+      fillErrs(errBox, d, id, false, day, mine);
+      var errors = mine ? profileStatSection(box, 'errors', 'Errors', false, d.e) : box;
+      errors.appendChild(errBox);
     }
 
-    box.appendChild(h('div', 'dsec', 'Recent games'));
+    var recent = mine ? profileStatSection(box, 'recent', 'Recent games', false, d.recent.length) : box;
+    if (!mine) recent.appendChild(h('div', 'dsec', 'Recent games'));
     if (!d.recent.length) {
-      box.appendChild(h('p', 'muted', 'No games yet.'));
+      recent.appendChild(h('p', 'muted', 'No games yet.'));
     } else {
       d.recent.forEach(function (g) {
         var row = h('div', 'game');
         var txt = h('div', 'txt');
         txt.appendChild(h('span', g.won ? 'w' : 'cold', g.won ? 'Won' : 'Lost'));
-        txt.appendChild(document.createTextNode((g.partner.length ? ' with ' + g.partner.join(' & ') : '') + ' vs ' + g.vs.join(' & ')));
-        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + (scoped ? ' \u00b7 ' + (g.source === 'tournament' ? 'Tournament' : 'Pickup') : '') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
+        if (g.partners && g.partners.length) txt.append(document.createTextNode(' with '), identityTeam(g.partners, ' & '));
+        txt.append(document.createTextNode(' vs '), identityTeam(g.opponents || [], ' & '));
+        txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + (scoped || mine ? ' \u00b7 ' + (g.source === 'tournament' ? 'Tournament' : 'Pickup') : '') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
         row.appendChild(txt);
-        box.appendChild(row);
+        recent.appendChild(row);
       });
     }
     return true;
@@ -1152,7 +1230,7 @@
       players.sort(function (a, b) { return b.w - a.w || b.pct - a.pct || a.name.localeCompare(b.name); });
       players.filter(function (p) { return p.w > 0; }).slice(0, 3).forEach(function (p) {
         var item = h('li', 'stat-report-entry');
-        item.appendChild(h('strong', null, p.name));
+        item.appendChild(identity(p));
         item.appendChild(h('span', null, p.w + ' W · ' + p.l + ' L'));
         list.appendChild(item);
       });
@@ -1224,16 +1302,20 @@
       tr.addEventListener('click', function () { openPlayer(r.id); });
       tr.appendChild(h('td', null, MEDALS[i] && by !== 'games' && by !== 'errmost' ? MEDALS[i] : String(i + 1)));
       var nm = h('td', 'name');
-      var pl = h('button', 'plink', r.name);
+      var pl = h('button', 'plink');
+      var ident = identity(r, true), copy = h('span', 'stats-identity-copy');
+      ident.classList.add('stats-identity');
+      copy.appendChild(ident.querySelector('.profile-name'));
+      ident.appendChild(copy); pl.appendChild(ident);
       pl.type = 'button';
       pl.setAttribute('data-pid', String(r.id));
       pl.setAttribute('aria-label', 'View stats for ' + r.name);
       nm.appendChild(pl);
-      var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); nm.appendChild(bar);
+      var bar = h('span', 'bar'); var fill = document.createElement('i'); fill.style.width = Math.round(r.pct * 100) + '%'; bar.appendChild(fill); copy.appendChild(bar);
       if (r.e) {
         var parts = [];
         P.errorTypes.forEach(function (t) { if (r.et[t.id]) parts.push(t.short + ' ' + r.et[t.id]); });
-        nm.appendChild(h('small', 'errsum', parts.join(' \u00b7 ')));
+        copy.appendChild(h('small', 'errsum', parts.join(' \u00b7 ')));
       }
       tr.appendChild(nm);
       tr.appendChild(h('td', null, String(r.w)));
@@ -1253,7 +1335,7 @@
   function rateHistoryGame(g) {
     var include = !g.rated;
     return P.leagueChange({ include: include, games: [{ id: g.id, revision: g.revision }] }).then(function () {
-      toast(include ? 'Game added to League Elo' : 'Game removed from League Elo');
+      toast(include ? 'Game added to League Elo (ranking)' : 'Game removed from League Elo (ranking)');
       if (window.PB.league) window.PB.league.ratingsChanged();
       return sync();
     }, function (err) {
@@ -1264,7 +1346,7 @@
 
   function historyEloControls(g) {
     var rating = h('div', 'history-rating');
-    var rate = h('button', 'history-rate', g.rated ? 'Remove from Elo' : 'Add to Elo');
+    var rate = h('button', 'history-rate', g.rated ? 'Remove from Elo (ranking)' : 'Add to Elo (ranking)');
     var panel = h('div', 'history-elo-confirm');
     var confirm = h('button', 'history-rate history-elo-apply', 'Confirm');
     var cancel = h('button', 'history-rate history-elo-cancel');
@@ -1282,7 +1364,7 @@
     rate.setAttribute('aria-label', rate.textContent + ': ' + matchup);
     rate.setAttribute('aria-controls', panel.id);
     rate.setAttribute('aria-expanded', 'false');
-    confirm.setAttribute('aria-label', (g.rated ? 'Confirm removing from Elo: ' : 'Confirm adding to Elo: ') + matchup);
+    confirm.setAttribute('aria-label', (g.rated ? 'Confirm removing from Elo (ranking): ' : 'Confirm adding to Elo (ranking): ') + matchup);
     panel.append(confirm, cancel);
     rating.append(rate, panel);
 
@@ -1336,7 +1418,7 @@
     box.innerHTML = '';
     $('histEmpty').hidden = games.length > 0;
     $('histHint').textContent = P.isAdmin()
-      ? 'Administrator mode: edit results or add scored pickup doubles to League Elo.'
+      ? 'Administrator mode: edit results or add scored pickup doubles to League Elo (ranking).'
       : 'You can switch or delete your most recent game for ' + P.editMinutes() + ' minutes. Older results need an administrator.';
     var lastDay = '';
     games.forEach(function (g) {
@@ -1347,8 +1429,8 @@
       var ws = g['score_' + win], ls = g['score_' + lose], scored = ws != null && ls != null;
       var row = h('div', 'game');
       var txt = h('div', 'txt');
-      txt.appendChild(h('span', 'w', names(g[win])));
-      txt.appendChild(document.createTextNode(' beat ' + names(g[lose])));
+      var winners = h('span', 'w identity-history-team'); winners.appendChild(identityTeam(g[win], ' & '));
+      txt.append(winners, document.createTextNode(' beat '), identityTeam(g[lose], ' & '));
       var meta = h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + ' \u00b7 ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) + (scored ? ' \u00b7 ' + ws + '\u2013' + ls : ''));
       var canRate = P.isAdmin() && Number.isSafeInteger(g.revision) && (g.canRate || g.rated);
       if (canRate && g.rated) meta.append(document.createTextNode(' · '), h('span', 'history-rated', '✓ Rated'));
@@ -1416,7 +1498,7 @@
     var open = P.errorsOpen() || P.isAdmin();
     var row = h('div', 'game');
     var txt = h('div', 'txt');
-    txt.appendChild(document.createTextNode(compact ? d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }) : e.name));
+    if (compact) txt.appendChild(document.createTextNode(d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' }))); else txt.appendChild(identity({ id: e.player_id, name: e.name }, true));
     txt.appendChild(h('small', null, time));
     row.appendChild(txt);
     if (open) {
@@ -1481,13 +1563,21 @@
     });
   }
 
+  var showAdminPassword = false;
   function renderAdmin() {
-    var on = P.isAdmin();
-    $('adminIn').hidden = on;
+    var on = P.isAdmin(), password = P.isPasswordAdmin(), account = P.isPlayerAdmin();
+    $('adminIn').hidden = password;
     $('adminOut').hidden = !on;
+    $('admin-in-copy').textContent = account ? 'Your player account has administrator access. Use the password only to manage administrator permissions.' : 'Administrators can fix or delete any result and manage players.';
+    $('admin-password-toggle').hidden = !account || password;
+    $('admin-password-toggle').setAttribute('aria-expanded', String(showAdminPassword));
+    $('adminForm').hidden = !!(account && !showAdminPassword);
+    $('admin-state-copy').textContent = account ? 'Administrator access is linked to your player account.' : 'Administrator mode is on. You can change any result and delete players.';
+    $('adminLogout').textContent = password ? (account ? 'Exit password mode' : 'Sign out') : 'Sign out of player account';
     if (window.PB.tournament) window.PB.tournament.refreshAccess();
     if (window.PB.tournamentAdmin) window.PB.tournamentAdmin.refreshAccess();
     if (window.PB.league) window.PB.league.refreshAccess();
+    if (window.PB.accounts) window.PB.accounts.refreshAdmin();
   }
 
   function renderAll() { renderPlay(); renderRoster(); renderStats(); renderHistory(); renderAdmin(); }
@@ -1509,7 +1599,10 @@
   function show(tab, animate) {
     // Keep old History bookmarks working, but show the page under More.
     var history = tab === 'history', wasHistory = current === 'more' && !$('more-history').hidden;
+    var wasRoster = current === 'players';
+    var account = tab === 'account' || tab === 'my-stats' || /^account-error(?:=|$)/.test(tab) || /^claim=/.test(tab);
     if (history) tab = 'more';
+    if (account) tab = 'profile';
     var tournament = tab === 'tournament';
     if (tournament) tab = 'league';
     if (TABS.indexOf(tab) < 0) tab = 'play';
@@ -1522,12 +1615,14 @@
     if (tab !== 'players' && rosterPlayer != null) { rosterPlayer = null; $('pcard').innerHTML = ''; setRosterChrome(true); }
     TABS.forEach(function (t) { $('view-' + t).hidden = t !== tab; });
     Array.prototype.forEach.call(dock.querySelectorAll('a'), function (a) {
-      if (a.dataset.tab === tab) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+      if (a.dataset.tab === (tab === 'players' ? 'more' : tab)) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
     });
     if (tab === 'stats') { renderStats(); fitLeader(); }
     if (history) {
       renderHistory();
       if (animate) $('history-title').focus({ preventScroll: true });
+    } else if (tab === 'more' && wasRoster && animate) {
+      $('more-players-link').focus({ preventScroll: true });
     } else if (tab === 'more' && wasHistory && animate) {
       $('more-history-link').focus({ preventScroll: true });
     }
@@ -1695,18 +1790,29 @@
     status($('dataMsg'), 'Copy downloaded.', true);
   });
 
+  $('admin-password-toggle').addEventListener('click', function () {
+    showAdminPassword = !showAdminPassword; renderAdmin();
+  });
   $('adminForm').addEventListener('submit', function (e) {
     e.preventDefault();
     var inp = $('adminPass');
     P.adminLogin(inp.value).then(function (r) {
       status($('adminMsg'), r.ok ? 'Signed in as administrator.' : r.msg, r.ok);
-      if (r.ok) inp.value = '';
+      if (r.ok) { inp.value = ''; showAdminPassword = false; }
       renderAll(); renderResults(false);
     });
   });
   $('adminLogout').addEventListener('click', function () {
+    if (!P.isPasswordAdmin() && P.isPlayerAdmin()) {
+      // End the account session, not just a cosmetic admin flag.
+      P.accountSignOut().then(function (r) {
+        try { sessionStorage.setItem('dink-return-profile', '1'); } catch (e) {}
+        location.assign(r.next === '/#account' ? '/#profile' : r.next);
+      }).catch(function (err) { status($('adminMsg'), err.message, false); });
+      return;
+    }
     P.adminLogout().then(function () {
-      status($('adminMsg'), 'Signed out.', true);
+      status($('adminMsg'), P.isPlayerAdmin() ? 'Password mode ended. Your player account still has administrator access.' : 'Signed out.', true);
       renderAll(); renderResults(false);
     });
   });
@@ -1757,10 +1863,20 @@
       renderAll();
       renderResults(false);
       if (window.PB.tournament) window.PB.tournament.refreshRoster();
+      window.PB.identity.refresh();
+      if (window.PB.accounts) window.PB.accounts.renderStats();
     }
   }
   function sync() { return P.refresh().then(afterRefresh); }
   window.PB.refreshStats = sync;
+  window.PB.renderAccountStats = function (id) {
+    var box = $('account-stats-detail');
+    if (P.state().players.some(function (p) { return p.id === id; })) {
+      renderDetail(box, id, function () {}, true, true);
+      return true;
+    }
+    return false;
+  };
 
   buildCourts();
   buildTwoOne();
@@ -1771,6 +1887,12 @@
   $('roster').parentNode.insertBefore(pcard, $('pForm'));
   renderAll();
   renderResults(false);
+  try {
+    if (sessionStorage.getItem('dink-return-profile')) {
+      sessionStorage.removeItem('dink-return-profile');
+      if (!location.hash) history.replaceState(null, '', '#profile');
+    }
+  } catch (e) {}
   show(location.hash.slice(1), false);
   sync();
   setInterval(function () { if (!document.hidden) sync(); }, 45000);

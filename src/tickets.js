@@ -1,3 +1,4 @@
+import { isAdmin } from './admin-access.js';
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
 const KINDS = ['bug', 'idea', 'other'];
 const LABEL = { bug: 'Bug', idea: 'Idea', other: 'Other' };
@@ -20,21 +21,6 @@ function json(data, status) {
 const enc = new TextEncoder();
 function hex(buf) { return Array.from(new Uint8Array(buf)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join(''); }
 async function sha(s) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
-async function hmac(key, msg) {
-  const k = await crypto.subtle.importKey('raw', enc.encode(key), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
-}
-async function same(a, b) { return (await sha(a)) === (await sha(b)); }
-async function isAdmin(req, env) {
-  if (!env.ADMIN_PASSWORD) return false;
-  const h = req.headers.get('Authorization') || '';
-  if (h.slice(0, 7) !== 'Bearer ') return false;
-  const t = h.slice(7), i = t.indexOf('.');
-  if (i < 1) return false;
-  const exp = Number(t.slice(0, i));
-  if (!Number.isFinite(exp) || exp < Date.now()) return false;
-  return same(t.slice(i + 1), await hmac(env.ADMIN_PASSWORD, 'dink-admin|' + exp));
-}
 async function creatorOf(req) {
   const t = req.headers.get('X-Client-Token') || '';
   return /^[0-9a-f]{32,64}$/.test(t) ? sha('dink-client|' + t) : null;

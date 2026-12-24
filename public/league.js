@@ -27,7 +27,7 @@
     summary.hidden = !data.rows.length;
     $('league-provisional-note').hidden = !data.rows.some(function (p) { return p.provisional; });
     summary.replaceChildren(count(data.ratedGames, 'rated game'), count(data.rows.length, 'player'));
-    var key = JSON.stringify(data.rows);
+    var key = JSON.stringify(data.rows) + JSON.stringify(P.state().players.map(function (p) { return [p.id, p.appearance]; }));
     if (key === last) return;
     last = key;
     var open = new Set(Array.from(list.querySelectorAll('details[open]'), function (el) { return el.dataset.player; }));
@@ -45,10 +45,15 @@
       bar.addEventListener('click', function () {
         card.classList.toggle('league-reveal', !card.open);
       });
-      var name = node('span', 'league-name', (p.provisional ? '' : rank + '. ') + p.name);
-      name.append(node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
+      var name = node('span', 'league-name');
+      var ident = window.PB.identity.node(p), copy = node('span', 'league-identity-copy');
+      var line = node('span', 'league-identity-top');
+      if (!p.provisional) line.appendChild(document.createTextNode(rank + '. '));
+      line.appendChild(ident.querySelector('.profile-name'));
+      copy.append(line, node('span', 'league-sub', p.wins + ' W · ' + p.losses + ' L'));
+      ident.appendChild(copy); name.appendChild(ident);
       var elo = node('span', 'league-elo');
-      elo.append(node('strong', '', fmt(p.elo)), node('span', '', p.provisional ? 'Provisional' : 'Elo'));
+      elo.append(node('strong', '', fmt(p.elo)), node('span', '', p.provisional ? 'Provisional' : 'Elo (ranking)'));
       bar.append(name, elo);
       var detail = node('div', 'league-player-content');
       detail.append(stat('win rate', Math.round(100 * p.wins / p.games) + '%'),
@@ -56,7 +61,7 @@
       var expanded = node('div', 'league-player-expanded');
       var report = window.PB.eloReport.button(p.id, p.name, 'league');
       // Include the player in the button name when several standings cards are open.
-      report.setAttribute('aria-label', 'View Elo report for ' + p.name);
+      report.setAttribute('aria-label', 'View Elo (ranking) report for ' + p.name);
       window.PB.eloReport.bindDisclosure(card, bar, report);
       expanded.append(detail, report);
       card.append(bar, expanded);
@@ -126,7 +131,7 @@
         var check = node('input');
         check.type = 'checkbox';
         check.value = i;
-        var text = node('span', '', names(g.a) + ' vs ' + names(g.b));
+        var text = node('span'); text.append(window.PB.identity.team(g.a, ' + '), document.createTextNode(' vs '), window.PB.identity.team(g.b, ' + '));
         text.append(node('span', 'league-sub', (g.score_a == null || g.score_b == null ? 'No final score' : g.score_a + '–' + g.score_b) +
           ' · ' + (g.rated ? 'Approved' : 'Not rated')));
         row.append(check, text);

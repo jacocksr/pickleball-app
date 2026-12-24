@@ -1,0 +1,610 @@
+.account-card .card-head{gap:.65rem}
+.account-mark{display:grid;place-items:center;width:38px;height:38px;border-radius:13px;background:var(--brand-soft);color:var(--brand)}
+.account-actions{flex-wrap:wrap}
+.account-actions a{text-decoration:none;text-align:center}
+.account-card .status,.account-admin .status{margin-bottom:0}
+.account-shortcut{display:flex;align-items:center;gap:.55rem;width:max-content;max-width:100%;padding:.52rem .8rem;margin:0 0 .7rem;border-radius:999px;background:var(--brand-soft);color:var(--navy);text-decoration:none;font-weight:700;transition:filter .18s,transform .15s}
+.account-shortcut .ico{width:18px;height:18px;color:var(--brand)}
+/* The light surfaces are close in color: use the same deliberate outline as
+   nearby Stats controls. Dark mode keeps its original pill and dimensions. */
+:root:not([data-theme=dark]) #account-stats-link{
+  border:1px solid var(--ok);background:#d4efdf;color:#0c6039;
+  box-shadow:0 2px 6px rgba(23,121,74,.10)
+}
+:root:not([data-theme=dark]) #account-stats-link .ico{color:currentColor}
+
+.account-shortcut:hover{filter:brightness(.96)}
+.account-shortcut:active{transform:scale(.98)}
+.account-shortcut:focus-visible,.account-admin summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+[hidden].account-shortcut{display:none}
+.account-admin,.account-claim{margin-top:1rem;border-top:1px solid var(--line);padding-top:.8rem}
+.account-admin summary{color:var(--navy);font-weight:700;cursor:pointer;padding:.3rem 0}
+.account-admin form{margin-top:.7rem}
+.account-admin input[type=email]{display:block;width:100%;padding:.75rem .9rem;border:1px solid var(--line);border-radius:14px;background:var(--input);color:var(--text);font:inherit}
+.account-share{margin-top:.75rem}
+.account-share input{min-width:0}
+.account-claim:not([hidden]),#account-stats-detail:not([hidden]){animation:account-in .24s var(--ease) both}
+@keyframes account-in{from{opacity:0;transform:translateY(5px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:reduce){.account-claim:not([hidden]),#account-stats-detail:not([hidden]){animation:none}.account-shortcut{transition:none}}
+#profile-options form,#profile-options details,#profile-review .account-claim{margin:1rem 0}
+#profile-options summary{cursor:pointer;font-weight:700;color:var(--brand)}
+#profile-review button{margin:0 .4rem .4rem 0}
+#profile-pending{flex-wrap:wrap;margin-bottom:.75rem}
+#profile-pending[hidden],#profile-request[hidden]{display:none}
+
+/* Account actions follow the same rounded pills used by the rest of DINK Teams. */
+.account-card .btn,.account-administrator .btn{
+  border-radius:999px;min-height:44px;max-width:100%;white-space:normal;
+  transition:background .2s var(--ease),border-color .2s var(--ease),filter .2s,transform .15s,opacity .2s;
+}
+.account-card .btn.danger,.account-administrator .btn.danger{
+  color:var(--danger);border-color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--card));
+}
+.account-card .btn:not(.primary):not(.danger):hover,.account-administrator .btn:not(.primary):not(.danger):hover{
+  background:var(--brand-soft);border-color:var(--brand);
+}
+.account-card .card-head{align-items:center}
+.account-mark{flex:0 0 38px}
+#account-title{min-width:0;overflow-wrap:anywhere}
+.account-email{color:var(--muted);font-size:.95em;font-weight:600}
+.account-card [hidden],.account-admin [hidden],.account-admin[hidden]{display:none!important}
+#profile-options summary,#account-invites summary{
+  border:1px solid var(--line);border-radius:999px;padding:.65rem .95rem;min-height:44px;
+  background:var(--brand-soft);color:var(--ok);font-weight:700;cursor:pointer;
+  transition:border-color .2s,background .2s,transform .15s;
+}
+#profile-options summary:active,#account-invites summary:active{transform:scale(.99)}
+#profile-options summary:focus-visible,#account-invites summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+#profile-options details[open] form{animation:account-in .24s var(--ease) both}
+.account-review-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.account-review-head h3{display:flex;gap:.5rem;align-items:center;font-size:1rem;color:var(--navy)}
+.account-count{background:var(--brand-soft);color:var(--ok);border:1px solid var(--line);min-width:1.7rem;padding:.15rem .45rem;border-radius:999px;text-align:center;font-size:.8rem}
+.account-review-row{background:var(--page);border:1px solid var(--line);border-radius:16px;padding:.85rem;margin:.7rem 0;animation:account-in .24s var(--ease) both}
+.account-review-row strong{overflow-wrap:anywhere}
+.account-review-row .row{margin:.6rem 0 0;gap:.5rem}
+#profile-review .account-review-row .btn{margin:0}
+#account-invites{margin-top:.8rem}
+#profile-review-status{margin-top:.5rem}
+@media(prefers-reduced-motion:reduce){
+  .account-card .btn,.account-administrator .btn,#profile-options summary,#account-invites summary{transition:none}
+  .account-review-row,#profile-options details[open] form,#account-invites[open] form{animation:none}
+}
+
+.account-back{border-radius:999px;padding:.5rem .85rem;margin-bottom:.6rem}
+#profile-pending{gap:.45rem}
+#profile-pending .btn{font-size:.9rem;padding:.6rem .78rem}
+
+/* Private player code: legible and easy to copy, without revealing it to the admin list. */
+.claim-proof{
+  background:var(--brand-soft);border:1px solid var(--line);border-radius:16px;padding:.85rem;margin:.75rem 0;
+  animation:account-in .24s var(--ease) both
+}
+.claim-proof-label{display:block;color:var(--ok);font-size:.78rem;font-weight:700;letter-spacing:.035em;text-transform:uppercase}
+.claim-proof-row{display:flex;align-items:center;flex-wrap:wrap;gap:.5rem;margin:.3rem 0}
+#profile-code{font-variant-numeric:tabular-nums;font-weight:800;letter-spacing:.075em;color:var(--navy);font-size:1.35rem;user-select:all}
+.claim-proof .hint{margin:.4rem 0 0;line-height:1.4}
+#profile-pending>.row{gap:.45rem}
+.account-inline{display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
+  transition:grid-template-rows .26s var(--ease),opacity .17s ease,visibility 0s .26s}
+.account-inline.open{grid-template-rows:1fr;opacity:1;visibility:visible;
+  transition:grid-template-rows .26s var(--ease),opacity .2s ease,visibility 0s}
+/* Leave room for focus outlines while clipping the height animation.
+   Negative gutter margins keep the content aligned with the rest of the card. */
+.account-inline-inner{min-height:0;overflow:hidden;margin-inline:-6px;padding-inline:6px}
+.account-inline-panel{border-top:1px solid var(--line);padding:.75rem 0 6px;margin:.75rem 0 0}
+.account-inline-panel .hint{margin:0 0 .65rem;line-height:1.45}
+.account-inline-panel .field{margin:0 0 .55rem;max-width:300px}
+.claim-code-field input{margin-top:.4rem;text-transform:uppercase;letter-spacing:.075em;font-weight:700}
+.claim-code-field input::placeholder{color:var(--muted);font-weight:500}
+.account-inline-panel .row{margin:.55rem 0 0;gap:.45rem}
+.account-inline-panel .status{margin:.45rem 0 0}
+@media(prefers-reduced-motion:reduce){.account-inline,.account-inline.open{transition:none}.claim-proof{animation:none}}
+
+.claim-proof-heading{display:flex;align-items:baseline;justify-content:space-between;gap:.4rem;flex-wrap:wrap}
+.claim-proof-heading .hint{margin:0;font-variant-numeric:tabular-nums;font-size:.76rem}
+
+/* Profile is the personal home; the same account and stats components remain
+   usable when a player returns from an older bookmark or invitation link. */
+#view-profile .account-card{padding:clamp(16px,4vw,24px)}
+#view-profile .account-mark{width:42px;height:42px;flex-basis:42px;border-radius:15px}
+#view-profile .account-mark .ico{width:26px;height:26px}
+#view-profile .account-description{line-height:1.45}
+.profile-welcome{margin:1rem 0;border:1px solid var(--line);background:linear-gradient(135deg,var(--brand-soft),var(--card));border-radius:18px;padding:clamp(14px,4vw,20px);animation:account-in .24s var(--ease) both}
+.profile-welcome h3{color:var(--navy);font-size:clamp(1.15rem,4.4vw,1.45rem);line-height:1.2;letter-spacing:-.02em}
+.profile-benefits{display:flex;gap:.55rem;flex-wrap:wrap;margin-top:.8rem}
+.profile-benefits span{display:inline-flex;align-items:center;gap:.35rem;font-size:.84rem;font-weight:700;color:var(--ok);background:var(--card);border:1px solid var(--line);padding:.45rem .7rem;border-radius:999px}
+.profile-benefits .ico{width:17px;height:17px}
+#view-profile .profile-signed-out #account-sign-in{display:flex;align-items:center;justify-content:center;width:100%;min-height:48px;text-align:center}
+#profile-guest-note{font-size:.84rem;line-height:1.45}
+.profile-linked{margin:1rem 0 .6rem;padding:1rem;border:1px solid var(--line);background:var(--page);border-radius:16px;animation:account-in .24s var(--ease) both}
+.profile-linked-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;flex-wrap:wrap;margin-bottom:.75rem}
+.profile-linked-head h3{font-size:clamp(1.35rem,5vw,1.7rem);color:var(--navy);overflow-wrap:anywhere}
+.profile-linked-badge{display:inline-flex;gap:.3rem;align-items:center;font-size:.82rem;font-weight:700;background:var(--brand-soft);color:var(--ok);border:1px solid var(--line);border-radius:999px;padding:.25rem .65rem}
+#profile-edit-toggle{width:100%;text-align:center;background:var(--card);color:var(--ok);border:1px solid var(--line)}
+#profile-edit-toggle[aria-expanded=true]{background:var(--brand-soft);border-color:var(--brand)}
+#profile-edit-form .field{max-width:none}
+#profile-edit-form input{margin-top:.35rem}
+#profile-edit-form .row{margin-top:.6rem}
+#account-stats-panel .dhead h2{font-size:1.18rem}
+#account-stats-panel[hidden]{display:none}
+@media(prefers-reduced-motion:reduce){.profile-welcome,.profile-linked{animation:none}}
+
+/* The personal stats card extends naturally down the page. The same section
+   headers, green palette, chevrons and padded focus rings work in both themes. */
+#account-stats-detail.profile-stats-detail{max-height:none;overflow:visible}
+.profile-stat-section{margin-top:.8rem;min-width:0}
+.profile-stat-heading{margin:0;font-size:inherit}
+.profile-stat-toggle{
+  display:flex;align-items:center;gap:.55rem;width:100%;min-height:44px;
+  padding:.65rem .8rem;border-radius:14px;border:1px solid var(--line);
+  background:var(--head);color:var(--navy);font:inherit;font-size:.94rem;font-weight:750;
+  cursor:pointer;text-align:left;transition:background .2s var(--ease),border-color .2s var(--ease),transform .15s
+}
+.profile-stat-section.open .profile-stat-toggle{background:var(--brand-soft);color:var(--ok)}
+.profile-stat-toggle:hover{border-color:var(--brand)}
+.profile-stat-toggle:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.profile-stat-toggle:active{transform:scale(.994)}
+.profile-stat-label{flex:1;min-width:0;overflow-wrap:anywhere}
+.profile-stat-count{
+  color:var(--muted);background:var(--card);border:1px solid var(--line);
+  border-radius:999px;padding:.14rem .45rem;min-width:1.65rem;flex:none;
+  text-align:center;line-height:1.2;font-size:.8rem;font-variant-numeric:tabular-nums
+}
+.profile-stat-chevron{width:18px;height:18px;color:var(--ok);transition:transform .24s var(--ease)}
+.profile-stat-section.open .profile-stat-chevron{transform:rotate(180deg)}
+.profile-stat-body{
+  display:grid;grid-template-rows:0fr;opacity:0;visibility:hidden;
+  transition:grid-template-rows .27s var(--ease),opacity .18s ease,visibility 0s .27s
+}
+.profile-stat-section.open .profile-stat-body{
+  grid-template-rows:1fr;opacity:1;visibility:visible;
+  transition:grid-template-rows .27s var(--ease),opacity .21s ease,visibility 0s
+}
+.profile-stat-inner{min-height:0;overflow:hidden;margin-inline:-6px;padding-inline:6px}
+.profile-stat-content{padding:.45rem 0 6px;min-width:0}
+.profile-stat-content .dline:last-child,.profile-stat-content .game:last-child{border-bottom:0}
+.profile-stat-content .tiles{margin-top:.4rem}
+@media(prefers-reduced-motion:reduce){
+  .profile-stat-body,.profile-stat-section.open .profile-stat-body,.profile-stat-chevron,.profile-stat-toggle{transition:none}
+}
+
+/* One compact identity header, with appearance kept scoped to the player's
+   own Profile rather than changing navigation, standings or global typography. */
+.profile-identity,.profile-color-option{
+  --profile-tint:var(--brand-soft);--profile-ink:var(--ok);--profile-edge:var(--brand);--profile-dot:#14935a;
+}
+:is(.profile-identity,.profile-color-option)[data-color=blue]{--profile-tint:#e0edf9;--profile-ink:#17578d;--profile-edge:#2d83c7;--profile-dot:#2d83c7}
+:is(.profile-identity,.profile-color-option)[data-color=gold]{--profile-tint:#fff1d2;--profile-ink:#80500c;--profile-edge:#b58024;--profile-dot:#c58b27}
+:is(.profile-identity,.profile-color-option)[data-color=plum]{--profile-tint:#f0e5f8;--profile-ink:#6d338d;--profile-edge:#9660b2;--profile-dot:#9660b2}
+:is(.profile-identity,.profile-color-option)[data-color=coral]{--profile-tint:#fce5e0;--profile-ink:#a63d32;--profile-edge:#cb5b4d;--profile-dot:#cb5b4d}
+:is(.profile-identity,.profile-color-option)[data-color=slate]{--profile-tint:#e4eaf0;--profile-ink:#3a526b;--profile-edge:#647d94;--profile-dot:#647d94}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=blue]{--profile-tint:#183249;--profile-ink:#8fcaf7;--profile-edge:#5fa9e5}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=gold]{--profile-tint:#3f2e15;--profile-ink:#ffd78a;--profile-edge:#daa752}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=plum]{--profile-tint:#33243e;--profile-ink:#e0b4f5;--profile-edge:#bc87d7}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=coral]{--profile-tint:#3f2522;--profile-ink:#ffb3a6;--profile-edge:#f08d7e}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=slate]{--profile-tint:#253540;--profile-ink:#bdcfdf;--profile-edge:#8da9be}
+.profile-linked.profile-identity{display:flex;align-items:center;gap:.8rem;margin:0 0 .85rem;padding:0;border:0;background:transparent}
+.profile-avatar{
+  display:grid;place-items:center;flex:0 0 auto;width:64px;height:64px;border-radius:50%;overflow:hidden;
+  background:var(--profile-tint);color:var(--profile-ink);border:2px solid var(--profile-edge);
+  font-weight:800;font-size:1.45rem;letter-spacing:-.025em;line-height:1;
+  transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease)
+}
+.profile-avatar .ico{width:34px;height:34px}
+.profile-avatar img{display:block;width:100%;height:100%;object-fit:cover}
+.profile-identity-copy{flex:1;min-width:0}
+.profile-linked-head{display:flex;align-items:center;gap:.35rem .55rem;flex-wrap:wrap;margin:0}
+.profile-name{font-size:clamp(1.22rem,4.8vw,1.65rem);font-weight:800;line-height:1.2;letter-spacing:-.025em;color:var(--profile-ink);overflow-wrap:anywhere;min-width:0}
+.profile-identity[data-font=sport] .profile-name,.profile-font-choices [data-font=sport] .profile-font-sample{font-family:'Segoe UI',Arial,sans-serif;font-weight:900;font-style:italic;letter-spacing:-.035em}
+.profile-identity[data-font=classic] .profile-name,.profile-font-choices [data-font=classic] .profile-font-sample{font-family:Georgia,'Times New Roman',serif;font-weight:700;letter-spacing:0}
+.profile-linked-badge{flex:none;font-size:.75rem;padding:.2rem .5rem}
+.profile-linked-email{color:var(--muted);font-size:.83rem;line-height:1.4;margin:.3rem 0 0;overflow-wrap:anywhere}
+.profile-is-linked .account-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));align-items:stretch;gap:.55rem;margin:.65rem 0 0}
+.profile-is-linked #profile-edit-toggle,.profile-is-linked #account-sign-out{width:100%;min-width:0}
+.profile-is-linked #profile-edit-toggle{background:var(--brand-soft);color:var(--ok);border-color:var(--brand);font-weight:700}
+.profile-is-linked #profile-edit-toggle[aria-expanded=true]{background:var(--card)}
+.profile-editor{margin-top:.9rem;padding-top:.9rem}
+.profile-preview{
+  display:flex;align-items:center;gap:.75rem;border:1px solid var(--profile-edge);background:var(--profile-tint);
+  padding:.7rem .8rem;border-radius:16px;margin:0 0 1rem;
+  transition:background .2s var(--ease),border-color .2s var(--ease);
+}
+.profile-preview .profile-avatar{width:52px;height:52px;font-size:1.2rem}
+.profile-preview .profile-avatar .ico{width:28px;height:28px}
+.profile-preview-kicker{color:var(--profile-ink);font-size:.71rem;font-weight:750;letter-spacing:.04em;text-transform:uppercase;margin:0 0 .2rem}
+.profile-preview .profile-name{display:block;font-size:1.2rem}
+.profile-choice-group{min-width:0;border:0;padding:0;margin:1rem 0}
+.profile-choice-group legend{color:var(--navy);font-size:.9rem;font-weight:700;padding:0;margin-bottom:.5rem}
+.profile-avatar-choices,.profile-font-choices,.profile-color-choices{display:grid;gap:.4rem}
+.profile-avatar-choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,4.6rem),1fr))}
+.profile-font-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
+.profile-color-choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,5.35rem),1fr))}
+.profile-choice{position:relative;min-width:0;cursor:pointer}
+.profile-choice input{
+  position:absolute;width:1px;height:1px;padding:0;margin:0;opacity:0;clip-path:inset(50%);
+}
+.profile-choice>span{
+  display:flex;align-items:center;justify-content:center;flex-direction:column;gap:.24rem;height:100%;min-height:58px;
+  background:var(--input);color:var(--muted);border:1px solid var(--line);border-radius:12px;padding:.46rem .25rem;
+  font-size:.76rem;font-weight:650;text-align:center;transition:background .18s var(--ease),border-color .18s,color .18s,transform .15s;
+}
+.profile-choice .ico{width:23px;height:23px;color:var(--text)}
+.avatar-initial-demo,.profile-font-sample{font-size:1.16rem;line-height:1.2;font-weight:800;color:var(--text)}
+.profile-choice input:checked+span,.profile-photo-tile[aria-pressed=true]>span{color:var(--ok);background:var(--brand-soft);border-color:var(--brand);box-shadow:inset 0 0 0 .5px var(--brand)}
+.profile-choice input:focus-visible+span,.profile-photo-tile:focus-visible>span{outline:2px solid var(--brand);outline-offset:2px}
+.profile-choice input:disabled+span{opacity:.5;cursor:not-allowed}
+.profile-choice:active>span{transform:scale(.98)}
+.profile-color-option>span{flex-direction:row;min-height:42px;gap:.4rem}
+.profile-color-dot{width:18px;height:18px;border-radius:50%;background:var(--profile-dot);border:1px solid var(--profile-edge);flex:none}
+.profile-photo-actions{display:flex;align-items:center;flex-wrap:wrap;margin:.6rem 0}
+.profile-photo-actions .ico{width:17px;height:17px;vertical-align:middle;margin-right:.3rem}
+.profile-save-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}
+@media(max-width:360px){.profile-avatar{width:52px;height:52px;font-size:1.25rem}.profile-avatar .ico{width:28px;height:28px}.profile-linked.profile-identity{gap:.6rem}.profile-choice>span{font-size:.72rem}}
+@media(prefers-reduced-motion:reduce){.profile-avatar,.profile-preview,.profile-choice>span{transition:none}}
+
+.profile-photo-tile{border:0;padding:0;background:none;font:inherit;color:inherit;outline:none}
+.profile-photo-tile:disabled>span{opacity:.55;cursor:wait}
+@media(max-width:360px){.profile-is-linked .account-actions .btn{padding:.65rem .6rem;font-size:.9rem}}
+
+/* Garnet is deliberately deeper and less orange than Coral. */
+:is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#f6ece8;--profile-ink:#73000a;--profile-edge:#73000a;--profile-dot:#73000a}
+/* True Gamecock garnet stays on the avatar and swatch; shaded garnet surrounds it. */
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#3c0005;--profile-ink:#fff2e3;--profile-edge:#922b35}
+[data-theme=dark] .profile-identity[data-color=garnet] .profile-avatar{background:#73000a}
+.profile-preset-library{margin:.75rem 0}
+.profile-preset-heading{font-size:.8rem;font-weight:700;color:var(--muted);margin:0 0 .4rem}
+.profile-preset-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,4.6rem),1fr));gap:.4rem}
+.profile-preset-option>span{min-height:78px;overflow-wrap:anywhere}
+.profile-preset-option img{width:44px;height:44px;object-fit:cover;border-radius:50%;border:1px solid var(--line);background:var(--card)}
+
+/* Shared player-card identities. Compact variants preserve score columns and
+   team/winner colors; the player's palette is scoped to their name/avatar. */
+.player-identity{display:inline-flex;align-items:center;gap:6px;max-width:100%;min-width:0;vertical-align:middle;text-align:start}
+.player-identity .profile-avatar{width:32px;height:32px;font-size:.78rem;border-width:1.5px}
+.player-identity .profile-avatar .ico{width:18px;height:18px}
+.player-identity .profile-name{font-size:inherit;line-height:1.2;letter-spacing:0;white-space:normal;overflow-wrap:anywhere}
+.player-identity.identity-compact{gap:4px}
+.player-identity.identity-compact .profile-avatar{width:23px;height:23px;font-size:.59rem;border-width:1px}
+.player-identity.identity-compact .profile-avatar .ico{width:13px;height:13px}
+.profile-avatar picture{width:100%;height:100%;display:block}
+.identity-team{display:inline;max-width:100%;overflow-wrap:anywhere}
+.identity-team .player-identity{margin-block:2px}
+.chip.identity-roster-chip{background:var(--profile-tint);border-color:var(--profile-edge);padding:5px 6px 5px 7px;max-width:100%}
+.chip.identity-roster-chip>button{flex:none}
+.chip .player-identity{max-width:calc(100% - 34px)}
+.reg.identity-roster-chip{display:inline-flex;align-items:center;gap:5px;border-color:var(--profile-edge);color:var(--profile-ink);max-width:100%}
+.reg.identity-roster-chip:hover{background:var(--profile-tint)}
+.side .player-identity{width:100%}
+.side .player-identity .profile-name{font-weight:750}
+.side .btn .player-identity{width:auto}
+.rname .player-identity{font-size:1rem}
+.rname small{margin-inline-start:38px}
+.plink .player-identity{max-width:100%;vertical-align:middle}
+.plink .profile-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;display:block}
+.dhead h2{white-space:normal}
+.dhead h2 .player-identity{font-size:inherit}
+.game .identity-team{line-height:1.55}
+.league-name .player-identity{font-size:inherit}
+.league-name .league-sub{margin-top:3px}
+.tp-team .identity-team,.tp-br-name .identity-team{display:block}
+.tp-team .identity-team .player-identity,.tp-br-name .identity-team .player-identity{max-width:100%}
+.tp-br-name .player-identity .profile-avatar{width:19px;height:19px;font-size:.52rem}
+.tp-br-name .player-identity .profile-avatar .ico{width:12px;height:12px}
+.tp-champion-name .profile-name{color:inherit}
+.profile-photo-sharing{display:flex;align-items:flex-start;gap:.65rem;padding:.7rem .8rem;background:var(--head);border:1px solid var(--line);border-radius:12px;margin-top:.6rem;cursor:pointer}
+.profile-photo-sharing[hidden]{display:none}
+.profile-photo-sharing input{flex:none;inline-size:19px;block-size:19px;margin:.12rem 0 0;accent-color:var(--brand)}
+.profile-photo-sharing strong{display:block;font-size:.9rem}
+.profile-photo-sharing small{display:block;margin-top:.2rem;color:var(--muted);line-height:1.4}
+.profile-preset-option picture{display:block;width:100%}
+.profile-preset-option small{font-size:.62rem;color:var(--muted)}
+@media(max-width:360px){.plink .player-identity{gap:3px}.plink .profile-avatar{width:19px;height:19px;font-size:.51rem}.plink .profile-avatar .ico{width:11px;height:11px}.dhead .player-identity .profile-avatar{width:26px;height:26px}.side .player-identity.identity-compact{gap:3px}}
+.player-identity:not(.identity-customized) .profile-name{color:var(--text)}
+.chip .player-identity .profile-avatar{width:28px;height:28px;font-size:.7rem}
+.chip .player-identity .profile-avatar .ico{width:16px;height:16px}
+td.name .plink{white-space:normal;overflow:visible}
+td.name .plink .profile-name{white-space:normal;overflow:visible;text-overflow:clip;overflow-wrap:anywhere}
+.stat-report-entry .player-identity{flex:1;min-width:0}
+.stat-report-entry .player-identity .profile-name{color:var(--profile-ink);font-size:.9rem;flex:1}
+.stat-report-entry .player-identity:not(.identity-customized) .profile-name{color:var(--text)}
+.stat-report-entry .player-identity .profile-avatar{color:var(--profile-ink);font-size:.78rem}
+.profile-preset-option picture{display:grid;place-items:center}
+.tp-champion-name .player-identity .profile-name{color:inherit}
+/* Keep the identity column legible even on very narrow phones. The
+   responsive statistics table fits the available page width. */
+td.name{min-width:122px;white-space:normal}
+td.name .plink{width:100%}
+td.name .plink .player-identity{width:100%}
+td.name .plink .profile-name{overflow-wrap:break-word}
+
+/* Stats: let the avatar fill the row and keep the progress bar underneath
+   the player's name rather than underneath the avatar. */
+#board .prow td{padding-block:.18rem;vertical-align:middle}
+#board .prow td.name{min-width:132px}
+#board .stats-identity{display:grid;grid-template-columns:38px minmax(0,1fr);gap:5px;align-items:center}
+#board .stats-identity .profile-avatar{width:38px;height:38px;font-size:.86rem;border-width:1.5px}
+#board .stats-identity .profile-avatar .ico{width:21px;height:21px}
+#board .stats-identity-copy{display:flex;flex-direction:column;min-width:0;gap:2px;justify-content:center}
+#board .stats-identity-copy .profile-name{line-height:1.12}
+#board .stats-identity-copy .bar{width:100%;height:4px;margin:0}
+#board .stats-identity-copy .errsum{margin:0}
+@media(max-width:480px){#board .prow td,#board th{padding-inline:.18rem}#board th{font-size:.68rem;letter-spacing:0}#board .prow td:not(.name){font-size:.83rem}#board .prow td.name{min-width:125px}}
+@media(max-width:360px){#board .stats-identity{grid-template-columns:34px minmax(0,1fr);gap:4px}#board .stats-identity .profile-avatar{width:34px;height:34px;font-size:.75rem}#board .stats-identity .profile-avatar .ico{width:19px;height:19px}#board .prow td.name{min-width:114px}}
+
+/* Larger portraits, with calibrated sizes for each identity surface. Keep
+   names and score columns readable rather than scaling the whole interface. */
+#profile-avatar{width:96px;height:96px;font-size:2.1rem}
+#profile-avatar .ico{width:53px;height:53px}
+.profile-linked-head .profile-name{font-size:clamp(1.35rem,5.5vw,1.95rem)}
+.profile-linked-email{font-size:.91rem}
+.profile-preview .profile-avatar{width:85px;height:85px;font-size:1.9rem}
+.profile-preview .profile-avatar .ico{width:48px;height:48px}
+.profile-preview .profile-name{font-size:1.42rem}
+.profile-preview-kicker{font-size:.8rem}
+.profile-avatar-choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,5.1rem),1fr))}
+.profile-avatar-choices .profile-choice>span{min-height:70px;font-size:.86rem}
+.profile-avatar-choices .profile-choice .ico{width:30px;height:30px}
+.profile-avatar-choices .avatar-initial-demo{font-size:1.42rem}
+.profile-preset-choices{grid-template-columns:repeat(auto-fill,minmax(min(100%,6.5rem),1fr))}
+.profile-preset-option>span{min-height:130px;font-size:.88rem;overflow-wrap:anywhere;justify-content:flex-start}
+.profile-preset-option img{width:80px;height:80px;max-width:100%;aspect-ratio:1}
+.profile-preset-option small{font-size:.72rem;margin-top:auto}
+.profile-preset-art{position:relative;display:grid;place-items:center;width:80px;max-width:100%;aspect-ratio:1;flex:none}
+.profile-preset-art>img,.profile-preset-art picture img{display:block;width:100%;height:100%}
+.profile-preset-art .profile-preset-motion{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity .18s var(--ease)}
+.profile-preset-art .profile-preset-motion.ready{opacity:1}
+/* Avoid the poster showing through transparent animated artwork after fade-in. */
+.profile-preset-art:has(.profile-preset-motion.ready)>img{visibility:hidden;transition:visibility 0s linear .18s}
+@media(prefers-reduced-motion:reduce){.profile-preset-art .profile-preset-motion,.profile-preset-art:has(.profile-preset-motion.ready)>img{transition:none}}
+.player-identity{font-size:1.2em;gap:8px}
+.player-identity .profile-avatar{width:56px;height:56px;font-size:1.24rem}
+.player-identity .profile-avatar .ico{width:32px;height:32px}
+.player-identity.identity-compact{font-size:1.2em;gap:5px}
+.player-identity.identity-compact .profile-avatar{width:43px;height:43px;font-size:1rem;border-width:1.5px}
+.player-identity.identity-compact .profile-avatar .ico{width:25px;height:25px}
+.chip .player-identity{gap:7px;font-size:1.1rem}
+.chip .player-identity .profile-avatar{width:51px;height:51px;font-size:1.12rem}
+.chip .player-identity .profile-avatar .ico{width:29px;height:29px}
+.reg.identity-roster-chip{padding:.32rem .65rem}
+.rname .player-identity{font-size:1.2rem}
+.rname small{margin-inline-start:64px;font-size:.88rem}
+.dhead h2 .player-identity .profile-avatar,#eloReportTitle .profile-avatar{width:64px;height:64px;font-size:1.4rem}
+.dhead h2 .player-identity .profile-avatar .ico,#eloReportTitle .profile-avatar .ico{width:37px;height:37px}
+.stat-report-entry{align-items:center}
+.stat-report-entry .player-identity .profile-name{font-size:1.08rem}
+.stat-report-entry .player-identity .profile-avatar{font-size:1.24rem}
+.tp-br-board{grid-auto-columns:minmax(240px,1fr)}
+.tp-br-name .player-identity.identity-compact{font-size:1.02rem}
+.tp-br-name .player-identity.identity-compact .profile-avatar{width:37px;height:37px;font-size:.86rem}
+.tp-br-name .player-identity.identity-compact .profile-avatar .ico{width:21px;height:21px}
+.tp-team .identity-team .player-identity{width:100%}
+.tp-champion-name .player-identity.identity-compact .profile-avatar{width:48px;height:48px;font-size:1.07rem}
+.tp-champion-name .player-identity.identity-compact .profile-avatar .ico{width:28px;height:28px}
+.sctile small:has(.identity-team){white-space:normal;overflow:visible;width:100%}
+.sctile .identity-team .player-identity{max-width:100%}
+.sitcard p:has(.player-identity){display:block;line-height:1.5}
+.sitcard .row .btn.small:has(.player-identity){height:auto;min-height:44px;padding:.25rem .65rem}
+.btn:has(.player-identity){white-space:normal;max-width:100%;height:auto}
+
+/* League: keep the record beside the portrait and let the row grow. */
+.league-player summary{padding-block:.3rem;min-height:5.5rem;column-gap:.45rem}
+.league-name .player-identity{display:grid;grid-template-columns:77px minmax(0,1fr);align-items:center;gap:8px;width:100%;font-size:1.18rem}
+.league-name .player-identity .profile-avatar{width:77px;height:77px;font-size:1.68rem}
+.league-name .player-identity .profile-avatar .ico{width:43px;height:43px}
+.league-identity-copy{display:flex;flex-direction:column;justify-content:center;min-width:0;gap:4px}
+.league-identity-top{line-height:1.15;overflow-wrap:break-word}
+.league-name .league-sub{margin:0}
+.league-name .league-sub,.league-elo span{font-size:.89rem}
+.league-elo strong{font-size:clamp(1.55rem,6vw,2.25rem)}
+
+/* Stats: the standings grow with the filtered player count. The generic
+   .scroll class is reapplied by renderStats, so explicitly opt this board
+   out of the shared scrollbox even after refreshes and returning from detail. */
+#board{max-height:none;overflow:visible}
+#board:not(.detail)>table{font-size:1.1rem;font-variant-numeric:tabular-nums}
+#board:not(.detail)>table th{font-size:.84rem;letter-spacing:.025em;line-height:1.15;top:var(--safe-top);z-index:1}
+#board .prow td{padding-block:.35rem}
+#board .prow td:not(.name){font-size:1.12rem;font-weight:600;white-space:nowrap}
+#board .stats-identity{grid-template-columns:67px minmax(0,1fr);gap:8px}
+#board .stats-identity .profile-avatar{width:67px;height:67px;font-size:1.44rem}
+#board .stats-identity .profile-avatar .ico{width:37px;height:37px}
+#board .stats-identity-copy{gap:3px}
+#board .stats-identity-copy .profile-name{font-size:1.18rem;line-height:1.17;overflow-wrap:anywhere}
+#board .stats-identity-copy .bar{height:5px}
+#board .stats-identity-copy .errsum{font-size:.8rem}
+#board .prow td.hot,#board .prow td.cold{font-weight:750}
+@media(max-width:600px){
+  #board:not(.detail){margin-inline:-.8rem;padding-inline:.08rem}
+  #board:not(.detail)>table{table-layout:fixed;min-width:274px}
+  #board:not(.detail)>table th,#board .prow td{padding-inline:3px}
+  #board:not(.detail)>table th{font-size:.74rem;letter-spacing:0}
+  #board:not(.detail)>table th:first-child{width:5.5%}
+  #board:not(.detail)>table th:nth-child(2){width:auto}
+  #board:not(.detail)>table th:nth-child(3),#board:not(.detail)>table th:nth-child(4){width:8%}
+  #board:not(.detail)>table th:nth-child(5){width:13.5%}
+  #board:not(.detail)>table th:nth-child(6){width:14%}
+  #board:not(.detail)>table th:nth-child(7){width:8%}
+  #board .prow td.name{min-width:0;max-width:none}
+  #board .prow td:not(.name){font-size:1.02rem}
+  #board .stats-identity{grid-template-columns:61px minmax(0,1fr);gap:5px}
+  #board .stats-identity .profile-avatar{width:61px;height:61px;font-size:1.3rem}
+  #board .stats-identity .profile-avatar .ico{width:35px;height:35px}
+  #board .stats-identity-copy .profile-name{font-size:1.1rem}
+}
+@media(min-width:421px) and (max-width:600px){
+  #board .stats-identity{grid-template-columns:67px minmax(0,1fr)}
+  #board .stats-identity .profile-avatar{width:67px;height:67px;font-size:1.44rem}
+  #board .stats-identity .profile-avatar .ico{width:37px;height:37px}
+}
+/* On narrow phones use vertical space for player identity, not extra width.
+   Matchups stay side by side; stats still show the rank and every number. */
+@media(max-width:480px){
+  #results .side>.player-identity,#results .side .btn.small .player-identity{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px;width:100%}
+  #results .side .player-identity .profile-avatar{width:43px;height:43px;font-size:1rem}
+  #results .side .player-identity .profile-avatar .ico{width:25px;height:25px}
+  #results .side .profile-name{overflow-wrap:break-word;line-height:1.18}
+  .tp-team .identity-team .player-identity,.sctile .identity-team .player-identity{display:flex;flex-direction:column;align-items:center;text-align:center;gap:4px}
+}
+@media(max-width:430px){
+  .dhead:has(.player-identity){flex-wrap:wrap;gap:7px}
+  .dhead:has(.player-identity) h2{order:2;flex:1 0 100%;max-width:100%}
+  .dhead:has(.player-identity) .dedit{margin-inline-start:auto}
+  #board .stats-identity{grid-template-columns:minmax(0,1fr);justify-items:start;gap:4px}
+  #board .stats-identity-copy{width:100%}
+  #board .stats-identity-copy .profile-name{font-size:1.06rem}
+  #board .prow td:not(.name){font-size:.94rem}
+  #board:not(.detail)>table th,#board .prow td{padding-inline:2px}
+  #board:not(.detail)>table th{font-size:.70rem}
+  #board:not(.detail)>table th:first-child,#board .prow td:first-child{text-align:center;padding-inline:0}
+  #board .prow td:first-child{font-size:.75rem}
+  .league-name .player-identity{font-size:1.09rem}
+  .league-name .league-sub,.league-elo span{font-size:.8rem}
+  .league-player summary{column-gap:.3rem;grid-template-columns:minmax(0,1fr) auto .65em}
+  #histList .game:has(>button){display:grid;grid-template-columns:repeat(3,max-content) 1fr;row-gap:6px;justify-content:start}
+  #histList .game:has(>button) .txt{grid-column:1/-1}
+}
+@media(max-width:360px){
+  #profile-avatar{width:83px;height:83px;font-size:1.85rem}
+  #profile-avatar .ico{width:45px;height:45px}
+  .profile-preview .profile-avatar{width:75px;height:75px;font-size:1.7rem}
+  .profile-preview .profile-avatar .ico{width:43px;height:43px}
+  .player-identity .profile-avatar{width:51px;height:51px;font-size:1.13rem}
+  .player-identity .profile-avatar .ico{width:29px;height:29px}
+  .player-identity.identity-compact .profile-avatar{width:39px;height:39px;font-size:.91rem}
+  .player-identity.identity-compact .profile-avatar .ico{width:23px;height:23px}
+  .chip .player-identity .profile-avatar{width:45px;height:45px;font-size:1rem}
+  .chip .player-identity .profile-avatar .ico{width:27px;height:27px}
+  .rname small{margin-inline-start:59px}
+  .dhead h2 .player-identity .profile-avatar,#eloReportTitle .profile-avatar{width:53px;height:53px;font-size:1.2rem}
+  .dhead h2 .player-identity .profile-avatar .ico,#eloReportTitle .profile-avatar .ico{width:32px;height:32px}
+  .league-name .player-identity{grid-template-columns:67px minmax(0,1fr);gap:5px;font-size:1.02rem}
+  .league-name .player-identity .profile-avatar{width:67px;height:67px;font-size:1.43rem}
+  .league-name .player-identity .profile-avatar .ico{width:37px;height:37px}
+  /* Keep the full name readable when the ranking cannot fit beside it. */
+  .league-player summary{min-height:4.8rem;grid-template-columns:67px minmax(0,1fr) .65em;row-gap:3px}
+  .league-name,.league-name .player-identity{display:contents}
+  .league-name .player-identity .profile-avatar{grid-column:1;grid-row:1/3}
+  .league-identity-copy{grid-column:2;grid-row:1}
+  .league-name .profile-name{font-size:1.04rem}
+  .league-elo{grid-column:2;grid-row:2;text-align:start;display:flex;flex-wrap:wrap;align-items:baseline;gap:2px 6px;white-space:normal}
+  .league-player summary::after{grid-column:3;grid-row:1/3}
+  .league-elo strong{font-size:1.48rem}
+  .league-name .league-sub,.league-elo span{font-size:.76rem}
+  #board:not(.detail){margin-inline:-1.05rem;padding-inline:0}
+  #board:not(.detail)>table{min-width:250px}
+  #board:not(.detail)>table th:first-child{width:14px}
+  #board:not(.detail)>table th:nth-child(3),#board:not(.detail)>table th:nth-child(4){width:26px}
+  #board:not(.detail)>table th:nth-child(5){width:39px}
+  #board:not(.detail)>table th:nth-child(6){width:41px}
+  #board:not(.detail)>table th:nth-child(7){width:23px}
+  #board .stats-identity .profile-avatar{width:56px;height:56px;font-size:1.20rem}
+  #board .stats-identity .profile-avatar .ico{width:32px;height:32px}
+  #board .stats-identity-copy .profile-name{font-size:1rem;line-height:1.12}
+  #board .prow td:not(.name){font-size:.88rem}
+  #board:not(.detail)>table th{font-size:.65rem}
+  #board:not(.detail)>table th:nth-child(6){font-size:.60rem}
+}
+
+/* Personal upload management stays beside the avatar choices, separate
+   from the built-in gallery, with a clear inline deletion confirmation. */
+.profile-photo-manager{margin:.65rem 0;padding:.75rem;background:var(--head);border:1px solid var(--line);border-radius:14px}
+.profile-photo-manager[hidden]{display:none}
+.profile-photo-summary{display:flex;align-items:center;gap:.65rem}
+.profile-photo-summary #profile-photo-thumb{display:block;width:64px;height:64px;border-radius:50%;overflow:hidden;border:1px solid var(--line);background:var(--card);flex:none}
+.profile-photo-summary picture,.profile-photo-summary img{display:block;width:100%;height:100%;object-fit:cover}
+.profile-photo-summary strong{display:block;font-size:1.08rem}
+.profile-photo-summary small{display:block;color:var(--muted);font-size:.78rem;line-height:1.35}
+.profile-photo-manager .profile-photo-actions{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem;margin:.65rem 0 0}
+.profile-photo-manager .profile-photo-actions .btn{width:100%;min-width:0;white-space:normal;text-align:center;padding-inline:.35rem}
+.profile-photo-manager .account-inline-panel{padding-bottom:4px}
+.profile-photo-status{margin:.55rem 0}
+
+/* First-run onboarding: two equally visible paths with smooth inline forms. */
+.profile-onboard{margin:1rem 0 .75rem}
+.profile-onboard h3{font-size:1.15rem;color:var(--text);margin:0 0 .25rem}
+.profile-onboard>p{margin:.15rem 0 .7rem}
+.profile-onboard-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}
+.profile-onboard-choice{display:flex;align-items:center;gap:.65rem;width:100%;min-width:0;text-align:left;font:inherit;color:var(--text);padding:.8rem;border:1px solid var(--line);border-radius:16px;background:var(--input);cursor:pointer;transition:background .2s,border-color .2s,box-shadow .2s,transform .15s}
+.profile-onboard-choice[aria-expanded=true]{background:var(--brand-soft);border-color:var(--brand);box-shadow:inset 0 0 0 1px var(--brand)}
+.profile-onboard-new{border-color:var(--ok)}
+.profile-onboard-choice:active:not(:disabled){transform:scale(.985)}
+.profile-onboard-choice:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.profile-onboard-choice:disabled{opacity:.48;cursor:not-allowed}
+.profile-onboard-icon{position:relative;display:grid;place-items:center;flex:0 0 40px;height:40px;border-radius:13px;background:var(--brand-soft);color:var(--ok)}
+.profile-onboard-icon .ico{width:23px;height:23px}
+.profile-onboard-plus{position:absolute;right:-1px;top:-1px;width:15px;height:15px;display:block;color:var(--ok)}
+.profile-onboard-copy{display:block;min-width:0;flex:1}
+.profile-onboard-copy strong{display:block;font-size:1rem;font-weight:800;line-height:1.25}
+.profile-onboard-copy small{display:block;margin:.25rem 0 0;font-size:.79rem;color:var(--muted);line-height:1.35}
+.profile-onboard-chevron{font-size:1.35rem;font-weight:700;color:var(--ok);transition:transform .2s;flex:none}
+.profile-onboard-choice[aria-expanded=true] .profile-onboard-chevron{transform:rotate(90deg)}
+#profile-options .profile-onboard-panel form{margin:0}
+.profile-onboard-panel .btn{width:100%;font-weight:750}
+.profile-onboard-panel .profile-onboard-footnote{margin:.65rem 0 0}
+#profile-claim-empty{margin:.65rem 0 .25rem}
+@media(max-width:540px){.profile-onboard-grid{grid-template-columns:1fr}}
+@media(prefers-reduced-motion:reduce){.profile-onboard-choice,.profile-onboard-chevron{transition:none}}
+
+/* Registration and administrator roles share the simple account card styling. */
+.profile-admin-badge{flex:none;font-size:.72rem;font-weight:750;padding:.22rem .5rem;border-radius:999px;border:1px solid var(--ok);color:var(--ok);background:var(--brand-soft)}
+.registration-admin-panel,.admin-role-manager{border:1px solid var(--line);border-radius:16px;background:var(--head);padding:.85rem;margin:0 0 .8rem}
+.registration-admin-panel h3,.admin-role-manager h3{font-size:1rem;margin:0 0 .35rem;color:var(--text)}
+.registration-admin-panel .hint,.admin-role-manager .hint{margin:.25rem 0 .65rem;line-height:1.4}
+.registration-mode{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.4rem}
+.registration-mode .btn{white-space:normal;min-width:0;font-weight:700}
+.registration-mode .btn[aria-pressed=true]{background:var(--brand-soft);color:var(--ok);border-color:var(--ok);box-shadow:inset 0 0 0 1px var(--ok)}
+.admin-role-manager .field{margin:.6rem 0}
+.admin-role-manager #admin-role-action{width:100%}
+#registration-history{border-bottom:1px solid var(--line);padding-bottom:.7rem;margin:0 0 .85rem}
+#registration-history summary{cursor:pointer;font-weight:700;color:var(--ok);padding:.45rem 0}
+.registration-history-row{padding:.45rem 0;border-top:1px solid var(--line)}
+.registration-history-row strong,.registration-history-row small{display:block;overflow-wrap:anywhere}
+.registration-history-row small{color:var(--muted);font-size:.75rem;margin-top:.2rem}
+#admin-password-toggle{margin:.3rem 0 .65rem}
+#adminForm[hidden],#admin-password-toggle[hidden],#admin-role-manager[hidden]{display:none!important}
+
+
+/* New account controls use one motion language. The picker shows still
+   thumbnails, with the selected animation running in the larger preview. */
+.profile-onboard:not([hidden]),.profile-photo-manager:not([hidden]),
+.profile-preset-library:not([hidden]),.profile-admin-badge:not([hidden]),
+.account-admin:not([hidden]),.admin-role-manager:not([hidden]),.account-share:not([hidden]){
+  animation:account-in .24s var(--ease) both
+}
+.profile-preview .profile-name,.profile-linked .profile-name{transition:color .2s var(--ease)}
+.profile-choice input:checked+span,.profile-photo-tile[aria-pressed=true]>span{transition:background .2s var(--ease),border-color .2s var(--ease),box-shadow .2s var(--ease),color .2s var(--ease),transform .15s}
+.profile-photo-sharing input{appearance:none;display:grid;place-items:center;border:1.5px solid var(--muted);border-radius:6px;background:var(--input);cursor:pointer;transition:background .18s var(--ease),border-color .18s var(--ease)}
+.profile-photo-sharing input::before{content:'';width:10px;height:6px;border:solid var(--card);border-width:0 0 2px 2px;transform:rotate(-45deg) scale(.55);opacity:0;transition:transform .18s var(--ease),opacity .18s}
+.profile-photo-sharing input:checked{background:var(--ok);border-color:var(--ok)}
+.profile-photo-sharing input:checked::before{transform:rotate(-45deg) scale(1);opacity:1}
+.profile-photo-sharing input:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+#account-invites>summary,#registration-history>summary{display:flex;align-items:center;justify-content:space-between;gap:.5rem;list-style:none}
+#account-invites>summary::-webkit-details-marker,#registration-history>summary::-webkit-details-marker{display:none}
+#account-invites>summary::after,#registration-history>summary::after{content:'';width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);transition:transform .24s var(--ease);flex:none;margin-right:3px}
+#account-invites[open]>summary::after,#registration-history[open]>summary::after{transform:rotate(225deg)}
+.account-disclosure-body{display:flow-root;padding-inline:5px;margin-inline:-5px}
+.account-disclosure-moving{overflow:hidden}
+@media(prefers-reduced-motion:reduce){
+  .profile-onboard,.profile-photo-manager,.profile-preset-library,.profile-admin-badge,.account-admin,.admin-role-manager,.account-share{animation:none!important}
+  .profile-preview .profile-name,.profile-linked .profile-name,.profile-photo-sharing input,.profile-photo-sharing input::before,#account-invites>summary::after,#registration-history>summary::after{transition:none!important}
+}
+
+/* One illustrated character per tile; the inline comparison sits directly
+   below the row containing the expanded character. No duplicated gallery art. */
+.profile-preset-trigger{border:0;padding:0;background:none;font:inherit;color:inherit;text-align:center;outline:none}
+.profile-preset-trigger.selected>span,.profile-preset-trigger[aria-expanded=true]>span{color:var(--ok);background:var(--brand-soft);border-color:var(--brand);box-shadow:inset 0 0 0 .5px var(--brand)}
+.profile-preset-trigger:focus-visible>span{outline:2px solid var(--brand);outline-offset:2px}
+.profile-preset-trigger:disabled>span{opacity:.55;cursor:not-allowed}
+.profile-preset-trigger .profile-preset-caption{display:flex;align-items:center;justify-content:center;gap:5px;line-height:1.2}
+.profile-preset-caption::after{content:'';width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(45deg);transition:transform .24s var(--ease);flex:none;margin-top:-3px}
+.profile-preset-trigger[aria-expanded=true] .profile-preset-caption::after{transform:rotate(225deg);margin-top:3px}
+.profile-preset-variants{grid-column:1/-1;min-width:0}
+.profile-preset-variant-card{margin:3px 0 5px;padding:.75rem;background:var(--brand-soft);border:1px solid var(--brand);border-radius:15px}
+.profile-preset-variant-head{display:flex;align-items:center;justify-content:space-between;gap:.5rem;margin-bottom:.55rem;color:var(--navy)}
+.profile-preset-variant-head strong{min-width:0;overflow-wrap:anywhere;font-size:.88rem}
+.account-card .profile-preset-done{min-height:32px;padding:.3rem .7rem;font-size:.75rem;flex:none}
+.profile-preset-variant-choices{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.profile-preset-variant-choices .profile-preset-option>span{min-height:116px;padding:.55rem .35rem;justify-content:center;gap:.45rem}
+.profile-preset-variant-choices .profile-preset-art{width:94px}
+.profile-preset-variant-choices .profile-preset-option small{margin:0;font-size:.83rem;font-weight:750;color:inherit}
+@media(prefers-reduced-motion:reduce){.profile-preset-caption::after{transition:none}}

@@ -127,3 +127,9 @@
 .elo-report-note{color:var(--muted);font-size:.75rem;line-height:1.5}
 .elo-report-note p{margin:0 0 .3rem}
 @media(max-width:390px){.elo-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.elo-chart{grid-template-columns:2.65rem minmax(0,1fr)}.elo-chart-labels{margin-left:3.05rem}}
+
+/* Keep the descriptive rating labels readable on narrow displays. */
+.elo-score-main>div:first-child{flex:0 1 auto;min-width:0}
+.elo-tags{min-width:0}
+.elo-score{white-space:nowrap}
+.elo-log-table th{white-space:normal;line-height:1.2;vertical-align:bottom}
