@@ -56,6 +56,59 @@ async function checkOverflow(p,tag){const d=await p.evaluate(()=>({vw:document.d
 async function adminLogin(p){await route(p,'more','#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
 async function selection(p,kind,value){await click(p,'label:has(input[name="profile-'+kind+'-choice"][value="'+value+'"])')}
 async function confirmAppearance(p,value){await p.waitForFunction(v=>document.querySelector('#profile-preview').dataset.color===v,value)}
+async function playerPickerGrid(){
+ // Long names (including a long unbroken surname), styled animated
+ // avatar, and a realistically sized roster. All fixtures are synthetic.
+ const picks=[];
+ for(const name of ['Alex Example','Blake VanEvergreen','Casey Longsurname','Dana Taylor','Ellis Avery','Finley Cole','Gray Diaz','Hayden Reed','Indigo Santos']){
+   picks.push((await api('/api/players',{name})).player);
+ }
+ const member=await seedSession('picker');
+ const featured=picks[0];
+ await api('/api/account/profile',{action:'claim-roster',playerId:featured.id,confirm:true},{cookie:member});
+ await api('/api/account/profile',{action:'update',name:featured.name,appearance:{avatar:'preset:gc-smash-animated',font:'classic',color:'garnet'}},{cookie:member});
+ async function geometry(p,selector){
+   return p.locator(selector).evaluate(el=>{
+     const cards=Array.from(el.children), rect=e=>e.getBoundingClientRect();
+     return {columns:getComputedStyle(el).gridTemplateColumns.split(' ').length,
+       cards:cards.map(c=>{const r=rect(c),n=c.querySelector('.profile-name'),a=c.querySelector('.profile-avatar'),nr=rect(n),ar=rect(a);
+         return {x:r.x,y:r.y,w:r.width,h:r.height,name:n.textContent,avatar:ar.width,avatarH:ar.height,
+           contains:nr.right<=r.right+1&&nr.left>=r.left-1&&nr.bottom<=r.bottom+1&&ar.right<=r.right+1&&ar.left>=r.left-1,
+           nameFits:n.scrollWidth<=n.clientWidth+1,
+           stacked:!n.querySelector('.profile-name-rest')||rect(n.querySelector('.profile-name-rest')).top>=rect(n.querySelector('.profile-name-first')).bottom-1}
+       })};
+   });
+ }
+ for(const [width,theme] of [[320,'light'],[390,'dark'],[430,'light'],[1280,'dark']]){
+   const v=await context(width,theme,null,width===320),p=v.page;
+   await p.goto(origin+'/#play');await p.waitForFunction(n=>document.querySelectorAll('#regulars>.reg').length>=n,picks.length);
+   await delay(350);
+   const away=await geometry(p,'#regulars');
+   assert.equal(away.columns,2);
+   for(let i=0;i<away.cards.length;i++){
+     const c=away.cards[i];assert.ok(c.contains&&c.nameFits,JSON.stringify({width,c}));assert.ok(c.avatar>=(width<=360?39:43)-1);assert.equal(c.avatar,c.avatarH);
+     if(i%2===1){assert.ok(Math.abs(c.y-away.cards[i-1].y)<1&&Math.abs(c.w-away.cards[i-1].w)<1&&c.x>away.cards[i-1].x,JSON.stringify(c));}
+     if(c.name.includes('\n'))assert.ok(c.stacked,JSON.stringify(c));
+   }
+   const featuredSelector='#regulars button:has([data-identity-player="'+featured.id+'"])';
+   await p.waitForFunction(s=>document.querySelector(s+' img')?.currentSrc.includes('gc-smash'),featuredSelector);
+   assert.equal(await p.locator(featuredSelector).getAttribute('data-color'),'garnet');
+   assert.equal(await p.locator(featuredSelector+' .player-identity').getAttribute('data-font'),'classic');
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('#regulars').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'picker-'+width+'.png')});
+   for(const player of picks.slice(0,4))await click(p,'#regulars button:has([data-identity-player="'+player.id+'"])');
+   await p.waitForFunction(()=>document.querySelectorAll('#chips>.chip').length===4);
+   await delay(350);
+   const here=await geometry(p,'#chips');assert.equal(here.columns,2);
+   for(const c of here.cards){assert.ok(c.contains&&c.nameFits,JSON.stringify({width,c}));assert.ok(c.avatar>=(width<=360?45:51)-1);}
+   assert.ok(Math.abs(here.cards[0].y-here.cards[1].y)<1);
+   await p.getByRole('button',{name:'Remove '+featured.name+' from today'}).click();
+   await p.waitForFunction(()=>document.querySelectorAll('#chips>.chip').length===3);
+   await visible(p,featuredSelector);
+   await click(p,'#clearToday');await p.waitForFunction(()=>document.querySelectorAll('#chips>.chip').length===0);
+   await checkOverflow(p,'picker '+width);
+   await v.c.close();console.log('PASS two-column player picker',width,theme,away.cards.length+' players');
+ }
+}
 async function statsCardScrolling(){
  // Add enough players with singles results to exceed the former 65vh cap.
  // The smaller Doubles filter then proves the card shrinks dynamically.
@@ -113,6 +166,7 @@ async function statsCardScrolling(){
    const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
    browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
  } else browser=await chromium.launch({headless:true});
+ if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
  assert.equal((await guest.page.locator('#profile-welcome').evaluate(el=>getComputedStyle(el).animationDuration)),'0s');
  await route(guest.page,'stats','#board table');await checkOverflow(guest.page,'guest stats');
@@ -352,6 +406,7 @@ async function statsCardScrolling(){
  await click(p,'#admin-role-action');await click(p,'#admin-role-confirm');await textHas(p,'#admin-role-status','Administrator access removed');await delay(400);await click(p,'#adminLogout');await p.locator('#adminOut').waitFor({state:'hidden'});await route(p,'profile','#profile-linked');assert.equal(await p.locator('#profile-admin-badge').isVisible(),false);
  await u.c.close();console.log('PASS revoke admin, password exit, no remaining administrator access');
  await statsCardScrolling();
+ await playerPickerGrid();
  assert.deepEqual(errors,[]);
  console.log('ALL end-to-end browser scenarios passed (actual Worker + SQLite; mock WorkOS identity).');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();sqlite.close();global.fetch=origFetch});

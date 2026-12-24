@@ -34,7 +34,7 @@
     if (text != null) e.textContent = text;
     return e;
   }
-  function identity(p, compact) { return window.PB.identity.node(p, { compact: !!compact }); }
+  function identity(p, compact, stackedName) { return window.PB.identity.node(p, { compact: !!compact, stackedName: !!stackedName }); }
   function identityTeam(list, sep) { return window.PB.identity.team(list, sep, { compact: true }); }
   function rosterTint(root, identityNode) {
     root.classList.add('profile-identity', 'identity-roster-chip');
@@ -166,7 +166,7 @@
     var next = {};
     here.forEach(function (p) {
       var li = h('li', 'chip' + (seen[p.id] ? '' : ' new'));
-      var ident = identity(p); rosterTint(li, ident); li.appendChild(ident);
+      var ident = identity(p, false, true); rosterTint(li, ident); li.appendChild(ident);
       var b = h('button', null, TIMES);
       b.type = 'button';
       b.setAttribute('aria-label', 'Remove ' + p.name + ' from today');
@@ -187,7 +187,9 @@
     var regs = $('regulars');
     regs.innerHTML = '';
     away.forEach(function (p) {
-      var b = h('button', 'reg'); var ident = identity(p, true); rosterTint(b, ident); b.append(document.createTextNode('+ '), ident);
+      var b = h('button', 'reg'); var ident = identity(p, true, true); rosterTint(b, ident);
+      var plus = h('span', 'reg-add-mark', '+'); plus.setAttribute('aria-hidden', 'true');
+      b.append(plus, ident); b.setAttribute('aria-label', 'Add ' + p.name + ' to today');
       b.type = 'button';
       b.addEventListener('click', function () {
         var r = P.setHere(p.id, true);

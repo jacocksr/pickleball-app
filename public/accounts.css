@@ -608,3 +608,45 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .profile-preset-variant-choices .profile-preset-art{width:94px}
 .profile-preset-variant-choices .profile-preset-option small{margin:0;font-size:.83rem;font-weight:750;color:inherit}
 @media(prefers-reduced-motion:reduce){.profile-preset-caption::after{transition:none}}
+
+/* Play's selection cards stay in two equal columns, regardless of name length.
+   Preserve the existing avatar sizes and allow unusually long names to wrap. */
+#chips,#regulars{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+#chips .identity-roster-chip,#regulars .identity-roster-chip{
+  position:relative;min-width:0;width:100%;border-radius:22px;padding:6px 8px;
+  justify-content:flex-start;text-align:start
+}
+#chips .identity-roster-chip{min-height:65px}
+#regulars .identity-roster-chip{min-height:57px}
+#chips .player-identity,#regulars .player-identity{
+  flex:1;min-width:0;max-width:none;gap:6px;font-size:clamp(.87rem,3.7vw,1.05rem)
+}
+#view-play .identity-stacked-name .profile-name{flex:1;white-space:normal;overflow-wrap:anywhere;line-height:1.16}
+#view-play .identity-stacked-name .profile-name-first,#view-play .identity-stacked-name .profile-name-rest{display:block}
+#regulars .profile-name-first{padding-inline-end:14px;min-height:18px}
+#chips .profile-name-first{padding-inline-end:25px;min-height:25px}
+#regulars .reg-add-mark,#chips .identity-roster-chip>button{position:absolute;right:6px;top:6px;flex:none}
+#regulars .reg-add-mark{font-size:1.05rem;line-height:1;font-weight:800}
+#regulars .reg:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+#chips .identity-roster-chip>button{width:25px;height:25px}
+@media(max-width:450px){
+  #view-play .identity-stacked-name .profile-name-rest.long{font-size:.88em;text-wrap:balance}
+}
+@media(min-width:341px) and (max-width:410px){
+  #view-play .identity-stacked-name .profile-name-rest.long{font-size:.81em}
+}
+@media(max-width:380px){
+  #view-play>.panel{padding-inline:12px}
+  #chips,#regulars{gap:6px}
+  #chips .identity-roster-chip,#regulars .identity-roster-chip{padding:5px 6px}
+  #chips .player-identity,#regulars .player-identity{gap:4px;font-size:.88rem}
+}
+@media(max-width:340px){
+  /* On the narrowest phones give names the entire width under the avatar;
+     maintain two columns and independent remove controls. */
+  #chips .identity-roster-chip,#regulars .identity-roster-chip{justify-content:center;padding:7px 6px}
+  #chips .player-identity,#regulars .player-identity{flex-direction:column;text-align:center;gap:4px}
+  #view-play .identity-stacked-name .profile-name-first{padding-inline-end:0;min-height:0}
+  #view-play .identity-stacked-name .profile-name-rest.long{font-size:inherit}
+  #chips .identity-roster-chip>button{width:26px;height:26px}
+}
