@@ -1,4 +1,4 @@
-// Mirrors migrations/0009_social.sql for isolated preview databases.
+// Mirrors migrations/0009_social.sql and 0010_custom_reactions.sql for preview databases.
 export const SOCIAL_SCHEMA = [
   `CREATE TABLE IF NOT EXISTS social_posts (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -31,5 +31,15 @@ export const SOCIAL_SCHEMA = [
   updated_at INTEGER NOT NULL,
   PRIMARY KEY(post_id,author_uid)
 )`,
-  `CREATE INDEX IF NOT EXISTS idx_social_reactions_post ON social_reactions(post_id,reaction)`
+  `CREATE INDEX IF NOT EXISTS idx_social_reactions_post ON social_reactions(post_id,reaction)`,
+  `CREATE TABLE IF NOT EXISTS social_custom_reactions (
+  post_id INTEGER NOT NULL REFERENCES social_posts(id),
+  author_uid TEXT NOT NULL,
+  player_id INTEGER NOT NULL,
+  linked_at INTEGER NOT NULL,
+  reaction TEXT NOT NULL CHECK(substr(reaction,1,6)='emoji:' AND length(reaction) BETWEEN 7 AND 70),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(post_id,author_uid)
+)`,
+  `CREATE INDEX IF NOT EXISTS idx_social_custom_reactions_post ON social_custom_reactions(post_id,reaction)`
 ];

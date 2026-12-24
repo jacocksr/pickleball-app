@@ -66,7 +66,34 @@ test('Phase 1 social threads: permission, persistence, moderation, and played-ga
   result=await gives(200,get(key),null,a);assert.deepEqual(result.summary.counts,{fire:0,laugh:1,clap:1,brutal:0,rooster:0});assert.equal(result.summary.mine,'laugh');assert.equal(result.reactors.length,2);
   const guest=await gives(200,get(key));assert.equal(guest.summary.mine,null);assert.equal(guest.comments[0].canEdit,false);
   const totals=await gives(200,summary([key,'pickup:missing-game']),null,b);assert.equal(totals.summaries[key].mine,'clap');assert.equal(totals.summaries['pickup:missing-game'].comments,0);
+  // Custom emoji can replace a preset, coexist across distinct accounts,
+  // and be tapped off. No arbitrary text, markup, or multiple emoji.
+  for(const invalid of ['emoji:hello','emoji:<img>','emoji:🥳🥳','emoji:1','emoji:‍','emoji:🥳abc','emoji:'+('🥳'.repeat(40)),'emoji:__proto__'])
+    await write(400,key,{action:'react',reaction:invalid},a);
+  await write(401,key,{action:'react',reaction:'emoji:🥳'},unlinked);
+  await write(401,key,{action:'react',reaction:'emoji:🥳'},{admin:true});
+  result=await write(200,key,{action:'react',reaction:'emoji:🥳'},a);
+  assert.equal(result.summary.mine,'emoji:🥳');assert.equal(result.summary.counts.laugh,0);assert.equal(result.summary.counts['emoji:🥳'],1);
+  result=await write(200,key,{action:'react',reaction:'emoji:🥳'},b);
+  assert.equal(result.summary.counts['emoji:🥳'],2);assert.equal(result.summary.counts.clap,0);assert.equal(result.reactors.length,2);
+  assert.equal((await gives(200,summary([key]),null,a)).summaries[key].mine,'emoji:🥳');
+  assert.equal((await gives(200,get(key))).summary.counts['emoji:🥳'],2);
+  for(const emoji of ['👨‍👩‍👧‍👦','🇺🇸','1️⃣','👏🏽','🏳️‍🌈','❤️']){
+    result=await write(200,key,{action:'react',reaction:'emoji:'+emoji},a);
+    assert.equal(result.summary.mine,'emoji:'+emoji);assert.equal(result.summary.counts['emoji:'+emoji],1);
+    assert.equal(result.reactors.length,2);
+  }
+  result=await write(200,key,{action:'react',reaction:'emoji:❤'},a);assert.equal(result.summary.mine,'emoji:❤️');
+  result=await write(200,key,{action:'react',reaction:'emoji:🔥'},a);assert.equal(result.summary.mine,'fire');assert.equal(result.summary.counts.fire,1);
+  // Applying additive migration again leaves all previously saved reactions intact.
+  sqlite.exec(readFileSync(join(__dirname,'../migrations/0010_custom_reactions.sql'),'utf8'));
+  assert.equal((await gives(200,get(key))).summary.counts['emoji:🥳'],1);
+  await Promise.all([write(200,key,{action:'react',reaction:'emoji:😎'},a),write(200,key,{action:'react',reaction:'fire'},a)]);
+  const active=sqlite.prepare(`SELECT (SELECT COUNT(*) FROM social_reactions WHERE author_uid='user_fixture1')+(SELECT COUNT(*) FROM social_custom_reactions WHERE author_uid='user_fixture1') n`).get();
+  assert.equal(active.n,1);
   await write(200,key,{action:'react',reaction:null},a);
+  await write(200,key,{action:'react',reaction:'clap'},b);
+  assert.deepEqual((await gives(200,get(key))).summary.counts,{fire:0,laugh:0,clap:1,brutal:0,rooster:0});
   // Account replacement cannot inherit editing privileges or impersonate the old commenter.
   sqlite.prepare('DELETE FROM player_account_links WHERE player_id=1').run();
   const replacement=await seed(4,1);

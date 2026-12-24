@@ -67,6 +67,22 @@ async function socialPhaseOne(){
  const card=p.locator('#histList '+keySelector),reaction=card.locator('[data-reaction="fire"]');
  await p.waitForFunction(()=>document.querySelector('#histList .social-reaction')?.getAttribute('aria-label')?.includes('reaction'));
  await reaction.click();await p.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="fire"]')?.getAttribute('aria-pressed')==='true',keySelector);
+ const add=card.getByRole('button',{name:'Add custom emoji reaction'});
+ assert.equal(await card.locator('.social-emoji-picker input').count(),0,'picker is mounted lazily');
+ const emoji=card.getByRole('textbox',{name:'Your emoji'}), sendEmoji=card.getByRole('button',{name:'React',exact:true});
+ await add.click();await emoji.waitFor({state:'visible'});assert.equal(await add.getAttribute('aria-expanded'),'true');
+ await emoji.fill('not an emoji');assert.equal(await sendEmoji.isEnabled(),false);
+ await emoji.fill('🥳🥳');assert.equal(await sendEmoji.isEnabled(),false);
+ await emoji.fill('👨‍👩‍👧‍👦');assert.equal(await sendEmoji.isEnabled(),true);
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(300);await card.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'emoji-picker-390.png')});}
+ await sendEmoji.click();const custom=card.locator('[data-reaction="emoji:👨‍👩‍👧‍👦"]');
+ await custom.waitFor({state:'visible'});await p.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="emoji:👨‍👩‍👧‍👦"]')?.getAttribute('aria-pressed')==='true',keySelector);
+ assert.equal(await reaction.getAttribute('aria-pressed'),'false');await emoji.waitFor({state:'hidden'});
+ await add.click();await card.getByRole('button',{name:'React with 🥳',exact:true}).click();const party=card.locator('[data-reaction="emoji:🥳"]');
+ await party.waitFor({state:'visible'});assert.equal((await api(apiTarget)).summary.counts['emoji:🥳'],1);
+ await party.click();await party.waitFor({state:'detached'});
+ await add.click();await emoji.fill('🏳️‍🌈');await sendEmoji.click();
+ const flag=card.locator('[data-reaction="emoji:🏳️‍🌈"]');await flag.waitFor({state:'visible'});
  await card.locator('.social-toggle').click();await card.locator('textarea[aria-label="Write a comment"]').waitFor({state:'visible'});
  const message='<b>Nice rally!</b>';
  await card.locator('textarea[aria-label="Write a comment"]').fill(message);
@@ -75,6 +91,8 @@ async function socialPhaseOne(){
  assert.equal(await card.locator('.social-comment-body b').count(),0,'HTML should be literal');
  await card.getByRole('button',{name:'See who reacted'}).click();
  await card.locator('.social-reactor-list .profile-name').first().waitFor({state:'visible'});
+ await card.locator('.social-reaction-title').filter({hasText:'🏳️‍🌈'}).waitFor({state:'visible'});
+
  assert.equal(await card.locator('.social-comment .player-identity').getAttribute('data-color'),'garnet');
  assert.equal(await card.locator('.social-comment .player-identity').getAttribute('data-font'),'classic');
  await card.getByRole('button',{name:'Edit',exact:true}).click();
@@ -91,15 +109,30 @@ async function socialPhaseOne(){
  // Open state can survive navigation, but no duplicate thread or count.
  if(await recent.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await recent.locator('.social-toggle').click();
  await recent.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ await recent.locator('[data-reaction="emoji:🏳️‍🌈"]').waitFor({state:'visible'});
+
  const g=await context(320,'light',null,true),gp=g.page;await gp.goto(origin+'/#history');const gc=gp.locator('#histList '+keySelector);await gc.waitFor({state:'visible'});
  await gc.locator('.social-toggle').click();await gc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
  assert.equal(await gc.locator('textarea').count(),0);assert.equal(await gc.locator('.social-comment .social-actions button').count(),0);
  await gc.getByRole('link',{name:'Go to Profile'}).waitFor({state:'visible'});
+ await gc.locator('[data-reaction="emoji:🏳️‍🌈"]').waitFor({state:'visible'});
+ await gc.getByRole('button',{name:'Add custom emoji reaction'}).click();
+ assert.equal(await gc.getByRole('textbox',{name:'Your emoji'}).isVisible(),false);
+
  await checkOverflow(gp,'social guest320');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await gc.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'social-320.png')});
  const b=await context(430,'light',second),bp=b.page;await bp.goto(origin+'/#feed');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
  await bc.locator('.social-toggle').click();await bc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
  assert.equal(await bc.getByRole('button',{name:'Edit',exact:true}).count(),0);
+ // A linked second player can pick the same custom emoji at compact phone
+ // width with Reduce Motion; counts aggregate and reselecting a preset replaces it.
+ await bp.setViewportSize({width:320,height:900});await bp.emulateMedia({reducedMotion:'reduce'});
+ await bc.getByRole('button',{name:'Add custom emoji reaction'}).click();
+ const otherEmoji=bc.getByRole('textbox',{name:'Your emoji'});
+ await otherEmoji.fill('🏳️‍🌈');await checkOverflow(bp,'compact emoji picker');
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await bc.locator('.social-emoji-picker').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'emoji-picker-320.png')});
+ await bc.getByRole('button',{name:'React',exact:true}).click();
+ await bp.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="emoji:🏳️‍🌈"] .social-count')?.textContent==='2',keySelector);
  await bc.locator('[data-reaction="clap"]').click();await bp.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="clap"]')?.getAttribute('aria-pressed')==='true',keySelector);
  await checkOverflow(bp,'social linked430');
  // Password admin without a linked profile can moderate, never impersonate.
@@ -112,7 +145,7 @@ async function socialPhaseOne(){
  await mod.getByRole('button',{name:'Confirm removal'}).click();
  await mod.locator('.social-comment-body').waitFor({state:'detached'});
  assert.equal((await api(apiTarget)).summary.comments,0);
- assert.equal((await api(apiTarget)).summary.counts.fire,1);
+ assert.equal((await api(apiTarget)).summary.counts['emoji:🏳️‍🌈'],1);
  await a.c.close();await b.c.close();await g.c.close();
  console.log('PASS signed-in reactions, shared recent games, comments/edit, guest reads, password moderation, mobile layouts');
 }

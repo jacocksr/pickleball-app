@@ -1,6 +1,25 @@
 import { currentSession, isPasswordAdmin, isPlayerAdmin } from './admin-access.js';
 
 export const REACTIONS = ['fire','laugh','clap','brutal','rooster'];
+const PRESET_EMOJI = new Map([['🔥','fire'],['😂','laugh'],['👏','clap'],['😬','brutal'],['🐓','rooster']]);
+// RGI_Emoji matches an entire standard Unicode emoji sequence (including a
+// flag, skin tone, keycap, or family), not arbitrary text or lone joiners.
+const RGI_EMOJI = /^\p{RGI_Emoji}$/v;
+function reactionValue(value,need){
+  if(value===null||REACTIONS.includes(value))return value;
+  need(typeof value==='string'&&value.startsWith('emoji:')&&value.length<=70,'Choose one emoji.');
+  let emoji=value.slice(6).trim().normalize('NFC');
+  if(!RGI_EMOJI.test(emoji)){
+    if(/^[0-9#*]\u20e3$/u.test(emoji))emoji=emoji[0]+'\ufe0f\u20e3';
+    else if(Array.from(emoji).length===1)emoji+='\ufe0f';
+  }
+  need(RGI_EMOJI.test(emoji),'Choose one emoji from your keyboard.');
+  return PRESET_EMOJI.get(emoji)||'emoji:'+emoji;
+}
+// Both tables have the same projection; a guarded batch ensures only one
+// active reaction across them, preserving existing rows without a rebuild.
+const REACTION_ROWS = '(SELECT post_id,author_uid,player_id,linked_at,reaction,updated_at FROM social_reactions UNION ALL SELECT post_id,author_uid,player_id,linked_at,reaction,updated_at FROM social_custom_reactions)';
+
 export const playedMatchKey = g => JSON.stringify([g.ts,g.a[0].id,g.a[1].id,g.b[0].id,g.b[1].id]);
 
 // A tournament slot can be reused for a different played game. Include the
@@ -63,7 +82,7 @@ async function summaries(db, keys, visible, v) {
   const [react,comment]=await db.batch([
     db.prepare(`SELECT sp.target_key,r.reaction,COUNT(*) AS n,
       MAX(CASE WHEN r.author_uid=? AND r.player_id=? AND r.linked_at=? THEN 1 ELSE 0 END) AS mine
-      FROM social_posts sp JOIN social_reactions r ON r.post_id=sp.id WHERE ${filter} GROUP BY sp.target_key,r.reaction`)
+      FROM social_posts sp JOIN ${REACTION_ROWS} r ON r.post_id=sp.id WHERE ${filter} GROUP BY sp.target_key,r.reaction`)
       .bind(actor.workos_user_id||'',actor.player_id||0,actor.linked_at||0,...keys),
     db.prepare(`SELECT sp.target_key,COUNT(*) AS n FROM social_posts sp JOIN social_comments c ON c.post_id=sp.id AND c.deleted_at IS NULL WHERE ${filter} GROUP BY sp.target_key`).bind(...keys)
   ]);
@@ -86,7 +105,7 @@ async function detail(db,key,visible,v,before,need){
     db.prepare(`SELECT c.id,c.author_uid,c.player_id,c.linked_at,c.body,c.created_at,c.edited_at,${authorFields(v.links)}
       FROM social_posts sp JOIN social_comments c ON c.post_id=sp.id ${authorProjection('c',v.links)}
       WHERE ${filter} AND c.deleted_at IS NULL AND c.id<? ORDER BY c.id DESC LIMIT ${PAGE+1}`).bind(key,before),
-    db.prepare(`SELECT r.reaction,${authorFields(v.links)} FROM social_posts sp JOIN social_reactions r ON r.post_id=sp.id
+    db.prepare(`SELECT r.reaction,${authorFields(v.links)} FROM social_posts sp JOIN ${REACTION_ROWS} r ON r.post_id=sp.id
       ${authorProjection('r',v.links)} WHERE ${filter} ORDER BY r.updated_at DESC LIMIT ${MAX_REACTORS}`).bind(key)
   ]);
   const rows=comments.results.slice(0,PAGE);
@@ -122,16 +141,18 @@ export async function social(req,env,url,body,need,json){
   const createPost=db.prepare(`INSERT OR IGNORE INTO social_posts(target_type,target_key,created_at)
     SELECT 'game',sp.target_key,? FROM (SELECT ? AS target_key) sp WHERE ${visible} AND ${guard.sql}`).bind(v.now,key,...guard.args);
   if(action==='react'){
-    need(body.reaction===null||REACTIONS.includes(body.reaction),'Choose a supported reaction.');
-    if(body.reaction===null){
-      await db.prepare(`DELETE FROM social_reactions WHERE author_uid=? AND post_id IN(SELECT sp.id FROM social_posts sp WHERE ${post}) AND ${guard.sql}`)
-        .bind(actor.workos_user_id,key,...guard.args).run();
+    const reaction=reactionValue(body.reaction,need);
+    const remove=table=>db.prepare(`DELETE FROM ${table} WHERE author_uid=? AND post_id IN(SELECT sp.id FROM social_posts sp WHERE ${post}) AND ${guard.sql}`)
+      .bind(actor.workos_user_id,key,...guard.args);
+    if(reaction===null){
+      await db.batch([remove('social_reactions'),remove('social_custom_reactions')]);
     }else{
-      const write=db.prepare(`INSERT INTO social_reactions(post_id,author_uid,player_id,linked_at,reaction,updated_at)
+      const custom=reaction.startsWith('emoji:'), table=custom?'social_custom_reactions':'social_reactions';
+      const write=db.prepare(`INSERT INTO ${table}(post_id,author_uid,player_id,linked_at,reaction,updated_at)
         SELECT sp.id,?,?,?,?,? FROM social_posts sp WHERE ${post} AND ${guard.sql}
         ON CONFLICT(post_id,author_uid) DO UPDATE SET player_id=excluded.player_id,linked_at=excluded.linked_at,reaction=excluded.reaction,updated_at=excluded.updated_at`)
-        .bind(actor.workos_user_id,actor.player_id,actor.linked_at,body.reaction,v.now,key,...guard.args);
-      const [,saved]=await db.batch([createPost,write]);
+        .bind(actor.workos_user_id,actor.player_id,actor.linked_at,reaction,v.now,key,...guard.args);
+      const [,,saved]=await db.batch([createPost,remove(custom?'social_reactions':'social_custom_reactions'),write]);
       need(saved.meta.changes===1,'The game or your linked account changed. Refresh and try again.',409,'SOCIAL_CHANGED');
     }
   }else if(action==='comment'){

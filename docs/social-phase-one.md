@@ -8,7 +8,10 @@ ranking changes are included in this phase.
 
 - Guests can read reactions, authors and comments. Only signed-in, linked
   players can add a reaction or comment. One active reaction per account per
-  game; tapping the same reaction again removes it.
+  game; tapping the same reaction again removes it. The five themed choices
+  remain, and the + picker accepts one standard Unicode emoji, including skin
+  tones, flags and joined emoji. Custom reactions group by emoji and appear
+  alongside the original reaction counts.
 - Players can edit/delete their own comments. Both password administrators and
   currently delegated account administrators may remove inappropriate comments
   but cannot edit another player's words. Removal is confirmed inline.
@@ -29,7 +32,9 @@ ranking changes are included in this phase.
 
 Migration `0009_social.sql` adds `social_posts`, `social_comments`,
 `social_reactions` and their indexes. It is idempotent and does not modify
-existing rows or account settings. The Worker uses the same CREATE IF NOT
+existing rows or account settings. Migration `0010_custom_reactions.sql`
+adds the custom emoji table and indexes without rebuilding the original
+reaction table; a guarded batch keeps one reaction per account and game. The Worker uses the same CREATE IF NOT
 EXISTS bootstrap for these tables as the existing app schema, so preview
 databases can initialize automatically on the first API request. For production,
 apply the additive migration in the correct D1 environment as part of the
