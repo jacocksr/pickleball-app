@@ -64,7 +64,7 @@
       var focus=row.contains(document.activeElement)?document.activeElement.dataset.reaction:null;
       row.replaceChildren(...shown.map(c=>reactionButton(c,s)));
       if(more){
-        var extra=button('social-action social-custom-more','+'+more+' more',function(){s.showReactors=true;repaint(s,false);if(!s.parent)load(s);});
+        var extra=button('social-action social-custom-more','+'+more+' more',function(){setReactorsOpen(s,true,true);});
         extra.setAttribute('aria-label','See '+more+' more emoji reactions');row.appendChild(extra);
       }
       row.dataset.signature=sig;
@@ -80,7 +80,7 @@
     var mine=summary&&counts.find(r=>r[0]===summary.mine);
     if(mine&&!shown.includes(mine))shown[shown.length-1]=mine;
     var icons=trigger.querySelector('.social-summary-icons');
-    icons.textContent=total?shown.map(r=>describe(r[0])[1]).join(' '):'🙂';
+    icons.replaceChildren(...(total?shown.map(r=>describe(r[0])[1]):['🙂']).map(emoji=>el('span','social-preview-emoji',emoji)));
     trigger.querySelector('.social-summary-label').textContent=total?String(total):'React';
     trigger.classList.toggle('has-reactions',!!total);
     trigger.classList.toggle('has-mine',!!mine);
@@ -112,19 +112,55 @@
       b.disabled=isBusy(s)||s.loading||!canPost;
     });
     picker.querySelectorAll('.social-emoji-quick').forEach(b=>b.disabled=isBusy(s)||s.loading||!canPost);
-    var who=picker.querySelector('.social-who'), list=picker.querySelector('.social-picker-reactors');
-    var has=s.summary&&Object.values(s.summary.counts).some(n=>n>0);
-    who.hidden=!has;who.textContent=s.showReactors?'Hide reactions':'See who reacted';
-    who.setAttribute('aria-expanded',String(!!has&&s.showReactors));
-    list.hidden=!has||!s.showReactors;
-    if(!list.hidden){
+  }
+  function paintReactors(card,s,animate){
+    var who=card.querySelector(':scope > .social-bar .social-who');
+    var list=card.querySelector(':scope > .social-picker-reactors');
+    var has=!!(s.summary&&Object.values(s.summary.counts).some(n=>n>0));
+    if(!has)s.showReactors=false;
+    var open=has&&s.showReactors, wasOpen=!list.inert;
+    var previousHeight=list.hidden?0:list.getBoundingClientRect().height;
+    function clear(){list.replaceChildren();delete list.dataset.signature;}
+    who.hidden=!has;who.textContent=open?'Hide reactions':'See who reacted';
+    who.setAttribute('aria-expanded',String(open));
+    if(open){
       var reactors=s.parent?s.reactors:(s.thread&&s.thread.reactors);
-      list.replaceChildren(reactors?reactorList(s.summary,reactors):el('p','social-status','Loading reactions…'));
-    }else list.replaceChildren();
+      var signature=JSON.stringify([s.summary.counts,reactors,s.error]);
+      if(list.dataset.signature!==signature){
+        list.dataset.signature=signature;
+        list.replaceChildren(reactors?reactorList(s.summary,reactors):el('p','social-status',s.error?'Could not load reactions. Tap to retry.':'Loading reactions…'));
+      }
+    }
+    // Morph a loading placeholder into its populated list, too, without
+    // restarting an unchanged disclosure during periodic summary updates.
+    var resized=open&&wasOpen&&!list.hidden&&Math.abs(list.scrollHeight-(list.motion?list.targetHeight:previousHeight))>1;
+    if(open!==wasOpen||resized){
+      var from=previousHeight;
+      if(list.motion){list.motion.cancel();list.motion=null;}
+      list.inert=!open;
+      if(open)list.hidden=false;
+      if((animate||resized)&&!calm.matches&&list.animate&&!list.hidden){
+        list.style.overflow='hidden';
+        list.targetHeight=open?list.scrollHeight:0;
+        var a=list.animate([{height:from+'px',opacity:open&&!wasOpen?0:1},{height:list.targetHeight+'px',opacity:open?1:0}],{duration:open?240:200,easing:'cubic-bezier(.22,.61,.36,1)'});
+        list.motion=a;a.onfinish=function(){if(list.motion!==a)return;list.hidden=!open;list.style.overflow='';list.motion=null;if(!open)clear();};
+      }else{list.hidden=!open;list.style.overflow='';if(!open)clear();}
+    }else if(!list.motion){list.hidden=!open;if(!open)clear();}
+  }
+  function setReactorsOpen(s,open,animate){
+    if(open){
+      eachReactionState(function(other){
+        if(other.emojiOpen)setEmojiOpen(other,false,animate);
+        if(other!==s&&other.showReactors)setReactorsOpen(other,false,animate);
+      });
+    }
+    s.showReactors=open;
+    cards(s).forEach(card=>paintReactors(card,s,animate));
+    if(open&&!s.parent)load(s);
   }
   function paintToolbar(card,s){
     var summary=s.summary;
-    paintSummary(card,s);paintPicker(card,s);
+    paintSummary(card,s);paintPicker(card,s);paintReactors(card,s,false);
     if(s.parent){
       var commentStatus=card.querySelector(':scope > .social-inline-status');commentStatus.hidden=!s.error;commentStatus.textContent=s.error;
       return;
@@ -276,7 +312,7 @@
   }
   function toggle(s,open){
     s.open=open;
-    if(!open)s.commentStates.forEach(c=>{setEmojiOpen(c,false,false);c.menuOpen=false;});
+    if(!open)s.commentStates.forEach(c=>{setEmojiOpen(c,false,false);setReactorsOpen(c,false,false);c.menuOpen=false;});
     cards(s).forEach(function(card){paintToolbar(card,s);revealPanel(card,s,true);});
     if(open)load(s);
   }
@@ -293,7 +329,7 @@
     }else{picker.hidden=!s.emojiOpen;picker.style.overflow='';}
   }
   function setEmojiOpen(s,open,animate){
-    if(open)eachReactionState(function(other){if(other!==s&&other.emojiOpen)setEmojiOpen(other,false,animate);});
+    if(open)eachReactionState(function(other){if(other!==s&&other.emojiOpen)setEmojiOpen(other,false,animate);if(other.showReactors)setReactorsOpen(other,false,animate);});
     s.emojiOpen=open;
     cards(s).forEach(function(card){
       if(!open&&card.querySelector(':scope > .social-emoji-picker').contains(document.activeElement)){
@@ -333,9 +369,7 @@
     form.addEventListener('submit',function(e){e.preventDefault();chooseEmoji(s,emojiKey(s.emojiDraft),submit);});
     form.append(input,submit);options.append(quick,form,el('p','social-emoji-hint','Use your keyboard’s emoji key or paste an emoji.'));
     var guest=el('div','social-picker-guest'), link=el('a','social-action','Go to Profile');link.href='#profile';guest.append(el('p','muted hint'),link);
-    var who=button('social-who','See who reacted',function(){s.showReactors=!s.showReactors;repaint(s,false);if(!s.parent&&s.showReactors)load(s);});
-    var list=el('div','social-picker-reactors');list.hidden=true;
-    inner.append(heading,options,guest,who,list);picker.appendChild(inner);
+    inner.append(heading,options,guest);picker.appendChild(inner);
     picker.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();setEmojiOpen(s,false,true);}});
   }
   function reactComment(s,kind,b,done){
@@ -387,10 +421,17 @@
     var icons=el('span','social-summary-icons','🙂'),label=el('span','social-summary-label','React');
     icons.setAttribute('aria-hidden','true');label.setAttribute('aria-hidden','true');
     var dots=el('span','social-summary-dots','…');dots.setAttribute('aria-hidden','true');
-    add.append(icons,label,dots);bar.appendChild(add);
+    add.append(icons,label,dots);
+    var group=el('div','social-reaction-actions');
+    var who=button('social-who','See who reacted',function(){setReactorsOpen(s,!s.showReactors,true);});
+    who.hidden=true;who.setAttribute('aria-expanded','false');
+    group.append(add,who);bar.appendChild(group);
     var status=el('p','social-inline-status social-status error');status.hidden=true;status.setAttribute('role','status');
     var picker=el('div','social-emoji-picker');picker.hidden=!s.emojiOpen;picker.inert=!s.emojiOpen;
-    card.append(bar,status,picker);return bar;
+    var reactors=el('div','social-picker-reactors');reactors.hidden=true;reactors.inert=true;
+    reactors.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();setReactorsOpen(s,false,true);who.focus({preventScroll:true});}});
+    who.addEventListener('keydown',function(e){if(e.key==='Escape'&&s.showReactors){e.preventDefault();setReactorsOpen(s,false,true);}});
+    card.append(bar,status,reactors,picker);return bar;
   }
   function wrap(row,g){
     var key=keyFor(g);if(!key)return row;
@@ -410,12 +451,12 @@
     document.querySelectorAll('.social-card').forEach(function(card){
       if(!card.offsetWidth)return;var r=card.getBoundingClientRect();if(r.bottom<0||r.top>innerHeight)return;
       var s=state(card.dataset.socialKey);queue(s);
-      if(s.open&&!s.busy&&!s.loading&&!s.editId&&!s.confirmId&&!card.contains(document.activeElement))load(s);
+      if((s.open||s.showReactors)&&!s.busy&&!s.loading&&!s.editId&&!s.confirmId&&!card.contains(document.activeElement))load(s);
     });
   }
   function resetViewer(){
     generation++;viewer=null;pending.clear();
-    states.forEach(function(s){s.version++;s.summary=null;s.thread=null;s.draft='';s.editDraft='';s.editId=null;s.confirmId=null;s.nonce=null;s.emojiDraft='';s.commentStates.forEach(c=>setEmojiOpen(c,false,false));s.commentStates.clear();setEmojiOpen(s,false,false);repaint(s,true);});
+    states.forEach(function(s){s.version++;s.summary=null;s.thread=null;s.draft='';s.editDraft='';s.editId=null;s.confirmId=null;s.nonce=null;s.emojiDraft='';s.showReactors=false;s.commentStates.forEach(c=>{setEmojiOpen(c,false,false);setReactorsOpen(c,false,false);});s.commentStates.clear();setEmojiOpen(s,false,false);repaint(s,true);});
     refreshVisible();
   }
   window.PB.social={wrap:wrap,resetViewer:resetViewer};

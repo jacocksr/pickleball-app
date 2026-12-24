@@ -125,3 +125,21 @@ html[data-theme=dark] .social-action.primary{color:#102018}
   .social-preset-row{gap:4px}
   .social-preset-row .social-reaction{padding:4px 5px;min-width:28px}
 }
+
+/* Reactor names are independently discoverable, beside the reaction summary.
+   Keep this pair together even when the Comments pill needs to wrap. */
+.social-reaction-actions{display:flex;align-items:center;gap:5px;min-width:0;max-width:100%}
+.social-reaction-actions .social-summary-pill{flex:0 1 auto;min-width:0}
+.social-summary-icons{display:flex;gap:2px;align-items:center;min-width:0;overflow:hidden}
+.social-preview-emoji{display:block;flex:none}
+.social-reaction-actions .social-summary-label,.social-reaction-actions .social-summary-dots{flex:none}
+.social-reaction-actions .social-who{display:inline-flex;align-items:center;justify-content:center;flex:none;margin:0;min-height:36px;padding:5px 9px;font-size:.75rem;white-space:nowrap;color:var(--ok);transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease)}
+.social-reaction-actions .social-who[hidden]{display:none}
+.social-reaction-actions .social-who[aria-expanded=true]{border-color:var(--brand);background:var(--brand-soft)}
+.social-picker-reactors:not([hidden])>.social-reactors{margin:7px 0 3px;padding:8px 10px;background:var(--head);border:1px solid var(--line);border-radius:13px}
+.social-picker-reactors[hidden]{display:none}
+@media(max-width:360px){
+  .social-reaction-actions{gap:4px}
+  .social-reaction-actions .social-who{font-size:.7rem;padding:5px 7px}
+  .social-summary-icons .social-preview-emoji:nth-child(n+3){display:none}
+}

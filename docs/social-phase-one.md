@@ -18,7 +18,9 @@ ranking changes are included in this phase.
   placeholder fades away on focus and returns on blur (instant with Reduce
   Motion). Matches and comments show a compact reaction summary by default:
   up to three active reaction types, the total count, and an ellipsis. Tap to
-  reveal the themed choices, additional emoji, custom input, and reactor list.
+  reveal the themed choices, additional emoji, and custom input. When reactions
+  exist, a separate See who reacted pill beside the summary opens the reactor
+  list directly.
   A selected reaction collapses the picker; reopen it to change or remove it.
 - The Feed displays winning and losing teams in compact score rows. Match
   actions are behind an inline three-dot button visible only to authorized
