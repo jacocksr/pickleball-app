@@ -97,6 +97,29 @@ function authorProjection(alias,links){
 function authorFields(links){return links?'p.id AS active_id,p.name AS active_name':'NULL AS active_id,NULL AS active_name';}
 function publicAuthor(row){return row.active_id?{id:row.active_id,name:row.active_name}:{id:null,name:'Former player'};}
 function own(row,v){return !!v.actor&&row.author_uid===v.actor.workos_user_id&&row.player_id===v.actor.player_id&&row.linked_at===v.actor.linked_at;}
+// Batch counts and a bounded recent reactor list for the comments on this
+// page. No email, account IDs or private profile fields leave the Worker.
+const MAX_COMMENT_REACTORS = 50;
+async function commentReactionInfo(db,key,ids,visible,v){
+  const info=new Map(ids.map(id=>[id,{counts:Object.fromEntries(REACTIONS.map(r=>[r,0])),mine:null,reactors:[]}]));
+  if(!ids.length)return info;
+  const marks=ids.map(()=>'?').join(',');
+  const filter=`sp.target_type='game' AND sp.target_key=? AND ${visible} AND c.deleted_at IS NULL AND c.id IN (${marks})`;
+  const actor=v.actor||{};
+  const from='FROM social_comment_reactions r JOIN social_comments c ON c.id=r.comment_id JOIN social_posts sp ON sp.id=c.post_id';
+  const [counts,reactors]=await db.batch([
+    db.prepare(`SELECT r.comment_id,r.reaction,COUNT(*) AS n,
+      MAX(CASE WHEN r.author_uid=? AND r.player_id=? AND r.linked_at=? THEN 1 ELSE 0 END) AS mine
+      ${from} WHERE ${filter} GROUP BY r.comment_id,r.reaction`).bind(actor.workos_user_id||'',actor.player_id||0,actor.linked_at||0,key,...ids),
+    db.prepare(`SELECT comment_id,reaction,active_id,active_name FROM (
+      SELECT r.comment_id,r.reaction,${authorFields(v.links)},ROW_NUMBER() OVER(PARTITION BY r.comment_id ORDER BY r.updated_at DESC,r.author_uid) AS rn
+      ${from} ${authorProjection('r',v.links)} WHERE ${filter}
+      ) WHERE rn<=${MAX_COMMENT_REACTORS} ORDER BY comment_id,rn`).bind(key,...ids)
+  ]);
+  for(const r of counts.results){const item=info.get(r.comment_id);item.counts[r.reaction]=r.n;if(r.mine)item.mine=r.reaction;}
+  for(const r of reactors.results)info.get(r.comment_id).reactors.push({reaction:r.reaction,author:publicAuthor(r)});
+  return info;
+}
 async function detail(db,key,visible,v,before,need){
   need(await db.prepare(`SELECT 1 FROM (SELECT ? AS target_key) sp WHERE ${visible}`).bind(key).first(),'This game is no longer available.',404,'GAME_GONE');
   const summary=(await summaries(db,[key],visible,v))[key];
@@ -109,8 +132,9 @@ async function detail(db,key,visible,v,before,need){
       ${authorProjection('r',v.links)} WHERE ${filter} ORDER BY r.updated_at DESC LIMIT ${MAX_REACTORS}`).bind(key)
   ]);
   const rows=comments.results.slice(0,PAGE);
+  const commentReactions=await commentReactionInfo(db,key,rows.map(c=>c.id),visible,v);
   return {viewer:publicViewer(v),summary,comments:rows.map(c=>({id:c.id,body:c.body,createdAt:c.created_at,editedAt:c.edited_at,
-    author:publicAuthor(c),canEdit:own(c,v),canDelete:own(c,v)||v.moderator})),nextBefore:comments.results.length>PAGE?rows.at(-1).id:null,
+    author:publicAuthor(c),canEdit:own(c,v),canDelete:own(c,v)||v.moderator,reactions:commentReactions.get(c.id)})),nextBefore:comments.results.length>PAGE?rows.at(-1).id:null,
     reactors:reactions.results.map(r=>({reaction:r.reaction,author:publicAuthor(r)}))};
 }
 function commentText(body,need){
@@ -134,7 +158,7 @@ export async function social(req,env,url,body,need,json){
   }
   need(url.pathname==='/api/social','Not found.',404);
   const key=checkKey(body.key,need), action=body.action, actor=v.actor, guard=actorGuard(v);
-  need(['react','comment','edit','delete'].includes(action),'Invalid social action.');
+  need(['react','react-comment','comment','edit','delete'].includes(action),'Invalid social action.');
   need(actor||(action==='delete'&&v.moderator),'Sign in and link your player to join the conversation.',401,'SOCIAL_LINK_REQUIRED');
   need(await db.prepare(`SELECT 1 FROM (SELECT ? AS target_key) sp WHERE ${visible}`).bind(key).first(),'This game is no longer available.',404,'GAME_GONE');
   const post=`sp.target_type='game' AND sp.target_key=? AND ${visible}`;
@@ -155,6 +179,30 @@ export async function social(req,env,url,body,need,json){
       const [,,saved]=await db.batch([createPost,remove(custom?'social_reactions':'social_custom_reactions'),write]);
       need(saved.meta.changes===1,'The game or your linked account changed. Refresh and try again.',409,'SOCIAL_CHANGED');
     }
+  }else if(action==='react-comment'){
+    const id=body.id;
+    need(Number.isSafeInteger(id)&&id>0,'Choose a comment.');
+    const reaction=reactionValue(body.reaction,need);
+    const target=`SELECT c.id FROM social_comments c JOIN social_posts sp ON sp.id=c.post_id WHERE c.id=? AND c.deleted_at IS NULL AND ${post} AND ${guard.sql}`;
+    const args=[id,key,...guard.args];
+    if(reaction===null){
+      const [existing]=await db.batch([
+        db.prepare(target).bind(...args),
+        db.prepare(`DELETE FROM social_comment_reactions WHERE author_uid=? AND comment_id IN(${target})`).bind(actor.workos_user_id,...args)
+      ]);
+      need(existing.results.length===1,'That comment or your linked account changed.',409,'SOCIAL_CHANGED');
+    }else{
+      const saved=await db.prepare(`INSERT INTO social_comment_reactions(comment_id,author_uid,player_id,linked_at,reaction,updated_at)
+        SELECT c.id,?,?,?,?,? FROM social_comments c JOIN social_posts sp ON sp.id=c.post_id
+        WHERE c.id=? AND c.deleted_at IS NULL AND ${post} AND ${guard.sql}
+        ON CONFLICT(comment_id,author_uid) DO UPDATE SET player_id=excluded.player_id,linked_at=excluded.linked_at,reaction=excluded.reaction,updated_at=excluded.updated_at`)
+        .bind(actor.workos_user_id,actor.player_id,actor.linked_at,reaction,v.now,...args).run();
+      need(saved.meta.changes===1,'That comment or your linked account changed.',409,'SOCIAL_CHANGED');
+    }
+    // Return just the affected comment so reacting to an older loaded page
+    // never discards other comments or the user's in-progress draft.
+    const current=await viewer(req,env);
+    return json({viewer:publicViewer(current),commentId:id,reactions:(await commentReactionInfo(db,key,[id],visible,current)).get(id)});
   }else if(action==='comment'){
     const text=commentText(body.body,need), nonce=body.clientId;
     need(typeof nonce==='string'&&/^[A-Za-z0-9_-]{16,64}$/.test(nonce),'Invalid comment reference.');

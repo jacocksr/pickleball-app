@@ -1,6 +1,6 @@
 # DINK Teams socials — Phase 1
 
-Game reactions and post-game comments share one thread across the Feed (pickup
+Game reactions, post-game comments and comment reactions share one thread across the Feed (pickup
 match history) and the Recent games sections of player Stats and My Profile.
 The Feed replaces More on the dock; Menu → More retains app utilities.
 Legacy #history links work. No milestones, general posts, notifications, or
@@ -11,13 +11,20 @@ ranking changes are included in this phase.
   game; tapping the same reaction again removes it. The five themed choices
   remain, and the + picker accepts one standard Unicode emoji, including skin
   tones, flags and joined emoji. Custom reactions group by emoji and appear
-  alongside the original reaction counts.
+  alongside the original reaction counts. Each comment has the same five
+  choices, custom picker, counts, and reactor list. Comment reactions are
+  independent of match reactions and other comments; a player may react once
+  to each comment, change it, or tap it again to remove it. The custom entry
+  placeholder fades away on focus and returns on blur (instant with Reduce
+  Motion).
 - Players can edit/delete their own comments. Both password administrators and
   currently delegated account administrators may remove inappropriate comments
   but cannot edit another player's words. Removal is confirmed inline.
 - Comments are plain text (1–500 characters, up to 20 new comments per account
   per hour). A client-generated ID makes retries safe. Recent comments load in
-  pages of 30; older comments can be loaded explicitly.
+  pages of 30; older comments can be loaded explicitly and reacted to without
+  losing the loaded page. Comment counts are exact; up to 50 recent reactors
+  per comment appear in the names list. Deleted comments cannot be reacted to.
 - Author identity is bound to the account's roster link, not merely a display
   name. After a link is removed the old content is labeled Former player, and
   the replacement owner cannot edit it. Shared avatars follow the existing
@@ -34,7 +41,10 @@ Migration `0009_social.sql` adds `social_posts`, `social_comments`,
 `social_reactions` and their indexes. It is idempotent and does not modify
 existing rows or account settings. Migration `0010_custom_reactions.sql`
 adds the custom emoji table and indexes without rebuilding the original
-reaction table; a guarded batch keeps one reaction per account and game. The Worker uses the same CREATE IF NOT
+reaction table; a guarded batch keeps one reaction per account and game.
+Migration `0011_comment_reactions.sql` adds an independent table keyed by
+comment and account, supporting themed and custom emoji. All are additive.
+The Worker uses the same CREATE IF NOT
 EXISTS bootstrap for these tables as the existing app schema, so preview
 databases can initialize automatically on the first API request. For production,
 apply the additive migration in the correct D1 environment as part of the

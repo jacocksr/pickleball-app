@@ -76,10 +76,25 @@ html[data-theme=dark] .social-action.primary{color:#102018}
 .social-emoji-quick{min-width:0;min-height:35px;border-radius:11px;font-size:1.18rem;line-height:1;padding:4px}
 .social-emoji-form{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:stretch}
 .social-emoji-form .social-emoji-input{font-size:1.15rem;min-width:0;min-height:42px;padding:5px 10px;border-radius:12px;text-align:center}
-.social-emoji-input::placeholder{color:var(--muted);font-size:.88rem;font-weight:600;opacity:1}
-.social-emoji-input:focus::placeholder{color:transparent}
+.social-emoji-input::placeholder{color:var(--muted);font-size:.88rem;font-weight:600;opacity:1;transition:opacity .2s var(--ease)}
+.social-emoji-input:focus::placeholder{opacity:0}
 .social-emoji-form .social-action{min-height:42px;font-size:.84rem;padding:6px 17px}
 .social-emoji-input[aria-invalid=true]{border-color:var(--danger)}
 .social-emoji-hint{font-size:.76rem;color:var(--muted);margin:6px 1px 0;line-height:1.35}
 .social-emoji-hint.error{color:var(--danger)}
 @media(max-width:360px){.social-bar .social-reaction{min-width:28px;padding:4px}.social-bar .social-emoji{font-size:.96rem}.social-bar .social-toggle{padding:4px}.social-add-emoji{min-width:29px;min-height:34px;padding:4px 5px}.social-add-emoji svg{width:16px;height:16px}.social-emoji-inner{padding:9px}.social-emoji-grid{gap:4px}.social-emoji-quick{min-height:34px}.social-custom-row{gap:3px}}
+
+/* Comment reactions use the same pills and inline picker as game reactions. */
+.social-comment-card{min-width:0;margin:7px 0 3px}
+.social-comment-aux .social-who{margin:6px 0 0}
+.social-comment-reactors .social-reactors{margin:7px 0 0;border-bottom:0;padding:0}
+.social-comment-aux [hidden]{display:none}
+.social-comment-aux .social-guest{margin-top:7px;animation:viewIn .25s var(--ease) both}
+@media(max-width:360px){
+  .social-comment-card .social-emoji-inner{padding:7px}
+  .social-comment-card .social-emoji-form{gap:5px}
+  .social-comment-card .social-emoji-form .social-action{padding-inline:10px}
+  .social-comment-card .social-emoji-input{padding-inline:5px}
+  .social-comment-card .social-emoji-input::placeholder{font-size:.73rem}
+}
+@media(prefers-reduced-motion:reduce){.social-emoji-input::placeholder{transition:none!important}}

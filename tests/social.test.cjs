@@ -58,6 +58,32 @@ test('Phase 1 social threads: permission, persistence, moderation, and played-ga
   await write(409,key,{action:'edit',id,body:'admin rewrite'},{admin:true,...b});
   await write(409,key,{action:'delete',id},b);
   result=await write(200,key,{action:'edit',id,body:'Well played!'},a);assert.equal(result.comments[0].body,'Well played!');assert.ok(result.comments[0].editedAt);
+  // Comment reactions are independently scoped to game and comment, with
+  // the same signed-in and Unicode requirements as match reactions.
+  const reactComment=(status,reaction,opts,commentId=id,gameKey=key)=>write(status,gameKey,{action:'react-comment',id:commentId,reaction},opts);
+  await reactComment(401,'clap',{});await reactComment(401,'clap',unlinked);await reactComment(401,'clap',{admin:true});
+  await reactComment(403,'clap',{...b,origin:'https://other.example'});
+  await reactComment(400,'emoji:🥳🥳',a);await reactComment(400,'emoji:<img>',a);await reactComment(400,'fire',a,'1');
+  await reactComment(409,'fire',a,id+999);await reactComment(409,null,a,id+999);
+  const anotherGame={...game,id:'fixture-game-2'};
+  await gives(200,'/api/games',anotherGame);
+  await reactComment(409,'fire',a,id,'pickup:fixture-game-2');
+  await reactComment(409,null,a,id,'pickup:fixture-game-2');
+  let cr=await reactComment(200,'clap',a);
+  assert.equal(cr.commentId,id);assert.equal(cr.reactions.mine,'clap');assert.equal(cr.reactions.counts.clap,1);
+  cr=await reactComment(200,'emoji:❤️',a);assert.equal(cr.reactions.counts.clap,0);
+  cr=await reactComment(200,'emoji:❤',b);assert.equal(cr.reactions.counts['emoji:❤️'],2);assert.equal(cr.reactions.reactors.length,2);
+  const commentGuest=await gives(200,get(key));
+  assert.equal(commentGuest.summary.counts.clap,0);assert.equal(commentGuest.comments[0].reactions.mine,null);
+  assert.equal(commentGuest.comments[0].reactions.counts['emoji:❤️'],2);assert.ok(!JSON.stringify(commentGuest).includes('user_fixture'));
+  await Promise.all([reactComment(200,'fire',a),reactComment(200,'emoji:🇺🇸',a)]);
+  assert.equal(sqlite.prepare('SELECT COUNT(*) AS n FROM social_comment_reactions WHERE comment_id=? AND author_uid=?').get(id,'user_fixture1').n,1);
+  await reactComment(200,null,a);assert.equal((await gives(200,get(key),null,a)).comments[0].reactions.mine,null);
+  await reactComment(200,'clap',a);
+  sqlite.exec(readFileSync(join(__dirname,'../migrations/0011_comment_reactions.sql'),'utf8'));
+  assert.equal((await gives(200,get(key))).comments[0].reactions.counts.clap,1);
+  result=await write(200,key,{action:'edit',id,body:'Well played!'},a);
+  assert.equal(result.comments[0].reactions.mine,'clap','editing preserves reactions');
   await write(200,key,{action:'react',reaction:'fire'},a);
   await write(200,key,{action:'react',reaction:'laugh'},a);
   await write(200,key,{action:'react',reaction:'laugh'},b);
@@ -99,8 +125,11 @@ test('Phase 1 social threads: permission, persistence, moderation, and played-ga
   const replacement=await seed(4,1);
   result=await gives(200,get(key),null,replacement);assert.equal(result.comments[0].author.id,null);assert.equal(result.comments[0].canEdit,false);
   await write(409,key,{action:'edit',id,body:'replacement'},replacement);
+  assert.equal(result.comments[0].reactions.mine,null);
+  assert.ok(result.comments[0].reactions.reactors.some(r=>r.author.id===null),'old reactor is Former player');
   await write(200,key,{action:'delete',id},{admin:true});assert.equal((await gives(200,get(key))).summary.comments,0);
   assert.equal(sqlite.prepare('SELECT body FROM social_comments WHERE id=?').get(id).body,'[deleted]');
+  await reactComment(409,'clap',b);await reactComment(409,null,b);
   const own=await write(200,key,{action:'comment',body:'Own delete',clientId:'fixture-comment-03'},b);
   await write(200,key,{action:'delete',id:own.comments[0].id},b);
   // A delegated moderator may remove but never rewrite another player's words.
@@ -120,6 +149,10 @@ test('Phase 1 social threads: permission, persistence, moderation, and played-ga
   const page=await gives(200,get(key));assert.equal(page.comments.length,30);assert.ok(page.nextBefore);
   const older=await gives(200,get(key)+'&before='+page.nextBefore);assert.equal(older.comments.length,7);assert.equal(older.nextBefore,null);
   assert.equal(new Set(page.comments.concat(older.comments).map(c=>c.id)).size,37);
+  const olderId=older.comments.at(-1).id;
+  await reactComment(200,'emoji:🥳',b,olderId);
+  const olderAgain=await gives(200,get(key)+'&before='+page.nextBefore,null,b);
+  assert.equal(olderAgain.comments.at(-1).reactions.mine,'emoji:🥳');
 
   // Tournament slot reassignment gets a new target; a score correction does not.
   const ts=Date.now()-2000, tid='fixture-tournament', tournament={id:tid,revision:1,games:[{id:'r0-m0',ts,a:[1,2],b:[3,4],winner:'a',score_a:11,score_b:8}]};
@@ -132,5 +165,6 @@ test('Phase 1 social threads: permission, persistence, moderation, and played-ga
   tg=(await gives(200,'/api/data')).tournamentGames[0];assert.notEqual(tg.socialKey,tk);await gives(404,get(tk));assert.equal((await gives(200,get(tg.socialKey))).summary.counts.rooster,0);
   // Removed pickup games are no longer accessible through old direct links.
   await gives(200,'/api/games/delete',{id:game.id},{admin:true});
+  await reactComment(404,'fire',b,olderId);
   await gives(404,get(key));assert.equal((await gives(200,summary([key]))).summaries[key].counts.clap,0);
 });
