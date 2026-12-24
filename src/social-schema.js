@@ -1,0 +1,35 @@
+// Mirrors migrations/0009_social.sql for isolated preview databases.
+export const SOCIAL_SCHEMA = [
+  `CREATE TABLE IF NOT EXISTS social_posts (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  target_type TEXT NOT NULL,
+  target_key TEXT NOT NULL,
+  created_at INTEGER NOT NULL,
+  UNIQUE(target_type,target_key)
+)`,
+  `CREATE TABLE IF NOT EXISTS social_comments (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  post_id INTEGER NOT NULL REFERENCES social_posts(id),
+  author_uid TEXT NOT NULL,
+  player_id INTEGER NOT NULL,
+  linked_at INTEGER NOT NULL,
+  client_id TEXT NOT NULL,
+  body TEXT NOT NULL CHECK(length(body) BETWEEN 1 AND 500),
+  created_at INTEGER NOT NULL,
+  edited_at INTEGER,
+  deleted_at INTEGER,
+  UNIQUE(author_uid,client_id)
+)`,
+  `CREATE INDEX IF NOT EXISTS idx_social_comments_post ON social_comments(post_id,id DESC)`,
+  `CREATE INDEX IF NOT EXISTS idx_social_comments_author ON social_comments(author_uid,created_at)`,
+  `CREATE TABLE IF NOT EXISTS social_reactions (
+  post_id INTEGER NOT NULL REFERENCES social_posts(id),
+  author_uid TEXT NOT NULL,
+  player_id INTEGER NOT NULL,
+  linked_at INTEGER NOT NULL,
+  reaction TEXT NOT NULL CHECK(reaction IN ('fire','laugh','clap','brutal','rooster')),
+  updated_at INTEGER NOT NULL,
+  PRIMARY KEY(post_id,author_uid)
+)`,
+  `CREATE INDEX IF NOT EXISTS idx_social_reactions_post ON social_reactions(post_id,reaction)`
+];

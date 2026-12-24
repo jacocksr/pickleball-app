@@ -1077,7 +1077,7 @@
         txt.append(document.createTextNode(' vs '), identityTeam(g.opponents || [], ' & '));
         txt.appendChild(h('small', null, (g.type === 'doubles' ? 'Doubles' : 'Singles') + (scoped || mine ? ' \u00b7 ' + (g.source === 'tournament' ? 'Tournament' : 'Pickup') : '') + ' \u00b7 ' + new Date(g.ts).toLocaleDateString(undefined, { month: 'short', day: 'numeric' })));
         row.appendChild(txt);
-        recent.appendChild(row);
+        recent.appendChild(window.PB.social ? window.PB.social.wrap(row,g) : row);
       });
     }
     return true;
@@ -1479,7 +1479,7 @@
         row.classList.add('history-elo-game');
         row.appendChild(historyEloControls(g));
       }
-      box.appendChild(row);
+      box.appendChild(window.PB.social ? window.PB.social.wrap(row,g) : row);
       if (histScore === g.id) {
         var hp = scorePanel(g, function () { histScore = null; renderHistory(); });
         box.appendChild(hp);

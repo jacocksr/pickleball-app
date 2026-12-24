@@ -1,0 +1,49 @@
+# DINK Teams socials — Phase 1
+
+Game reactions and post-game comments share one thread across History and the
+Recent games sections of player Stats and My Profile. No new dock tab, feed,
+milestones, notifications, or ranking changes are included in this phase.
+
+- Guests can read reactions, authors and comments. Only signed-in, linked
+  players can add a reaction or comment. One active reaction per account per
+  game; tapping the same reaction again removes it.
+- Players can edit/delete their own comments. Both password administrators and
+  currently delegated account administrators may remove inappropriate comments
+  but cannot edit another player's words. Removal is confirmed inline.
+- Comments are plain text (1–500 characters, up to 20 new comments per account
+  per hour). A client-generated ID makes retries safe. Recent comments load in
+  pages of 30; older comments can be loaded explicitly.
+- Author identity is bound to the account's roster link, not merely a display
+  name. After a link is removed the old content is labeled Former player, and
+  the replacement owner cannot edit it. Shared avatars follow the existing
+  roster privacy rules; private photos and WorkOS IDs never enter social reads.
+- Pickup threads reference immutable game IDs. Tournament threads incorporate
+  the played match's timestamp and participant IDs in addition to the bracket
+  slot. Score corrections retain threads; reassigning a slot starts a different
+  thread. Removed games and tournaments are not accessible via social endpoints.
+- All social writes are isolated from game scores, player records and Elo.
+
+## Database and rollout
+
+Migration `0009_social.sql` adds `social_posts`, `social_comments`,
+`social_reactions` and their indexes. It is idempotent and does not modify
+existing rows or account settings. The Worker uses the same CREATE IF NOT
+EXISTS bootstrap for these tables as the existing app schema, so preview
+databases can initialize automatically on the first API request. For production,
+apply the additive migration in the correct D1 environment as part of the
+approved release process (after backing up the database); do not replay prior
+manual migrations. No additional secrets or WorkOS changes are required.
+
+A future DINK Feed can reuse `social_posts.target_type` / `target_key` and
+the same comment/reaction tables for milestones, tournament victories, or
+other content. Phase 1 only accepts the game target type. Post rows are created
+only on interaction, not for every historical game.
+
+## Verify
+
+`node --test tests/*.test.cjs` exercises the Worker against disposable SQLite.
+The focused browser suite is
+`node tests/profile-browser-smoke.cjs --social-only` (use `--webkit` for
+WebKit). It uses synthetic player sessions and no live accounts or databases.
+Before announcing the feature on main, verify with two real linked accounts on
+the production site and check the old History, Stats and Elo behaviors.

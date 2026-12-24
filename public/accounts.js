@@ -157,7 +157,10 @@
     return P.account().then(function (result) {
       if (request !== revision) return;
       if (!$('profile-retry').hidden) status('account-status', '');
+      var previousSocialIdentity = data && (data.signedIn ? (data.player ? String(data.player.id) + ":" + (data.email || "") : "unlinked:" + (data.email || "")) : "guest");
       data = result;
+      var nextSocialIdentity = data.signedIn ? (data.player ? String(data.player.id) + ":" + (data.email || "") : "unlinked:" + (data.email || "")) : "guest";
+      if (previousSocialIdentity && previousSocialIdentity !== nextSocialIdentity && window.PB.social) window.PB.social.resetViewer();
       render();
       if (!$('view-profile').hidden) readClaim();
     }).catch(function () {
@@ -232,6 +235,7 @@
     P.accountSignOut().then(function (r) {
       clearInvite();
       data = { enabled: true, signedIn: false };
+      if (window.PB.social) window.PB.social.resetViewer();
       render();
       try { sessionStorage.setItem('dink-return-profile', '1'); } catch (e) {}
       location.assign(r.next === '/#account' ? '/#profile' : r.next);

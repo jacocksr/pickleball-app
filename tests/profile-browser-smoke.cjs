@@ -56,6 +56,66 @@ async function checkOverflow(p,tag){const d=await p.evaluate(()=>({vw:document.d
 async function adminLogin(p){await route(p,'more','#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
 async function selection(p,kind,value){await click(p,'label:has(input[name="profile-'+kind+'-choice"][value="'+value+'"])')}
 async function confirmAppearance(p,value){await p.waitForFunction(v=>document.querySelector('#profile-preview').dataset.color===v,value)}
+async function socialPhaseOne(){
+ const target='pickup:fixture-game-5', keySelector='.social-card[data-social-key="'+target+'"]', apiTarget='/api/social?key='+encodeURIComponent(target);
+ const first=await seedSession('social-first'), second=await seedSession('social-second');
+ await api('/api/account/profile',{action:'claim-roster',playerId:1,confirm:true},{cookie:first});
+ await api('/api/account/profile',{action:'update',name:'Richard Fixture',appearance:{avatar:'preset:gc-smash-animated',font:'classic',color:'garnet'}},{cookie:first});
+ await api('/api/account/profile',{action:'claim-roster',playerId:2,confirm:true},{cookie:second});
+ const a=await context(390,'dark',first),p=a.page;
+ await p.goto(origin+'/#history');await visible(p,keySelector);
+ const card=p.locator('#histList '+keySelector),reaction=card.locator('[data-reaction="fire"]');
+ await p.waitForFunction(()=>document.querySelector('#histList .social-reaction')?.getAttribute('aria-label')?.includes('reaction'));
+ await reaction.click();await p.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="fire"]')?.getAttribute('aria-pressed')==='true',keySelector);
+ await card.locator('.social-toggle').click();await card.locator('textarea[aria-label="Write a comment"]').waitFor({state:'visible'});
+ const message='<b>Nice rally!</b>';
+ await card.locator('textarea[aria-label="Write a comment"]').fill(message);
+ await card.getByRole('button',{name:'Post comment'}).click();
+ await card.locator('.social-comment-body').filter({hasText:message}).waitFor({state:'visible'});
+ assert.equal(await card.locator('.social-comment-body b').count(),0,'HTML should be literal');
+ await card.getByRole('button',{name:'See who reacted'}).click();
+ await card.locator('.social-reactor-list .profile-name').first().waitFor({state:'visible'});
+ assert.equal(await card.locator('.social-comment .player-identity').getAttribute('data-color'),'garnet');
+ assert.equal(await card.locator('.social-comment .player-identity').getAttribute('data-font'),'classic');
+ await card.getByRole('button',{name:'Edit',exact:true}).click();
+ await card.locator('textarea[aria-label="Edit comment"]').fill('Excellent rally!');
+ await card.getByRole('button',{name:'Save',exact:true}).click();
+ await card.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await card.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'social-390.png')});
+ await checkOverflow(p,'social history 390');
+ // Same post in the signed-in player's collapsed Recent games.
+ await route(p,'profile','#profile-linked');
+ await click(p,'[data-section=recent] .profile-stat-toggle');
+ const recent=p.locator('#profile-stats-recent '+keySelector);
+ await recent.waitFor({state:'visible'});
+ // Open state can survive navigation, but no duplicate thread or count.
+ if(await recent.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await recent.locator('.social-toggle').click();
+ await recent.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ const g=await context(320,'light',null,true),gp=g.page;await gp.goto(origin+'/#history');const gc=gp.locator('#histList '+keySelector);await gc.waitFor({state:'visible'});
+ await gc.locator('.social-toggle').click();await gc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ assert.equal(await gc.locator('textarea').count(),0);assert.equal(await gc.locator('.social-comment .social-actions button').count(),0);
+ await gc.getByRole('link',{name:'Go to Profile'}).waitFor({state:'visible'});
+ await checkOverflow(gp,'social guest320');
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await gc.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'social-320.png')});
+ const b=await context(430,'light',second),bp=b.page;await bp.goto(origin+'/#history');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
+ await bc.locator('.social-toggle').click();await bc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ assert.equal(await bc.getByRole('button',{name:'Edit',exact:true}).count(),0);
+ await bc.locator('[data-reaction="clap"]').click();await bp.waitForFunction(s=>document.querySelector('#histList '+s+' [data-reaction="clap"]')?.getAttribute('aria-pressed')==='true',keySelector);
+ await checkOverflow(bp,'social linked430');
+ // Password admin without a linked profile can moderate, never impersonate.
+ await adminLogin(gp);await route(gp,'history','#histList .social-card');
+ const mod=gp.locator('#histList '+keySelector);
+ if(await mod.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await mod.locator('.social-toggle').click();
+ await mod.getByRole('button',{name:'Remove',exact:true}).waitFor({state:'visible'});
+ assert.equal(await mod.locator('textarea').count(),0);
+ await mod.getByRole('button',{name:'Remove',exact:true}).click();
+ await mod.getByRole('button',{name:'Confirm removal'}).click();
+ await mod.locator('.social-comment-body').waitFor({state:'detached'});
+ assert.equal((await api(apiTarget)).summary.comments,0);
+ assert.equal((await api(apiTarget)).summary.counts.fire,1);
+ await a.c.close();await b.c.close();await g.c.close();
+ console.log('PASS signed-in reactions, shared recent games, comments/edit, guest reads, password moderation, mobile layouts');
+}
 async function playerPickerGrid(){
  // Long names (including a long unbroken surname), styled animated
  // avatar, and a realistically sized roster. All fixtures are synthetic.
@@ -166,6 +226,7 @@ async function statsCardScrolling(){
    const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
    browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
  } else browser=await chromium.launch({headless:true});
+ if(process.argv.includes('--social-only')){await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
  assert.equal((await guest.page.locator('#profile-welcome').evaluate(el=>getComputedStyle(el).animationDuration)),'0s');
@@ -184,8 +245,8 @@ async function statsCardScrolling(){
  await p.locator('#profile-player').selectOption('1');
  await click(p,'#profile-request-submit');await visible(p,'#profile-linked');await textHas(p,'#profile-linked-name','Richard Fixture');await visible(p,'#account-stats-detail');
  assert.equal(await p.locator('[data-section=errors] button').getAttribute('aria-expanded'),'false');
- assert.equal(await p.locator('[data-section=recent] button').getAttribute('aria-expanded'),'false');
- await click(p,'[data-section=recent] button');assert.equal(await p.locator('[data-section=recent] button').getAttribute('aria-expanded'),'true');await visible(p,'#profile-stats-recent .game');
+ assert.equal(await p.locator('[data-section=recent] .profile-stat-toggle').getAttribute('aria-expanded'),'false');
+ await click(p,'[data-section=recent] .profile-stat-toggle');assert.equal(await p.locator('[data-section=recent] .profile-stat-toggle').getAttribute('aria-expanded'),'true');await visible(p,'#profile-stats-recent .game');
  assert.ok((await p.locator('#profile-stats-recent').evaluate(el=>getComputedStyle(el).transitionDuration)).includes('0.27s'));
  u.failed.push('/images/avatars/catalog.json');
  await click(p,'#profile-edit-toggle');await visible(p,'#profile-preset-retry');
