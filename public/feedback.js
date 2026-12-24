@@ -113,8 +113,9 @@
     }).then(function () { send.disabled = false; });
   });
 
-  var first = more.querySelector('.card:not(.more-link)');
-  if (first && first.nextSibling) first.parentNode.insertBefore(card, first.nextSibling);
+  // Keep feedback beside the shared-data tools even if the About guide moves.
+  var sharedStats = document.getElementById('shared-stats-card');
+  if (sharedStats && sharedStats.nextSibling) sharedStats.parentNode.insertBefore(card, sharedStats.nextSibling);
   else more.appendChild(card);
 
   /* ---------- Administrator ticket list ---------- */

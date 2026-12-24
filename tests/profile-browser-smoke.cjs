@@ -261,6 +261,10 @@ async function aboutGuide(){
    await p.goto(origin+'/#more');await visible(p,'#about-card');
    const about=p.locator('#about-card');
    assert.equal(await about.locator('.about-feature').count(),destinations.length);
+   assert.equal(await about.evaluate(el=>el.previousElementSibling.id),'more-players-link');
+   assert.equal(await about.evaluate(el=>el.nextElementSibling.id),'shared-stats-card');
+   await p.waitForFunction(()=>document.querySelector('#shared-stats-card')?.nextElementSibling?.textContent.includes('Report a problem or idea'));
+
    await textHas(p,'#about-card','About DINK Teams');
    await textHas(p,'#about-card','Elo (ranking)');
    await textHas(p,'#about-card','Linked players can react and comment');
