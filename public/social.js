@@ -2,7 +2,13 @@
   'use strict';
   var P=window.PB.store, states=new Map(), pending=new Set(), timer=null, viewer=null, generation=0;
   var choices=[['fire','🔥','On fire'],['laugh','😂','What just happened?'],['clap','👏','Well played'],['brutal','😬','Brutal'],['rooster','🐓','Rooster Rush']];
-  var quickEmoji=['🥳','😎','🤯','🙌','❤️','💪','🏓','💀','🤣','👀','🤝','👑'];
+  var quickEmoji=[
+    ['🥳','Party in the kitchen'],['😎','Cool as a cucumber'],['🤯','Mind blown'],
+    ['🙌','Raise the paddles!'],['❤️','For the love of dink'],['💪','Paddle power'],
+    ['🏓','Game on'],['💀','Rest in pickle'],['🤣','Absolutely pickled'],
+    ['👀','Scouting the rematch'],['🤝','Respect the rally'],['👑','Court royalty']
+  ].map(function(c){return ['emoji:'+c[0],c[0],c[1]];});
+  var quickKeys=new Set(quickEmoji.map(c=>c[0]));
   // Shuffle once per cycle and keep each match's invitation stable throughout
   // this page session, including background refreshes and reopening comments.
   var emptyPrompts=[
@@ -66,7 +72,7 @@
     return preset?preset[0]:'emoji:'+emoji;
   }
   function describe(kind){
-    return choices.find(c=>c[0]===kind)||(kind.startsWith('emoji:')?[kind,kind.slice(6),kind.slice(6)]:null);
+    return choices.find(c=>c[0]===kind)||quickEmoji.find(c=>c[0]===kind)||(kind.startsWith('emoji:')?[kind,kind.slice(6),kind.slice(6)]:null);
   }
   function customChoices(summary){
     return summary?Object.keys(summary.counts).filter(k=>k.startsWith('emoji:')&&summary.counts[k]>0)
@@ -100,7 +106,7 @@
     b.append(icon,el('span','social-count'));return b;
   }
   function paintCustom(card,s){
-    var row=card.querySelector('.social-emoji-picker .social-custom-row'), all=customChoices(s.summary), shown=all.slice(0,6);
+    var row=card.querySelector('.social-emoji-picker .social-custom-row'), all=customChoices(s.summary).filter(c=>!quickKeys.has(c[0])), shown=all.slice(0,6);
     var mine=s.summary&&all.find(c=>c[0]===s.summary.mine);
     if(mine&&!shown.includes(mine))shown[shown.length-1]=mine;
     var more=all.length-shown.length, sig=JSON.stringify([shown.map(c=>c[0]),more]);
@@ -148,14 +154,16 @@
     hint.textContent=invalid?'Choose just one emoji.':'Use your keyboard’s emoji key or paste an emoji.';
     hint.classList.toggle('error',invalid);
     paintCustom(card,s);
-    picker.querySelectorAll('.social-reaction').forEach(function(b){
+    picker.querySelectorAll('[data-reaction]').forEach(function(b){
       var kind=b.dataset.reaction,n=s.summary?(s.summary.counts[kind]||0):0;
-      b.querySelector('.social-count').textContent=n?String(n):'';
+      var badge=b.querySelector('.social-count');if(badge)badge.textContent=n?String(n):'';
       b.setAttribute('aria-pressed',String(!!s.summary&&s.summary.mine===kind));
       b.setAttribute('aria-label',b.dataset.label+(s.summary?', '+count(n,'reaction'):''));
       b.disabled=isBusy(s)||s.loading||!canPost;
     });
-    picker.querySelectorAll('.social-emoji-quick').forEach(b=>b.disabled=isBusy(s)||s.loading||!canPost);
+    var selected=picker.querySelector('.social-selected-reaction'), mine=s.summary&&s.summary.mine&&describe(s.summary.mine);
+    var selectionText=mine?'Your reaction: '+mine[1]+(mine[2]===mine[1]?'':' '+mine[2]):'';
+    selected.hidden=!mine;if(selected.textContent!==selectionText)selected.textContent=selectionText;
   }
   function paintReactors(card,s,animate){
     var who=card.querySelector(':scope > .social-bar .social-who');
@@ -225,7 +233,7 @@
     choices.concat(customChoices(summary)).forEach(function(c){
       var list=reactors.filter(r=>r.reaction===c[0]);
       if(!list.length)return;
-      people.appendChild(el('small','social-reaction-title',c[1]+(c[0].startsWith('emoji:')?'':' '+c[2])+' · '+summary.counts[c[0]]));
+      people.appendChild(el('small','social-reaction-title',c[1]+(c[2]===c[1]?'':' '+c[2])+' · '+summary.counts[c[0]]));
       var row=el('div','social-reactor-list');list.forEach(r=>row.appendChild(displayAuthor(r.author)));people.appendChild(row);
     });
     if(reactors.length<Object.values(summary.counts).reduce((a,b)=>a+b,0))people.appendChild(el('p','muted hint','Showing the most recent reactions.'));
@@ -413,20 +421,23 @@
         cancelBurst=window.DinkEaster.reactionBurst(describe(kind)[1],origin);
       }
     }
-    react(s,kind,b,function(){s.emojiDraft='';setEmojiOpen(s,false,true);}).then(function(ok){
+    react(s,kind,b,function(){s.emojiDraft='';}).then(function(ok){
       if(cancelBurst&&(!ok||!s.summary||s.summary.mine!==kind))cancelBurst();
     });
   }
   function mountPicker(picker,s){
     var inner=el('div','social-emoji-inner');
-    var heading=el('div','social-emoji-heading');heading.append(el('strong',null,'Pick a reaction'),button('social-action social-emoji-close','Done',function(){setEmojiOpen(s,false,true);}));
+    var heading=el('div','social-emoji-heading'), close=button('social-action social-emoji-close','Hide picker',function(){setEmojiOpen(s,false,true);});
+    close.setAttribute('aria-label','Collapse reaction picker');var chevron=el('span','social-chevron');chevron.setAttribute('aria-hidden','true');close.appendChild(chevron);
+    heading.append(el('strong',null,'Pick a reaction'),close);
     var options=el('div','social-picker-options'),presets=el('div','social-preset-row');
     choices.forEach(c=>presets.appendChild(reactionButton(c,s)));
-    options.append(presets,el('div','social-custom-row'));
+    var selected=el('p','social-selected-reaction');selected.hidden=true;selected.setAttribute('role','status');
+    options.append(selected,presets,el('div','social-custom-row'));
     var quick=el('div','social-emoji-grid');
-    quickEmoji.forEach(function(emoji){
-      var b=button('social-emoji-quick',emoji,function(){chooseEmoji(s,emojiKey(emoji),b);});
-      b.setAttribute('aria-label','React with '+emoji);quick.appendChild(b);
+    quickEmoji.forEach(function(c){
+      var b=button('social-emoji-quick',c[1],function(){chooseEmoji(s,c[0],b);});
+      b.dataset.reaction=c[0];b.dataset.label=c[2];b.title=c[2];quick.appendChild(b);
     });
     var form=el('form','social-emoji-form'), input=el('input','social-emoji-input');
     input.type='text';input.maxLength=64;input.autocomplete='off';input.setAttribute('autocapitalize','off');input.spellcheck=false;

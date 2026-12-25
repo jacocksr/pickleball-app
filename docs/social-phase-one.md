@@ -22,13 +22,17 @@ ranking changes are included in this phase.
   exist, a separate See who reacted pill beside the summary opens the reactor
   list directly.
   The reactor list stays open when the picker opens or a reaction changes.
-  A selected reaction collapses only the picker; reopen it to change or remove it.
+  The picker stays open after saving so users can change or remove a reaction,
+  and closes with Hide picker, the summary pill or Escape. The twelve additional
+  quick picks have named taglines shown in the picker selection and reactor list.
   The reactor list closes on demand or when the last reaction is removed.
   Tapping a new or changed reaction immediately launches 5–10 same-size emoji
   particles, using the Easter egg collision and bounce mechanics. The floor
   releases after 1.7 seconds; particles fall out of view without blocking taps.
   Counts remain server-confirmed; unsuccessful writes cancel the burst. Neither
   removing a reaction nor Reduced Motion triggers the effect.
+  Mobile touch-action manipulation disables double-tap zoom while preserving
+  normal scrolling and pinch-to-zoom.
 - Empty comment threads invite friendly pickleball banter with 25 shuffled
   messages. Each match gets a stable invitation per page session; the prompts
   cycle without repeats until the deck is exhausted and disappear when comments

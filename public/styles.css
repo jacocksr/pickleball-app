@@ -1,6 +1,9 @@
 :root{--bg1:#f3f9f4;--bg2:#e4f3e8;--bg3:#e8f1f6;--glow1:transparent;--glow2:transparent;--page:#edf6ef;--card:#fff;--text:#12284a;--muted:#5b6b82;--line:#d9e6de;--brand:#14935a;--brand2:#4fae3a;--brand-soft:#dff4e8;--navy:#12284a;--danger:#b3261e;--ok:#17794a;--warn:#a85f00;--lime:#d7ee3c;--ta:#1d6fb8;--tb:#d9650a;--dock:rgba(255,255,255,.88);--shadow:0 6px 22px rgba(18,40,74,.09);--input:#fff;--head:#eef3f0;--ease:cubic-bezier(.4,.1,.2,1)}
 [data-theme=dark]{--bg1:#020403;--bg2:#14221a;--bg3:#050a07;--glow1:rgba(63,207,139,.17);--glow2:rgba(63,207,139,.09);--page:#0c130f;--card:#1d2b24;--text:#eef6f1;--muted:#a8bcb0;--line:#3a5143;--brand:#3fcf8b;--brand2:#7fd24a;--brand-soft:#1c3b2a;--navy:#eef6f1;--danger:#ff8a80;--ok:#6fdc9f;--warn:#ffc266;--ta:#2f82cf;--tb:#d9650a;--dock:rgba(22,33,27,.88);--shadow:0 8px 26px rgba(0,0,0,.6);--input:#101a15;--head:#121b16}
 *{box-sizing:border-box}
+/* Remove mobile double-tap zoom/delay while retaining pan and pinch-to-zoom.
+   Include interactive descendants inside independently scrolling panels. */
+html,body,button,a,input,select,textarea,label{touch-action:manipulation}
 html{--chrome-top:#f3f9f4;--safe-top:env(safe-area-inset-top,0px);--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px);-webkit-text-size-adjust:100%;background:var(--chrome-top);color-scheme:light}
 html[data-theme=dark]{--chrome-top:#102018;color-scheme:dark}
 /* Reserve the same space on long and short views when scrollbars take up layout space. */
