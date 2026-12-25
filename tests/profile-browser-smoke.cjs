@@ -376,7 +376,7 @@ async function longSocialThreads(){
  await a.c.route(url=>url.pathname==='/api/social'&&url.searchParams.has('before'),r=>r.fulfill({status:503,json:{error:'temporary paging failure'}}),{times:1});
  if(await reaction.getAttribute('aria-expanded')!=='true')await reaction.click();
  await picker.locator('[data-reaction="fire"]').click();
- await card.locator('.social-status').filter({hasText:'Saved, but older comments could not refresh'}).waitFor({state:'visible'});
+ await card.locator('.social-inner > .social-status').filter({hasText:'Saved, but older comments could not refresh'}).waitFor({state:'visible'});
  await expectIds(updated.slice(0,30));
  assert.equal(await picker.locator('[data-reaction="fire"]').getAttribute('aria-pressed'),'true');
  await older.click();await expectIds(updated.slice(0,60));await older.click();await expectIds(updated);
