@@ -135,7 +135,7 @@
   function sig() {
     function gameKey(g) { return g.id + ':' + g.winner + ':' + g.score_a + '-' + g.score_b + ':' +
       g.a.concat(g.b).map(function (p) { return p.id + ':' + p.name; }).join(',') +
-      ':' + g.revision + ':' + g.rated + ':' + g.canRate; }
+      ':' + g.revision + ':' + g.rated + ':' + g.canRate + ':' + (g.socialKey || ''); }
     return S.players.map(function (p) { return p.id + ':' + p.name + ':' + !!p.nameLocked + ':' + JSON.stringify(p.appearance || null); }).join(',') + '|' +
       S.games.map(gameKey).join('|') + '|' + S.tournamentGames.map(gameKey).join('|') + '|' +
       S.tournamentAvailable + '|' + S.errors.map(function (e) { return e.id + e.type; }).join(',') +
@@ -539,7 +539,7 @@
       if (out.byType[g.type]) out.byType[g.type][won ? 'w' : 'l']++;
       if (g.score_a != null && g.score_b != null) { out.sc++; out.pf += g['score_' + side]; out.pa += g['score_' + other]; }
       out.last = g.ts;
-      out.recent.unshift({ ts: g.ts, type: g.type, source: g.source || 'pickup', won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm), partners: g[side].filter(function (p) { return p.id !== id; }), opponents: g[other] });
+      out.recent.unshift({ id: g.id, socialKey: g.socialKey, ts: g.ts, type: g.type, source: g.source || 'pickup', won: won, partner: g[side].filter(function (p) { return p.id !== id; }).map(nm), vs: g[other].map(nm), partners: g[side].filter(function (p) { return p.id !== id; }), opponents: g[other] });
     });
     out.recent = out.recent.slice(0, 5);
     out.pct = out.g ? out.w / out.g : 0;
@@ -637,6 +637,9 @@
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsRange: statsRange, statsErrors: statsErrors,
     shareTournament: shareTournament,
+    socialSummary: function (keys) { return api('/api/social/summary?keys=' + encodeURIComponent(JSON.stringify(keys))); },
+    socialThread: function (key,before) { return api('/api/social?key=' + encodeURIComponent(key) + (before ? '&before=' + before : '')); },
+    socialWrite: function (body) { return api('/api/social', body); },
     account: function () { return api('/api/account'); },
     accountProfile: function (payload) { return api('/api/account/profile', payload); },
     accountClaim: function (token, confirm) { return api('/api/account/claim', { token: token, confirm: confirm }); },

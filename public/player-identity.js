@@ -147,7 +147,22 @@
     var fontChanged = root.dataset.font && root.dataset.font !== appearance.font;
     root.dataset.color = appearance.color;
     root.dataset.font = appearance.font;
-    nameEl.textContent = name;
+    // Stack roster names without changing stored names or accessible labels.
+    if (root.classList.contains('identity-stacked-name')) {
+      if (nameEl.stackedName !== name) {
+        var parts = name.split(/\s+/), first = document.createElement('span');
+        first.className = 'profile-name-first'; first.textContent = parts.shift();
+        nameEl.replaceChildren(first);
+        if (parts.length) {
+          var rest = document.createElement('span');
+          rest.className = 'profile-name-rest';
+          rest.textContent = parts.join(' ');
+          if (parts.some(function (part) { return part.length > 10; })) rest.classList.add('long');
+          nameEl.append(document.createTextNode('\n'), rest);
+        }
+        nameEl.stackedName = name;
+      }
+    } else nameEl.textContent = name;
     if (fontChanged && root.id === 'profile-preview') animateChange(nameEl);
     paintAvatar(avatarEl, name, appearance, playerId);
   }
@@ -158,7 +173,7 @@
     var entry = P.state().players.find(function (p) { return p.id === player.id; });
     var appearance = appearanceOf(entry && entry.appearance, false);
     var root = document.createElement('span'), avatar = document.createElement('span'), name = document.createElement('span');
-    root.className = 'profile-identity player-identity' + (entry && entry.appearance ? ' identity-customized' : '') + (options.compact ? ' identity-compact' : '') + (options.card ? ' identity-card' : '');
+    root.className = 'profile-identity player-identity' + (entry && entry.appearance ? ' identity-customized' : '') + (options.compact ? ' identity-compact' : '') + (options.card ? ' identity-card' : '') + (options.stackedName ? ' identity-stacked-name' : '');
     avatar.className = 'profile-avatar'; avatar.setAttribute('aria-hidden', 'true');
     name.className = 'profile-name';
     // Never change the historical display name or scores; only its styling.

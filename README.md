@@ -10,11 +10,15 @@ It runs on a Cloudflare Worker with a D1 (SQLite) database. The website is plain
 
 | Tab | What it does |
 |---|---|
-| Players | The shared player list. Flip the switch for who is here today. Tap **Edit** to fix a name. Swipe a row left to delete it (administrators) or to ask the administrator to delete it (everyone else). |
+| Profile | Sign in, link or create your player, customize your avatar and view personal stats. |
 | Stats | Win / Loss Stats from every logged game. Filter by doubles or singles. |
 | Play (center, default) | Add today's players, set how many courts are free, shuffle teams, swap players by hand, tap the winning side. |
 | League (trophy) | View shared doubles Elo standings or open Tournament. |
-| More | Open History for logged games and errors, send feedback, download a copy, sign in as administrator, or reset the lineup. |
+| Feed | Pickup match history, scores, errors, reactions and comments. Old #history links still work. |
+
+Each match in the Feed has its own card with inline reactions, reactor names, comments and eligible match actions. Cards grow and shrink with their disclosures without changing the match result.
+
+Open the gear (Menu) → **More** for the shared Players roster, feedback, backups, administrator tools, device reset and About.
 
 See [Player account setup](docs/player-accounts.md) to enable the optional WorkOS pilot on the separate preview database.
 
@@ -37,8 +41,9 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 - Who plays first: the longest wait in a row, then the most waits today, then place in line, then luck.
 - Before a result is logged, the main button is **Re-deal teams**, which plans the round again from the counts before it. After a result is logged it becomes **Next round**. Use the small **Next round** button if you played without logging scores.
 - Singles turns go to players who have played the fewest singles games in today's lineup. Doubles pairs don't repeat from the previous round when another partner is available. Re-dealing doesn't use up anyone's singles turn.
+- **Log a result**: tap the winning team. The losing-score picker opens underneath the existing matchup, with no repeated team cards. Pick 0–9 for an 11-point win or **10+** for a win-by-two finish. Saving folds the picker back to the final score; **Skip** keeps the win unscored. Use **Edit score** or **Add score** to revisit it, or tap the winning team again to undo the result.
 - **Edit teams**: tap one player, then another, to swap them. A waiting player can swap onto a court. Swaps are blocked once that match has a result.
-- **Clear today** empties today's lineup, the rotation and waiting counts, and the shuffle on screen. **Reset today's lineup** (More tab) does the same on this device.
+- **Clear today** empties today's lineup, the rotation and waiting counts, and the shuffle on screen. **Reset today's lineup** (Menu → More) does the same on this device.
 
 ## League standings
 
@@ -46,7 +51,7 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 
 In **Players**, **Stats**, or **League → Standings**, open a player and choose **View Elo report** for their current rating, rated record, peak, trend and game-by-game changes. Reports replay the current approved results, so a correction or removal appears the next time you open the report.
 
-After signing in, an administrator can go to **More → History** and choose **Add to Elo** or **Remove from Elo** on an eligible result. The game counts once for all four players, and removing it from Elo keeps it in normal pickup stats. For several games at once, use **League → Standings → Manage rated games** to review and select results by date. Nothing is backfilled automatically. Once approved, only administrators can edit or remove a game as a pickup result. League recalculates from the approved games, so edits and removals are reflected without a second entry. The Worker creates the league approval table automatically; no SQL to run.
+After signing in, an administrator can go to **Feed** and choose **Add to Elo** or **Remove from Elo** on an eligible result. The game counts once for all four players, and removing it from Elo keeps it in normal pickup stats. For several games at once, use **League → Standings → Manage rated games** to review and select results by date. Nothing is backfilled automatically. Once approved, only administrators can edit or remove a game as a pickup result. League recalculates from the approved games, so edits and removals are reflected without a second entry. The Worker creates the league approval table automatically; no SQL to run.
 
 ## Tournament mode
 
@@ -58,15 +63,15 @@ Tap the winning team and pick the losing score. For 0–9, the winner scores 11.
 
 Open **Bracket** during knockout play to follow the matchups, swipe between rounds, or tap a match to open scoring. Double elimination has separate Winners, Second chance, and Finals views. **Standings** shows team records and who is still in the running. **Redraw bracket** reshuffles the matchups before the first score without changing the teams or courts.
 
-Anyone can run a bracket locally. Only a signed-in administrator can add or update shared tournament results. Tournaments started while signed in share scored games automatically. For a local-only tournament, sign in under **More** on the organizer’s device, then use **Share saved results**. The bracket survives reload and resumes at the next playable round, or the final round when scoring is done. If sharing fails, leave the bracket intact and use **Retry sharing**. **New tournament** clears the local bracket and warns about unshared changes; scores that already reached Stats stay there. The API limits new shared tournaments to 12 per hour across all devices. Existing tournaments can still receive score updates when that limit is reached.
+Anyone can run a bracket locally. Only a signed-in administrator can add or update shared tournament results. Tournaments started while signed in share scored games automatically. For a local-only tournament, sign in under **Menu → More** on the organizer’s device, then use **Share saved results**. The bracket survives reload and resumes at the next playable round, or the final round when scoring is done. If sharing fails, leave the bracket intact and use **Retry sharing**. **New tournament** clears the local bracket and warns about unshared changes; scores that already reached Stats stay there. The API limits new shared tournaments to 12 per hour across all devices. Existing tournaments can still receive score updates when that limit is reached.
 
-In **Stats**, choose **Pickup**, **Tournament**, or **All**. Open the date control to pick one day or an inclusive date range in your device’s time zone. Choose **All time** to clear the period. **Quick report** summarizes the active filters, game and player counts, logged errors, and the players with the most wins. The separate Singles/Doubles filter still applies; tournament matches are doubles. Error counts come from the existing standalone error log and are not shown for tournament-only stats. Pickup History is unchanged. Once a game is rated, only an administrator can edit or delete it. The app displays the latest 3,000 shared games per source; older D1 records are not deleted by that display limit.
+In **Stats**, choose **Pickup**, **Tournament**, or **All**. Open the date control to pick one day or an inclusive date range in your device’s time zone. Choose **All time** to clear the period. **Quick report** summarizes the active filters, game and player counts, logged errors, and the players with the most wins. The separate Singles/Doubles filter still applies; tournament matches are doubles. Error counts come from the existing standalone error log and are not shown for tournament-only stats. Pickup match history is in Feed. Once a game is rated, only an administrator can edit or delete it. The app displays the latest 3,000 shared games per source; older D1 records are not deleted by that display limit.
 
 Before deploying this version, apply [the tournament-results migration](migrations/0002_tournament_results.sql) to the D1 database that deployment uses. Existing entries in `games` are pickup games and do not need a backfill; tournament results use their own table. To apply the versioned migrations on the live database from a checkout, use `npx wrangler d1 migrations apply dink-teams-db --remote` after confirming any earlier migration has already been recorded. If the score columns were added manually and migration 0001 is not recorded, run only 0002 in the D1 console instead of re-running 0001. Use the preview database for preview testing.
 
 ### Administrator corrections
 
-Sign in under **More**, then open **League → Tournament → Manage shared tournament results**. Correct a score or change the winner, remove or restore a single game, or remove or restore the entire tournament in one action. Whole-tournament removal hides its scores from shared Stats and blocks further sync until restored. Restoring a tournament retains score corrections and leaves individually removed games hidden. Changes are audited and do not change the organizer’s local bracket. To correct advancement, edit the active bracket’s score from **Games** on the organizer’s device. No additional manual SQL is needed after the tournament-results migration: the Worker creates the correction and visibility tables at startup. Set the Worker’s `ADMIN_PASSWORD` secret in any environment where administrators need to sign in and publish.
+Sign in under **Menu → More**, then open **League → Tournament → Manage shared tournament results**. Correct a score or change the winner, remove or restore a single game, or remove or restore the entire tournament in one action. Whole-tournament removal hides its scores from shared Stats and blocks further sync until restored. Restoring a tournament retains score corrections and leaves individually removed games hidden. Changes are audited and do not change the organizer’s local bracket. To correct advancement, edit the active bracket’s score from **Games** on the organizer’s device. No additional manual SQL is needed after the tournament-results migration: the Worker creates the correction and visibility tables at startup. Set the Worker’s `ADMIN_PASSWORD` secret in any environment where administrators need to sign in and publish.
 
 ## Who can do what
 
@@ -90,7 +95,7 @@ Pickup game and roster changes are recorded in an audit table, and deleted picku
 
 ## Feedback
 
-Anyone can send a bug report, idea or other note from the More tab. The administrator gets an email alert and can mark each report done and delete it. A "Request delete" swipe on the Players tab uses the same system.
+Anyone can send a bug report, idea or other note from Menu → More. The administrator gets an email alert and can mark each report done and delete it. A "Request delete" swipe in the Players roster uses the same system.
 
 ## What is shared and what stays on your device
 
@@ -105,7 +110,7 @@ Anyone can send a bug report, idea or other note from the More tab. The administ
   - `theme.js`: light, dark and auto theme
   - `store.js`: all data, the shuffle and waiting rules, and every call to the server
   - `app.js`: screens, tabs, the settings menu and the ball bounce
-  - `roster.js`: swipe-to-delete, the Edit pill and name changes on the Players tab
+  - `roster.js`: swipe-to-delete, the Edit pill and name changes in the Players roster
   - `feedback.js`: the feedback form and the administrator inbox
   - `easter.js`: a hidden surprise. Part of the fun is finding it.
 - `src/entry.js`: sends each request to the right file
@@ -136,7 +141,7 @@ Do not run `npx wrangler dev --remote` or `npx wrangler deploy`. Those talk to t
 3. For email alerts, add `RESEND_API_KEY` and `ALERT_EMAIL` as secrets. `ALERT_FROM` is optional.
 4. Put the image files in `public/images/`: `favicon.ico`, `favicon-16x16.png`, `favicon-32x32.png`, `apple-touch-icon.png`, `android-chrome-192x192.png`, `android-chrome-512x512.png` and `og-image.png` (1200 x 630, solid background).
 5. Deploy (connect the repo in Cloudflare, or run `npx wrangler deploy`).
-6. Sign in under More > Administrator.
+6. Sign in under Menu > More > Administrator.
 
 The edit window is the `EDIT_WINDOW_MINUTES` value in `wrangler.jsonc`.
 
