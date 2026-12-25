@@ -60,6 +60,20 @@ async function placeholderOpacity(input,value){
  for(let i=0;i<30;i++){if(Number(await input.evaluate(e=>getComputedStyle(e,'::placeholder').opacity))===value)return;await delay(100);}
  assert.equal(Number(await input.evaluate(e=>getComputedStyle(e,'::placeholder').opacity)),value);
 }
+async function verifyReactionBurst(p,card,emoji,label){
+ const layer=p.locator('.reaction-burst').last();
+ await layer.waitFor({state:'visible'});
+ const glyphs=layer.locator('.reaction-particle');
+ const styles=await glyphs.evaluateAll(nodes=>nodes.map(n=>({emoji:n.textContent,size:getComputedStyle(n).fontSize,trans:n.style.transform})));
+ assert.ok(styles.length>=5&&styles.length<=10,'5–10 particles per burst');
+ const size=await card.locator(':scope > .social-bar .social-summary-icons').evaluate(e=>getComputedStyle(e).fontSize);
+ assert.ok(styles.every(s=>s.emoji===emoji&&s.size===size),'emoji and size match the saved reaction');
+ assert.equal(await layer.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+ assert.equal(await layer.getAttribute('aria-hidden'),'true');
+ await p.waitForFunction(start=>{const g=document.querySelector('.reaction-burst:last-of-type .reaction-particle')||document.querySelector('.reaction-burst .reaction-particle');return g&&g.style.transform!==start;},styles[0].trans);
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,label+'.png')});
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:4000});
+}
 async function socialPhaseOne(){
  const target='pickup:fixture-game-5', keySelector='.social-card[data-social-key="'+target+'"]', apiTarget='/api/social?key='+encodeURIComponent(target);
  const first=await seedSession('social-first'),second=await seedSession('social-second');
@@ -100,7 +114,9 @@ async function socialPhaseOne(){
  assert.ok(Math.abs(await neighbor.evaluate(e=>e.getBoundingClientRect().height)-neighborHeight)<2,'neighbor remains collapsed');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await article.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-card-picker-390.png')});
  const reaction=picker(card).locator('[data-reaction="fire"]');
- await reaction.click();await collapsed(card);assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'fire');
+ a.failed.push('/api/social');await reaction.click();await card.locator(':scope > .social-inline-status').waitFor({state:'visible'});
+ assert.equal(await p.locator('.reaction-burst').count(),0,'failed reactions never celebrate');a.failed.pop();
+ await reaction.click();await verifyReactionBurst(p,card,'🔥','burst-game-390');await collapsed(card);assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'fire');
  assert.equal(await pill(card).locator('.social-summary-icons').textContent(),'🔥');
  await who(card).waitFor({state:'visible'});await adjacent(card);
  await delay(300);const reactedHeight=await articleHeight();assert.ok(reactedHeight<initialHeight+55,'card retracts after selection');
@@ -121,14 +137,16 @@ async function socialPhaseOne(){
  await emoji.focus();await placeholderOpacity(emoji,0);await emoji.blur();await placeholderOpacity(emoji,1);
  await emoji.fill('not an emoji');assert.equal(await sendEmoji.isEnabled(),false);
  await emoji.fill('🥳🥳');assert.equal(await sendEmoji.isEnabled(),false);
- await emoji.fill('👨‍👩‍👧‍👦');await sendEmoji.click();await collapsed(card);
+ await emoji.fill('👨‍👩‍👧‍👦');await sendEmoji.click();await verifyReactionBurst(p,card,'👨‍👩‍👧‍👦','burst-custom-390');await collapsed(card);
  assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:👨‍👩‍👧‍👦');
  assert.equal(await who(card).getAttribute('aria-expanded'),'true');
  await reactors(card).locator('.social-reaction-title').filter({hasText:'👨‍👩‍👧‍👦'}).waitFor({state:'visible'});
  assert.equal(await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).count(),0,'list reflects changed reaction');
  await pick(card);assert.equal(await picker(card).locator('[data-reaction="emoji:👨‍👩‍👧‍👦"]').getAttribute('aria-pressed'),'true');
  await picker(card).getByRole('button',{name:'React with 🥳',exact:true}).click();await collapsed(card);
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:4000});
  await pick(card);await picker(card).locator('[data-reaction="emoji:🥳"]').click();await collapsed(card);
+ assert.equal(await p.locator('.reaction-burst').count(),0,'removing a reaction never celebrates');
  assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,null);
  await who(card).waitFor({state:'hidden'});assert.equal(await reactors(card).isVisible(),false);
  await pick(card);await emoji.fill('🏳️‍🌈');await sendEmoji.click();await collapsed(card);
@@ -151,7 +169,8 @@ async function socialPhaseOne(){
  assert.equal(await card.locator('.social-comment-actions').isVisible(),false);
  const draftBox=card.locator('textarea[aria-label="Write a comment"]');await draftBox.fill('A draft to preserve');
  await pick(comment);await collapsed(card);await reactors(card).waitFor({state:'hidden'});
- await picker(comment).locator('[data-reaction="fire"]').click();await collapsed(comment);
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:4000});
+ await picker(comment).locator('[data-reaction="fire"]').click();await verifyReactionBurst(p,comment,'🔥','burst-comment-390');await collapsed(comment);
  assert.equal(await pill(comment).locator('.social-summary-icons').textContent(),'🔥');
  assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:🏳️‍🌈');
  await pick(comment);await checkOverflow(p,'comment picker 390');
@@ -202,6 +221,7 @@ async function socialPhaseOne(){
  const b=await context(320,'light',second,true),bp=b.page;await bp.goto(origin+'/#feed');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
  await bc.locator('.social-toggle').click();await bc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
  await pick(bc);await picker(bc).getByRole('textbox',{name:'Your emoji'}).fill('🏳️‍🌈');await picker(bc).getByRole('button',{name:'React',exact:true}).click();await collapsed(bc);
+ assert.equal(await bp.locator('.reaction-burst').count(),0,'Reduced Motion disables emoji particles');
  assert.equal(await pill(bc).locator('.social-summary-label').textContent(),'2');
  await pick(bc);await picker(bc).locator('[data-reaction="clap"]').click();await collapsed(bc);
  await who(bc).waitFor({state:'visible'});await adjacent(bc);await who(bc).click();await reactors(bc).locator('.social-reaction-title').filter({hasText:'Well played'}).waitFor({state:'visible'});await checkOverflow(bp,'reactor list320');
@@ -244,6 +264,11 @@ async function socialPhaseOne(){
    await toggle.click();await item.locator('.social-panel').waitFor({state:'hidden'});
  }
  assert.ok(prompts.size>=3);
+ // Shared physics extraction must also preserve the existing celebration.
+ await dp.evaluate(()=>window.DinkEaster.celebrateChampion());
+ await dp.locator('canvas[data-easter=trophies]').waitFor({state:'visible'});
+ await dp.evaluate(()=>window.DinkEaster.stopChampion());
+ await dp.locator('canvas[data-easter=trophies]').waitFor({state:'detached'});
  await desktop.c.close();await a.c.close();await b.c.close();await g.c.close();
  console.log('PASS compact game and comment reactions, independent counts, fade, guest list, moderation, and mobile layouts');
 }

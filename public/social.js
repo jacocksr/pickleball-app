@@ -401,7 +401,25 @@
   }
   function chooseEmoji(s,kind,b){
     if(!kind||isBusy(s))return;
-    react(s,kind,b,function(){s.emojiDraft='';setEmojiOpen(s,false,true);});
+    // Capture the tap before the picker repaints/collapses. Match the size
+    // of the glyph displayed in the compact reaction summary.
+    var origin=null, route=location.hash, add=s.summary&&s.summary.mine!==kind;
+    if(add&&b&&!calm.matches){
+      var card=b.closest('.social-comment-card,.social-card');
+      var icons=card&&card.querySelector(':scope > .social-bar .social-summary-icons');
+      if(icons){
+        var glyph=b.querySelector('.social-emoji')||b, rect=glyph.getBoundingClientRect(), style=getComputedStyle(icons);
+        origin={x:rect.left+rect.width/2,y:rect.top+rect.height/2,size:parseFloat(style.fontSize),font:style.fontFamily};
+      }
+    }
+    react(s,kind,b,function(){
+      // Celebrate a confirmed addition or replacement, not a removal or a
+      // failed request. Opening the picker alone has no effect.
+      if(origin&&s.summary&&s.summary.mine===kind&&location.hash===route&&typeof window.DinkEaster?.reactionBurst==='function'){
+        window.DinkEaster.reactionBurst(describe(kind)[1],origin);
+      }
+      s.emojiDraft='';setEmojiOpen(s,false,true);
+    });
   }
   function mountPicker(picker,s){
     var inner=el('div','social-emoji-inner');

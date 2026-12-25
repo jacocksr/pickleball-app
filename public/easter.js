@@ -15,10 +15,11 @@
     { body: '#4cb944', ink: '#1f5a1a' }
   ];
   var CHAMPION_COOLDOWN = 5000, TROPHY_SPIKE_SCALE = 0.8;
-  var taps = [], show = null, lastChampionAt = -Infinity;
+  var taps = [], show = null, lastChampionAt = -Infinity, reactionBursts = [];
   var reducedMotion = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)');
 
   window.DinkEaster = {
+    reactionBurst: startReactionBurst,
     celebrateChampion: function () {
       var now = performance.now();
       if (now - lastChampionAt < CHAMPION_COOLDOWN || (reducedMotion && reducedMotion.matches)) return;
@@ -50,6 +51,37 @@
     return s <= 0 ? 0 : Math.min(e, e * s);
   }
   function wake(b) { if (b.sleep) { b.sleep = false; b.rest = 0; } }
+  function collide(p, q) {
+    var dx = q.x - p.x, dy = q.y - p.y, min = p.r + q.r, d2 = dx * dx + dy * dy;
+    if (d2 >= min * min || d2 === 0) return;
+    var d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
+    var vn = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
+    if (vn < -WAKE_V || p.bomb || q.bomb) { wake(p); wake(q); }
+    var ip = p.sleep ? 0 : 1 / p.m, iq = q.sleep ? 0 : 1 / q.m, sum = ip + iq;
+    if (sum === 0) return;
+    var pen = min - d - SLOP;
+    if (pen > 0) {
+      var c = (PUSH * pen) / sum;
+      p.x -= nx * c * ip; p.y -= ny * c * ip;
+      q.x += nx * c * iq; q.y += ny * c * iq;
+    }
+    p.touch = true; q.touch = true;
+    var jn = 0;
+    if (vn < 0) {
+      jn = (-(1 + bounce(E_BALL, -vn)) * vn) / sum;
+      p.vx -= jn * ip * nx; p.vy -= jn * ip * ny;
+      q.vx += jn * iq * nx; q.vy += jn * iq * ny;
+    }
+    var tx = -ny, ty = nx;
+    var vt = (p.vx - q.vx) * tx + (p.vy - q.vy) * ty + p.w * p.r + q.w * q.r;
+    var jt = -vt / (KF * sum), lim = MU * jn;
+    if (jt > lim) jt = lim; else if (jt < -lim) jt = -lim;
+    p.vx += jt * ip * tx; p.vy += jt * ip * ty;
+    q.vx -= jt * iq * tx; q.vy -= jt * iq * ty;
+    if (!p.sleep) p.w += jt / (INERTIA * p.m * p.r);
+    if (!q.sleep) q.w += jt / (INERTIA * q.m * q.r);
+  }
+
   function segDist(px, py, ax, ay, bx, by) {
     var dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
     var t = l2 ? ((px - ax) * dx + (py - ay) * dy) / l2 : 0;
@@ -57,6 +89,111 @@
     return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
   }
   function stop(a) { if (a) { try { a.cancel(); } catch (e) {} } }
+
+  // A short, non-interactive version of the Easter egg physics. Each native
+  // emoji is a small ball using the same collision solver and restitution.
+  function startReactionBurst(emoji, origin) {
+    if (!emoji || !origin || (reducedMotion && reducedMotion.matches) || document.hidden) return;
+    if (!Number.isFinite(origin.x) || !Number.isFinite(origin.y) || !Number.isFinite(origin.size) || origin.size <= 0) return;
+    // A few quick taps may overlap naturally without growing unbounded.
+    if (reactionBursts.length >= 3) reactionBursts[0]();
+    var layer = document.createElement('div');
+    layer.className = 'reaction-burst';
+    layer.setAttribute('aria-hidden', 'true');
+    layer.style.cssText = 'position:fixed;inset:0;overflow:hidden;pointer-events:none;z-index:59;user-select:none;contain:strict';
+    var r = origin.size * 0.52, size = origin.size, balls = [];
+    var count = 5 + Math.floor(Math.random() * 6), phase = Math.random() * Math.PI * 2;
+    var start = performance.now(), last = start, acc = 0, raf = 0, finished = false;
+    var RELEASE = 1700, LIMIT = 3100;
+    function viewport() {
+      var v = window.visualViewport;
+      return v ? { left: v.offsetLeft, top: v.offsetTop, right: v.offsetLeft + v.width, bottom: v.offsetTop + v.height } :
+        { left: 0, top: 0, right: window.innerWidth, bottom: window.innerHeight };
+    }
+    function clamp(value, low, high) { return Math.max(low, Math.min(high, value)); }
+    var view = viewport();
+    var x = clamp(origin.x, view.left + r, view.right - r), y = clamp(origin.y, view.top + r, view.bottom - r);
+    for (var i = 0; i < count; i++) {
+      var angle = phase + (i + (Math.random() - .5) * .45) * Math.PI * 2 / count;
+      var speed = 235 + Math.random() * 175, cx = Math.cos(angle), cy = Math.sin(angle);
+      var glyph = document.createElement('span');
+      glyph.className = 'reaction-particle';
+      glyph.textContent = emoji;
+      glyph.style.cssText = 'position:absolute;left:0;top:0;display:block;line-height:1;white-space:nowrap;transform-origin:center;will-change:transform';
+      glyph.style.fontSize = size + 'px';
+      glyph.style.fontFamily = origin.font || 'inherit';
+      layer.appendChild(glyph);
+      balls.push({ el: glyph, x: x + cx * r * .65, y: y + cy * r * .65, vx: cx * speed,
+        vy: cy * speed - 75, r: r, m: r * r, a: 0, w: (Math.random() - .5) * 4, sleep: false, touch: false, gone: false });
+    }
+    document.body.appendChild(layer);
+    reactionBursts.push(finish);
+    function finish() {
+      if (finished) return;
+      finished = true;
+      cancelAnimationFrame(raf);
+      layer.remove();
+      reactionBursts = reactionBursts.filter(function (f) { return f !== finish; });
+      window.removeEventListener('hashchange', finish);
+      document.removeEventListener('visibilitychange', onVisibility);
+      if (reducedMotion && reducedMotion.removeEventListener) reducedMotion.removeEventListener('change', onMotionChange);
+    }
+    function onVisibility() { if (document.hidden) finish(); }
+    function onMotionChange(e) { if (e.matches) finish(); }
+    function bounds(b, floor, v) {
+      if (b.x < v.left + r) { b.x = v.left + r; if (b.vx < 0) b.vx = -b.vx * bounce(E_WALL, -b.vx); }
+      if (b.x > v.right - r) { b.x = v.right - r; if (b.vx > 0) b.vx = -b.vx * bounce(E_WALL, b.vx); }
+      if (b.y < v.top + r) { b.y = v.top + r; if (b.vy < 0) b.vy = -b.vy * bounce(E_WALL, -b.vy); }
+      if (floor && b.y > v.bottom - r) {
+        b.y = v.bottom - r;
+        if (b.vy > 0) {
+          var jn = (1 + bounce(E_FLOOR, b.vy)) * b.vy * b.m;
+          b.vy = -b.vy * bounce(E_FLOOR, b.vy);
+          var jt = clamp(-(b.vx - b.w * b.r) * b.m / KF, -MU * jn, MU * jn);
+          b.vx += jt / b.m;
+          b.w -= jt / (INERTIA * b.m * b.r);
+        }
+      }
+    }
+    function step(h, floor, v) {
+      balls.forEach(function (b) {
+        if (b.gone) return;
+        b.vy += G * (floor ? .46 : 1) * h;
+        b.vx *= 1 - .28 * h; b.w *= 1 - .35 * h;
+        b.x += b.vx * h; b.y += b.vy * h; b.a += b.w * h;
+        b.touch = false;
+      });
+      for (var it = 0; it < ITER; it++) {
+        for (var k = 0; k < balls.length; k++) {
+          if (balls[k].gone) continue;
+          for (var m = k + 1; m < balls.length; m++) if (!balls[m].gone) collide(balls[k], balls[m]);
+          bounds(balls[k], floor, v);
+        }
+      }
+    }
+    function draw() {
+      balls.forEach(function (b) {
+        if (!b.gone) b.el.style.transform = 'translate3d(' + b.x + 'px,' + b.y + 'px,0) translate(-50%,-50%) rotate(' + b.a + 'rad)';
+      });
+    }
+    function frame(now) {
+      var elapsed = now - start, v = viewport(), floor = elapsed < RELEASE;
+      acc += Math.min((now - last) / 1000, .05); last = now;
+      while (acc >= STEP) { step(STEP, floor, v); acc -= STEP; }
+      var alive = 0;
+      balls.forEach(function (b) {
+        if (!floor && !b.gone && b.y > v.bottom + size * 2) { b.gone = true; b.el.remove(); }
+        if (!b.gone) alive++;
+      });
+      draw();
+      if (!alive || elapsed >= LIMIT) { finish(); return; }
+      raf = requestAnimationFrame(frame);
+    }
+    window.addEventListener('hashchange', finish);
+    document.addEventListener('visibilitychange', onVisibility);
+    if (reducedMotion && reducedMotion.addEventListener) reducedMotion.addEventListener('change', onMotionChange);
+    draw(); raf = requestAnimationFrame(frame);
+  }
 
   // Both celebrations share the ball simulation, palette, and Spike controls.
   function start(kind) {
@@ -127,36 +264,6 @@
       }
     };
 
-    function collide(p, q) {
-      var dx = q.x - p.x, dy = q.y - p.y, min = p.r + q.r, d2 = dx * dx + dy * dy;
-      if (d2 >= min * min || d2 === 0) return;
-      var d = Math.sqrt(d2), nx = dx / d, ny = dy / d;
-      var vn = (q.vx - p.vx) * nx + (q.vy - p.vy) * ny;
-      if (vn < -WAKE_V || p.bomb || q.bomb) { wake(p); wake(q); }
-      var ip = p.sleep ? 0 : 1 / p.m, iq = q.sleep ? 0 : 1 / q.m, sum = ip + iq;
-      if (sum === 0) return;
-      var pen = min - d - SLOP;
-      if (pen > 0) {
-        var c = (PUSH * pen) / sum;
-        p.x -= nx * c * ip; p.y -= ny * c * ip;
-        q.x += nx * c * iq; q.y += ny * c * iq;
-      }
-      p.touch = true; q.touch = true;
-      var jn = 0;
-      if (vn < 0) {
-        jn = (-(1 + bounce(E_BALL, -vn)) * vn) / sum;
-        p.vx -= jn * ip * nx; p.vy -= jn * ip * ny;
-        q.vx += jn * iq * nx; q.vy += jn * iq * ny;
-      }
-      var tx = -ny, ty = nx;
-      var vt = (p.vx - q.vx) * tx + (p.vy - q.vy) * ty + p.w * p.r + q.w * q.r;
-      var jt = -vt / (KF * sum), lim = MU * jn;
-      if (jt > lim) jt = lim; else if (jt < -lim) jt = -lim;
-      p.vx += jt * ip * tx; p.vy += jt * ip * ty;
-      q.vx -= jt * iq * tx; q.vy -= jt * iq * ty;
-      if (!p.sleep) p.w += jt / (INERTIA * p.m * p.r);
-      if (!q.sleep) q.w += jt / (INERTIA * q.m * q.r);
-    }
 
     function moveCup(h, el) {
       if (cup.gone) return;
