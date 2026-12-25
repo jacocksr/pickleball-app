@@ -193,6 +193,7 @@
     document.addEventListener('visibilitychange', onVisibility);
     if (reducedMotion && reducedMotion.addEventListener) reducedMotion.addEventListener('change', onMotionChange);
     draw(); raf = requestAnimationFrame(frame);
+    return finish; // Let an unsuccessful save cancel its own visual feedback.
   }
 
   // Both celebrations share the ball simulation, palette, and Spike controls.

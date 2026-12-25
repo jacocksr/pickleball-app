@@ -24,10 +24,11 @@ ranking changes are included in this phase.
   The reactor list stays open when the picker opens or a reaction changes.
   A selected reaction collapses only the picker; reopen it to change or remove it.
   The reactor list closes on demand or when the last reaction is removed.
-  Successful new or changed reactions celebrate with 5–10 same-size emoji
+  Tapping a new or changed reaction immediately launches 5–10 same-size emoji
   particles, using the Easter egg collision and bounce mechanics. The floor
   releases after 1.7 seconds; particles fall out of view without blocking taps.
-  Removed/failed reactions and Reduced Motion do not trigger the effect.
+  Counts remain server-confirmed; unsuccessful writes cancel the burst. Neither
+  removing a reaction nor Reduced Motion triggers the effect.
 - Empty comment threads invite friendly pickleball banter with 25 shuffled
   messages. Each match gets a stable invitation per page session; the prompts
   cycle without repeats until the deck is exhausted and disappear when comments

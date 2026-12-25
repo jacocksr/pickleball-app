@@ -28,10 +28,11 @@ async function context(width,theme,token,reduce=false){
  const c=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,isMobile:width<500,hasTouch:width<500,reducedMotion:reduce?'reduce':'no-preference'});
  if(token)await c.addCookies([{name:'__Host-dink-player',value:token,url:origin+'/',httpOnly:true,secure:true,sameSite:'Lax'}]);
  await c.addInitScript(t=>localStorage.setItem('pickle-theme',t),theme);
- const requests=[],failed=[];
+ const requests=[],failed=[],holds=new Map();
  await c.route(origin+'/**',async route=>{
    const q=route.request(),p=new URL(q.url()).pathname;
    requests.push(q.url());
+   if(q.method()==='POST'&&holds.has(p))await holds.get(p);
    if(failed.includes(p))return route.fulfill({status:503,json:{error:'temporary offline'}});
    try{
      const headers=new Headers(await q.allHeaders());
@@ -46,7 +47,7 @@ async function context(width,theme,token,reduce=false){
  await c.route('https://api.workos.com/**',async r=>r.fulfill({status:303,headers:{location:origin+'/#profile'}}));
  const page=await c.newPage();page.on('pageerror',e=>errors.push(e.stack));
  page.setDefaultTimeout(7000);
- return {c,page,requests,failed};
+ return {c,page,requests,failed,holds};
 }
 async function visible(p,s){await p.locator(s).first().waitFor({state:'visible'})}
 async function click(p,s){await p.locator(s).first().click()}
@@ -114,9 +115,22 @@ async function socialPhaseOne(){
  assert.ok(Math.abs(await neighbor.evaluate(e=>e.getBoundingClientRect().height)-neighborHeight)<2,'neighbor remains collapsed');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await article.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-card-picker-390.png')});
  const reaction=picker(card).locator('[data-reaction="fire"]');
- a.failed.push('/api/social');await reaction.click();await card.locator(':scope > .social-inline-status').waitFor({state:'visible'});
- assert.equal(await p.locator('.reaction-burst').count(),0,'failed reactions never celebrate');a.failed.pop();
- await reaction.click();await verifyReactionBurst(p,card,'🔥','burst-game-390');await collapsed(card);assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'fire');
+ const pauseSave=()=>{let release;const key='/api/social';a.holds.set(key,new Promise(resolve=>{release=resolve;}));return ()=>{a.holds.delete(key);release();};};
+ const startsBeforeSave=async(c,button)=>{
+   const resume=pauseSave();
+   try{
+     await button.click();await p.locator('.reaction-burst').waitFor({state:'visible',timeout:800});
+     assert.equal(await pill(c).getAttribute('aria-expanded'),'true','picker stays open while saving');
+     const initial=await p.locator('.reaction-particle').first().evaluate(e=>e.style.transform);
+     await delay(500);
+     assert.notEqual(await p.locator('.reaction-particle').first().evaluate(e=>e.style.transform),initial,'particles move during a deliberately delayed save');
+     assert.equal(await pill(c).getAttribute('aria-expanded'),'true');
+   }finally{resume();}
+ };
+ a.failed.push('/api/social');await startsBeforeSave(card,reaction);await card.locator(':scope > .social-inline-status').waitFor({state:'visible'});
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:500});
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,null,'failed save does not change the reaction');a.failed.pop();
+ await startsBeforeSave(card,reaction);await verifyReactionBurst(p,card,'🔥','burst-game-390');await collapsed(card);assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'fire');
  assert.equal(await pill(card).locator('.social-summary-icons').textContent(),'🔥');
  await who(card).waitFor({state:'visible'});await adjacent(card);
  await delay(300);const reactedHeight=await articleHeight();assert.ok(reactedHeight<initialHeight+55,'card retracts after selection');
@@ -170,7 +184,7 @@ async function socialPhaseOne(){
  const draftBox=card.locator('textarea[aria-label="Write a comment"]');await draftBox.fill('A draft to preserve');
  await pick(comment);await collapsed(card);await reactors(card).waitFor({state:'hidden'});
  await p.locator('.reaction-burst').waitFor({state:'detached',timeout:4000});
- await picker(comment).locator('[data-reaction="fire"]').click();await verifyReactionBurst(p,comment,'🔥','burst-comment-390');await collapsed(comment);
+ await startsBeforeSave(comment,picker(comment).locator('[data-reaction="fire"]'));await verifyReactionBurst(p,comment,'🔥','burst-comment-390');await collapsed(comment);
  assert.equal(await pill(comment).locator('.social-summary-icons').textContent(),'🔥');
  assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:🏳️‍🌈');
  await pick(comment);await checkOverflow(p,'comment picker 390');

@@ -400,25 +400,21 @@
     setEmojiOpen(s,true,true);
   }
   function chooseEmoji(s,kind,b){
-    if(!kind||isBusy(s))return;
-    // Capture the tap before the picker repaints/collapses. Match the size
-    // of the glyph displayed in the compact reaction summary.
-    var origin=null, route=location.hash, add=s.summary&&s.summary.mine!==kind;
-    if(add&&b&&!calm.matches){
+    if(!kind||isBusy(s)||s.loading)return;
+    // Give immediate visual feedback before issuing the network request.
+    // Counts and selection still change only on the server's confirmation.
+    var cancelBurst=null, add=viewer&&viewer.canPost&&s.summary&&s.summary.mine!==kind;
+    if(add&&b&&!calm.matches&&typeof window.DinkEaster?.reactionBurst==='function'){
       var card=b.closest('.social-comment-card,.social-card');
       var icons=card&&card.querySelector(':scope > .social-bar .social-summary-icons');
       if(icons){
         var glyph=b.querySelector('.social-emoji')||b, rect=glyph.getBoundingClientRect(), style=getComputedStyle(icons);
-        origin={x:rect.left+rect.width/2,y:rect.top+rect.height/2,size:parseFloat(style.fontSize),font:style.fontFamily};
+        var origin={x:rect.left+rect.width/2,y:rect.top+rect.height/2,size:parseFloat(style.fontSize),font:style.fontFamily};
+        cancelBurst=window.DinkEaster.reactionBurst(describe(kind)[1],origin);
       }
     }
-    react(s,kind,b,function(){
-      // Celebrate a confirmed addition or replacement, not a removal or a
-      // failed request. Opening the picker alone has no effect.
-      if(origin&&s.summary&&s.summary.mine===kind&&location.hash===route&&typeof window.DinkEaster?.reactionBurst==='function'){
-        window.DinkEaster.reactionBurst(describe(kind)[1],origin);
-      }
-      s.emojiDraft='';setEmojiOpen(s,false,true);
+    react(s,kind,b,function(){s.emojiDraft='';setEmojiOpen(s,false,true);}).then(function(ok){
+      if(cancelBurst&&(!ok||!s.summary||s.summary.mine!==kind))cancelBurst();
     });
   }
   function mountPicker(picker,s){
@@ -444,27 +440,28 @@
     picker.addEventListener('keydown',function(e){if(e.key==='Escape'){e.preventDefault();setEmojiOpen(s,false,true);}});
   }
   function reactComment(s,kind,b,done){
-    if(isBusy(s)||s.parent.loading)return;
-    if(!viewer||!viewer.canPost){setEmojiOpen(s,true,true);return;}
+    if(isBusy(s)||s.parent.loading)return Promise.resolve(false);
+    if(!viewer||!viewer.canPost){setEmojiOpen(s,true,true);return Promise.resolve(false);}
     var parent=s.parent,next=s.summary.mine===kind?null:kind,epoch=generation;
     if(!calm.matches&&b&&b.animate)b.animate([{transform:'scale(.94)'},{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:300,easing:'ease-out'});
     s.busy=true;parent.busy=true;parent.version++;s.error='';repaintCommentTree(parent);
-    P.socialWrite({key:parent.key,action:'react-comment',id:s.id,reaction:next}).then(function(result){
-      if(epoch!==generation)return;
+    return P.socialWrite({key:parent.key,action:'react-comment',id:s.id,reaction:next}).then(function(result){
+      if(epoch!==generation)return false;
       setViewer(result.viewer);s.summary=result.reactions;s.reactors=result.reactions.reactors;
       var comment=parent.thread&&parent.thread.comments.find(c=>c.id===s.id);
       if(comment)comment.reactions=result.reactions;
       if(done)done();
-    }).catch(function(err){if(epoch===generation)s.error=err.message;}).finally(function(){s.busy=false;parent.busy=false;repaintCommentTree(parent);});
+      return true;
+    }).catch(function(err){if(epoch===generation)s.error=err.message;return false;}).finally(function(){s.busy=false;parent.busy=false;repaintCommentTree(parent);});
   }
   function react(s,kind,b,done){
-    if(s.parent){reactComment(s,kind,b,done);return;}
-    if(isBusy(s)||s.loading)return;
-    if(!viewer||!s.summary){load(s).then(function(){if(viewer&&viewer.canPost&&s.summary)react(s,kind,b,done);else if(!s.open)toggle(s,true);});return;}
-    if(!viewer.canPost){toggle(s,true);return;}
+    if(s.parent)return reactComment(s,kind,b,done);
+    if(isBusy(s)||s.loading)return Promise.resolve(false);
+    if(!viewer||!s.summary)return load(s).then(function(){if(viewer&&viewer.canPost&&s.summary)return react(s,kind,b,done);if(!s.open)toggle(s,true);return false;});
+    if(!viewer.canPost){toggle(s,true);return Promise.resolve(false);}
     var next=s.summary.mine===kind?null:kind;
     if(!calm.matches&&b&&b.animate)b.animate([{transform:'scale(.94)'},{transform:'scale(1.14)'},{transform:'scale(1)'}],{duration:300,easing:'ease-out'});
-    write(s,{action:'react',reaction:next},done);
+    return write(s,{action:'react',reaction:next},done);
   }
   function queue(s){
     pending.add(s.key);if(timer)return;
