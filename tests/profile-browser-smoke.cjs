@@ -134,9 +134,16 @@ async function socialPhaseOne(){
  await pick(card);await emoji.fill('🏳️‍🌈');await sendEmoji.click();await collapsed(card);
  await card.locator('.social-toggle').click();await card.locator('textarea[aria-label="Write a comment"]').waitFor({state:'visible'});
  const message='<b>Nice rally!</b>';
+ await card.locator('.social-empty-prompt').waitFor({state:'visible'});
+ const invitation=await card.locator('.social-empty-prompt').textContent();
+ assert.ok(invitation.length>10);
+ await card.locator('.social-toggle').click();await card.locator(':scope > .social-panel').waitFor({state:'hidden'});
+ await card.locator('.social-toggle').click();await card.locator('.social-empty-prompt').waitFor({state:'visible'});
+ assert.equal(await card.locator('.social-empty-prompt').textContent(),invitation,'prompt is stable when reopening the same match');
  await delay(350);assert.ok(await articleHeight()>reactedHeight+80,'comments expand the match card');
  await card.locator('textarea[aria-label="Write a comment"]').fill(message);await card.getByRole('button',{name:'Post comment'}).click();
  await card.locator('.social-comment-body').filter({hasText:message}).waitFor({state:'visible'});assert.equal(await card.locator('.social-comment-body b').count(),0);
+ assert.equal(await card.locator('.social-empty-prompt').count(),0,'prompt disappears as soon as the first comment is posted');
  await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🏳️‍🌈'}).waitFor({state:'visible'});
  assert.equal(await picker(card).isVisible(),false);
  const comment=card.locator('.social-comment-card');assert.equal(await picker(comment).locator('input').count(),0);
@@ -218,6 +225,7 @@ async function socialPhaseOne(){
  if(await mod.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await mod.locator('.social-toggle').click();
  await mod.locator('.social-comment-menu').click();await mod.getByRole('button',{name:'Remove',exact:true}).click();await mod.getByRole('button',{name:'Confirm removal'}).click();
  await mod.locator('.social-comment-body').waitFor({state:'detached'});
+ await mod.locator('.social-empty-prompt').waitFor({state:'visible'});
  assert.equal((await api(apiTarget)).summary.comments,0);assert.equal((await api(apiTarget)).summary.counts['emoji:🏳️‍🌈'],1);
  const desktop=await context(1280,'light',null,false),dp=desktop.page;
  await dp.goto(origin+'/#feed');await visible(dp,'#histList > .feed-match-card');
@@ -226,6 +234,16 @@ async function socialPhaseOne(){
  await dc.locator('.social-toggle').click();await dc.locator('.social-inner').waitFor({state:'visible'});
  await dp.waitForFunction(()=>{const e=document.querySelector('#histList > .feed-match-card'), panel=e?.querySelector('.social-panel'), inner=panel?.querySelector('.social-inner');return inner&&!panel.hidden&&!panel.motion&&e.getBoundingClientRect().bottom>=inner.getBoundingClientRect().bottom;});
  if(process.env.DINK_SMOKE_SCREENSHOTS)await dp.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-cards-desktop.png')});
+ const prompts=new Set();
+ const desktopCards=dp.locator('#histList > .feed-match-card');
+ for(let i=0;i<Math.min(6,await desktopCards.count());i++){
+   const item=desktopCards.nth(i),toggle=item.locator('.social-toggle'),prompt=item.locator('.social-empty-prompt');
+   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+   await prompt.waitFor({state:'visible'});const copy=await prompt.textContent();
+   assert.ok(!prompts.has(copy),'different empty matches should draw different invitations');prompts.add(copy);
+   await toggle.click();await item.locator('.social-panel').waitFor({state:'hidden'});
+ }
+ assert.ok(prompts.size>=3);
  await desktop.c.close();await a.c.close();await b.c.close();await g.c.close();
  console.log('PASS compact game and comment reactions, independent counts, fade, guest list, moderation, and mobile layouts');
 }

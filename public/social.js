@@ -3,6 +3,50 @@
   var P=window.PB.store, states=new Map(), pending=new Set(), timer=null, viewer=null, generation=0;
   var choices=[['fire','🔥','On fire'],['laugh','😂','What just happened?'],['clap','👏','Well played'],['brutal','😬','Brutal'],['rooster','🐓','Rooster Rush']];
   var quickEmoji=['🥳','😎','🤯','🙌','❤️','💪','🏓','💀','🤣','👀','🤝','👑'];
+  // Shuffle once per cycle and keep each match's invitation stable throughout
+  // this page session, including background refreshes and reopening comments.
+  var emptyPrompts=[
+    "No comments yet. Start the banter!",
+    "The score is settled. The banter isn't.",
+    "Quiet as the kitchen. Who's serving the first comment?",
+    "Let's hear the post-match highlight reel!",
+    "Paddles down, opinions up. Your serve!",
+    "A little friendly smack talk never hurt a dink.",
+    "Got a rally worth bragging about? Drop it here.",
+    "The scoreboard told its side. What's yours?",
+    "One more rally, this time with words.",
+    "Don't let the conversation go out of bounds!",
+    "Who brought the heat? Give them a shout.",
+    "Any questionable bounces? The court is listening.",
+    "Time for the unofficial post-game press conference.",
+    "The kitchen is closed. The comment section is open.",
+    "Good game? Great excuse? Let's hear it.",
+    "All dinks, no dialogue? Surely not!",
+    "The pickleball can rest. The banter doesn't have to.",
+    "Nominate the shot of the match!",
+    "Claim your moral victory. No replay required.",
+    "Fresh court gossip? Keep it friendly.",
+    "Give your partner some glory. Or a little grief.",
+    "Break the silence like an overhead smash.",
+    "Rematch requests and humble brags welcome.",
+    "Which point will you still be talking about tomorrow?",
+    "The first comment is an ace. Your serve!"
+  ], promptDeck=[], lastPrompt=null;
+  function emptyPrompt(s){
+    if(s.emptyPrompt)return s.emptyPrompt;
+    if(!promptDeck.length){
+      promptDeck=emptyPrompts.slice();
+      for(var i=promptDeck.length-1;i>0;i--){
+        var j=Math.floor(Math.random()*(i+1));
+        var temp=promptDeck[i];promptDeck[i]=promptDeck[j];promptDeck[j]=temp;
+      }
+      // Avoid an immediate repeat across shuffle cycles.
+      var last=promptDeck.length-1;
+      if(promptDeck[last]===lastPrompt){var swap=promptDeck[0];promptDeck[0]=promptDeck[last];promptDeck[last]=swap;}
+    }
+    lastPrompt=promptDeck.pop();
+    return s.emptyPrompt=lastPrompt;
+  }
   var rgiEmoji;try{rgiEmoji=new RegExp('^\\p{RGI_Emoji}$','v');}catch(_){}
   function emojiKey(value){
     var emoji=value.trim().normalize('NFC');
@@ -228,7 +272,10 @@
     var head=el('div','social-thread-head');head.appendChild(el('strong',null,'Post-game banter'));head.appendChild(el('small','muted',s.summary?count(s.summary.comments,'comment'):''));inner.appendChild(head);
     if(!s.thread&&s.loading)notice(inner,'Loading the conversation…');
     if(s.thread){
-      if(!s.thread.comments.length)notice(inner,'No comments yet. Start the banter!');
+      if(!s.thread.comments.length&&(!s.summary||!s.summary.comments)){
+        var empty=el('p','social-status social-empty-prompt',emptyPrompt(s));
+        empty.setAttribute('role','status');inner.appendChild(empty);
+      }
       s.thread.comments.forEach(function(c){
         var article=el('article','social-comment');article.dataset.commentId=c.id;
         var header=el('div','social-comment-head');header.appendChild(displayAuthor(c.author));header.appendChild(el('small','muted',time(c.createdAt)+(c.editedAt?' · Edited':'')));article.appendChild(header);

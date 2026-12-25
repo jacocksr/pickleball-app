@@ -24,6 +24,10 @@ ranking changes are included in this phase.
   The reactor list stays open when the picker opens or a reaction changes.
   A selected reaction collapses only the picker; reopen it to change or remove it.
   The reactor list closes on demand or when the last reaction is removed.
+- Empty comment threads invite friendly pickleball banter with 25 shuffled
+  messages. Each match gets a stable invitation per page session; the prompts
+  cycle without repeats until the deck is exhausted and disappear when comments
+  are present.
 - The Feed displays winning and losing teams in compact score rows. Match
   actions are behind an inline three-dot button visible only to authorized
   editors; score, switch winner, deletion confirmation, and Elo controls
