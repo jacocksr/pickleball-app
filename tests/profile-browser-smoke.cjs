@@ -307,6 +307,81 @@ async function socialPhaseOne(){
  await desktop.c.close();await a.c.close();await b.c.close();await g.c.close();
  console.log('PASS compact game and comment reactions, independent counts, fade, guest list, moderation, and mobile layouts');
 }
+// A busy thread must not lose the reader's loaded pages or resurrect
+// comments edited/deleted by another player. Seed history directly only
+// to avoid artificially triggering the live 20-comments/hour cap.
+async function longSocialThreads(){
+ const target='pickup:fixture-game-0',keySelector='.social-card[data-social-key="'+target+'"]';
+ const first=await seedSession('paging-first'),second=await seedSession('paging-second');
+ await api('/api/account/profile',{action:'claim-roster',playerId:7,confirm:true},{cookie:first});
+ await api('/api/account/profile',{action:'claim-roster',playerId:8,confirm:true},{cookie:second});
+ const links=[7,8].map(id=>sqlite.prepare('SELECT * FROM player_account_links WHERE player_id=?').get(id));
+ const write=(body,cookie=first)=>api('/api/social',{key:target,...body},{cookie});
+ await write({action:'react',reaction:'fire'});
+ const post=sqlite.prepare('SELECT id FROM social_posts WHERE target_key=?').get(target).id;
+ const insert=sqlite.prepare('INSERT INTO social_comments(post_id,author_uid,player_id,linked_at,client_id,body,created_at) VALUES (?,?,?,?,?,?,?)');
+ const ids=[];
+ for(let n=0;n<65;n++){const l=links[n%2];ids.push(Number(insert.run(post,l.workos_user_id,l.player_id,l.linked_at,'long-thread-'+String(n).padStart(4,'0'),'Paging comment '+n,Date.now()-7200000+n).lastInsertRowid));}
+ const a=await context(390,'dark',first,true),p=a.page;
+ await p.goto(origin+'/#feed');await visible(p,keySelector);
+ const card=p.locator('#histList '+keySelector),toggle=card.locator('.social-toggle'),older=card.locator('.social-older');
+ const rows=card.locator('article.social-comment'),idList=()=>rows.evaluateAll(nodes=>nodes.map(e=>Number(e.dataset.commentId)));
+ const waitRows=async n=>p.waitForFunction(({keySelector,n})=>document.querySelector('#histList '+keySelector)?.querySelectorAll('article.social-comment').length===n,{keySelector,n});
+ const settled=async()=>{await p.waitForFunction(sel=>{const c=document.querySelector('#histList '+sel);return c&&!c.querySelector(':scope > .social-bar .social-summary-pill').disabled&&!c.querySelector('.social-inner').hasAttribute('aria-busy')&&(!c.querySelector('.social-older')||!c.querySelector('.social-older').disabled);},keySelector);};
+ const expectIds=async expected=>{await settled();await waitRows(expected.length);assert.deepEqual(await idList(),expected);};
+ const newest=ids.slice().reverse(),expected=newest.slice(0,60);
+ await toggle.click();await waitRows(30);await older.click();await expectIds(expected);
+ const who=card.locator(':scope > .social-bar .social-who'),reaction=card.locator(':scope > .social-bar .social-summary-pill'),picker=card.locator(':scope > .social-emoji-picker');
+ await who.click();await card.locator(':scope > .social-picker-reactors .social-reactor-list').waitFor({state:'visible'});
+ await expectIds(expected);assert.equal(await older.isVisible(),true);
+ // An older deletion and edit from a different account must be reflected
+ // by the fresh window when a match reaction is saved.
+ const removed=ids[9],edited=ids[11],mine=ids[10];
+ await write({action:'delete',id:removed},second);
+ await write({action:'edit',id:edited,body:'Edited by another player'},second);
+ await reaction.click();await picker.locator('[data-reaction="laugh"]').click();
+ await expectIds(expected.filter(id=>id!==removed));
+ assert.equal(await picker.locator('[data-reaction="laugh"]').getAttribute('aria-pressed'),'true');
+ assert.equal(await card.locator('article[data-comment-id="'+edited+'"] .social-comment-body').textContent(),'Edited by another player');
+ assert.equal(await card.locator('article[data-comment-id="'+removed+'"]').count(),0);
+ const own=card.locator('article[data-comment-id="'+mine+'"]');
+ await own.locator('.social-add-emoji').click();await own.locator('[data-reaction="clap"]').click();
+ await p.waitForFunction(id=>document.querySelector('article[data-comment-id="'+id+'"] [data-reaction="clap"]')?.getAttribute('aria-pressed')==='true',mine);
+ await expectIds(expected.filter(id=>id!==removed));
+ await own.getByRole('button',{name:'Comment actions'}).click();await own.getByRole('button',{name:'Edit',exact:true}).click();
+ await own.getByRole('textbox',{name:'Edit comment'}).fill('Edited from older page');await own.getByRole('button',{name:'Save',exact:true}).click();
+ await own.locator('.social-comment-body').filter({hasText:'Edited from older page'}).waitFor({state:'visible'});
+ await expectIds(expected.filter(id=>id!==removed));
+ await own.getByRole('button',{name:'Comment actions'}).click();await own.getByRole('button',{name:'Delete',exact:true}).click();await own.getByRole('button',{name:'Confirm removal'}).click();
+ const remaining=expected.filter(id=>id!==removed&&id!==mine);
+ await expectIds(remaining);
+ // Newer posts move page boundaries; the old lower boundary and cursor
+ // must still hold. Loading the last page must not duplicate anything.
+ await card.getByRole('textbox',{name:'Write a comment'}).fill('A brand-new comment');
+ await card.getByRole('button',{name:'Post comment'}).click();
+ await card.locator('.social-comment-body').filter({hasText:'A brand-new comment'}).waitFor({state:'visible'});
+ const latest=sqlite.prepare('SELECT MAX(id) id FROM social_comments WHERE post_id=?').get(post).id;
+ await expectIds([latest,...remaining]);await older.click();
+ const all=[latest,...newest.filter(id=>id!==removed&&id!==mine)];
+ await expectIds(all);assert.equal(await older.count(),0);
+ await toggle.click();await card.locator('.social-panel').waitFor({state:'hidden'});
+ await toggle.click();await expectIds(all);
+ // A periodic/visibility refresh also re-reads the extended window.
+ await write({action:'delete',id:ids[1]},second);
+ const updated=all.filter(id=>id!==ids[1]);
+ await p.evaluate(()=>{document.activeElement?.blur();const el=document.querySelector('#histList '+'.social-card[data-social-key="pickup:fixture-game-0"]');el.scrollIntoView({block:'start'});document.dispatchEvent(new Event('visibilitychange'));});
+ await expectIds(updated);await checkOverflow(p,'long comment thread');
+ // A saved reaction is still successful if a subsequent older-page read
+ // fails. Fall back to the authoritative first page, then allow recovery.
+ await a.c.route(url=>url.pathname==='/api/social'&&url.searchParams.has('before'),r=>r.fulfill({status:503,json:{error:'temporary paging failure'}}),{times:1});
+ if(await reaction.getAttribute('aria-expanded')!=='true')await reaction.click();
+ await picker.locator('[data-reaction="fire"]').click();
+ await card.locator('.social-status').filter({hasText:'Saved, but older comments could not refresh'}).waitFor({state:'visible'});
+ await expectIds(updated.slice(0,30));
+ assert.equal(await picker.locator('[data-reaction="fire"]').getAttribute('aria-pressed'),'true');
+ await older.click();await expectIds(updated.slice(0,60));await older.click();await expectIds(updated);
+ await a.c.close();console.log('PASS 65-comment thread, cursor, match/older comment reactions, remote edits/deletes, local edits/deletes, new comments, reopen, refresh and recovery');
+}
 async function quietMatchActions(){
  for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false]]){
    const v=await context(width,theme,null,reduce),p=v.page;await p.goto(origin+'/#feed');await visible(p,'#histList .feed-match');
@@ -326,7 +401,12 @@ async function quietMatchActions(){
    await p.waitForFunction(before=>JSON.stringify(Array.from(document.querySelector('#histList .feed-match').querySelectorAll('.feed-team-winner .profile-name'),e=>e.textContent))===JSON.stringify(before),before);
    await panel.getByRole('button',{name:'Change the score for this game'}).click();await visible(p,'#histList .history-actions .score');
    await checkOverflow(p,'quiet score '+width);
+   let release;v.holds.set('/api/games/update',new Promise(resolve=>{release=resolve;}));
    await panel.locator('.scchips [data-low="4"]').click();
+   await panel.locator('.score[aria-busy="true"]').waitFor({state:'visible'});
+   assert.equal(await panel.getByRole('button',{name:'Switch the winner of this game'}).isDisabled(),true,'winner cannot change while score saves');
+   assert.equal(await panel.getByRole('button',{name:'Delete this game'}).isDisabled(),true,'game cannot be removed while score saves');
+   v.holds.delete('/api/games/update');release();
    await p.waitForFunction(()=>document.querySelector('#histList .feed-match .feed-team:not(.feed-team-winner) .feed-team-score')?.textContent==='4');
    await panel.locator('.score').waitFor({state:'detached'});
    await panel.getByRole('button',{name:'Delete this game'}).click();await panel.getByRole('button',{name:'Confirm removal'}).waitFor({state:'visible'});
@@ -645,7 +725,8 @@ async function aboutGuide(){
  if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--score-only')){await compactScoreFlow();await quietMatchActions();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--quiet-only')){await quietMatchActions();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
- if(process.argv.includes('--social-only')){await socialPhaseOne();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--paging-only')){await longSocialThreads();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--social-only')){await socialPhaseOne();await longSocialThreads();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
  assert.equal((await guest.page.locator('#profile-welcome').evaluate(el=>getComputedStyle(el).animationDuration)),'0s');

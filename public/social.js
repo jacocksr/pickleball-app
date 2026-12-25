@@ -82,7 +82,7 @@
   function el(tag,cls,text){var x=document.createElement(tag);if(cls)x.className=cls;if(text!=null)x.textContent=text;return x;}
   function button(cls,text,fn){var x=el('button',cls,text);x.type='button';if(fn)x.addEventListener('click',fn);return x;}
   function keyFor(g){return g.socialKey||(g.id&&g.source!=='tournament'?'pickup:'+g.id:null);}
-  function state(key){if(!states.has(key))states.set(key,{key:key,summary:null,thread:null,open:false,draft:'',editId:null,editDraft:'',confirmId:null,showReactors:false,emojiOpen:false,emojiDraft:'',busy:false,loading:false,error:'',nonce:null,version:0,commentStates:new Map()});return states.get(key);}
+  function state(key){if(!states.has(key))states.set(key,{key:key,summary:null,thread:null,loadedOlder:false,open:false,draft:'',editId:null,editDraft:'',confirmId:null,showReactors:false,emojiOpen:false,emojiDraft:'',busy:false,loading:false,error:'',nonce:null,version:0,commentStates:new Map()});return states.get(key);}
   function commentState(parent,c){
     if(!parent.commentStates.has(c.id))parent.commentStates.set(c.id,{parent:parent,id:c.id,summary:null,reactors:[],showReactors:false,emojiOpen:false,emojiDraft:'',busy:false,error:'',guestPrompt:false});
     var s=parent.commentStates.get(c.id);
@@ -249,29 +249,69 @@
   function time(ts){return new Date(ts).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});}
   function typed(area,fn){area.addEventListener('input',function(){fn(area.value);});}
   function inputBox(value,label){var area=el('textarea','social-input');area.value=value;area.maxLength=500;area.rows=2;area.placeholder='Keep it friendly…';area.setAttribute('aria-label',label);return area;}
+  // Refresh the range the reader deliberately loaded, not just page one.
+  // Re-read each page from the authoritative API instead of unioning cached
+  // older comments with new results (which could resurrect a deleted comment).
+  function loadedFloor(s){return s.loadedOlder&&s.thread?s.thread.comments.at(-1)?.id:null;}
+  async function refreshLoadedRange(s,result,floor,current){
+    if(!floor)return result;
+    var comments=result.comments.slice(),before=result.nextBefore;
+    while(before&&comments.at(-1)?.id>floor){
+      if(!current())return null;
+      var next=await P.socialThread(s.key,before);
+      if(!current())return null;
+      // Preserve the exact previous lower boundary even when new posts move
+      // the page breaks. A deleted boundary still leaves a valid next cursor.
+      var kept=next.comments.filter(c=>c.id>=floor);
+      comments.push(...kept);
+      if(kept.length<next.comments.length){before=comments.at(-1).id;break;}
+      if(next.nextBefore&&next.nextBefore>=before)throw Error('Could not refresh older comments. Try again.');
+      before=next.nextBefore;
+    }
+    return Object.assign({},result,{comments:comments,nextBefore:before});
+  }
   function write(s,body,done){
     if(s.busy)return Promise.resolve(false);
-    s.busy=true;s.error='';s.version++;repaint(s,true);
-    var epoch=generation;
-    return P.socialWrite(Object.assign({key:s.key},body)).then(function(result){
-      if(epoch!==generation)return false;
-      setViewer(result.viewer);s.thread=result;s.summary=result.summary;
+    var floor=loadedFloor(s),epoch=generation,version=++s.version;
+    var current=()=>epoch===generation&&version===s.version;
+    s.busy=true;s.error='';repaint(s,true);
+    return P.socialWrite(Object.assign({key:s.key},body)).then(async function(result){
+      if(!current())return false;
+      // The write has succeeded independently of any follow-up page reads.
+      // Confirm the reaction immediately; keep the existing range on screen
+      // until its authoritative refresh is complete.
+      setViewer(result.viewer);s.summary=result.summary;
+      if(s.thread)s.thread=Object.assign({},s.thread,{summary:result.summary,reactors:result.reactors});
+      repaint(s,false);
+      var refreshed;
+      try{refreshed=await refreshLoadedRange(s,result,floor,current);}
+      catch(err){
+        if(!current())return false;
+        // Don't report a successful write as failed or display deleted cached
+        // comments after an incomplete refresh. Page one is still authoritative.
+        refreshed=result;s.error='Saved, but older comments could not refresh. Load them again.';
+      }
+      if(!current()||!refreshed)return false;
+      s.thread=refreshed;s.summary=refreshed.summary;
       if(done)done();
       return true;
-    }).catch(function(err){if(epoch===generation)s.error=err.message;return false;}).finally(function(){s.busy=false;repaint(s,true);});
+    }).catch(function(err){if(current())s.error=err.message;return false;}).finally(function(){s.busy=false;repaint(s,true);});
   }
   function load(s,before){
     if(s.loading||s.busy)return Promise.resolve();
+    var floor=loadedFloor(s);
     s.loading=true;s.error='';var version=++s.version;repaint(s,true);
-    var epoch=generation;
-    return P.socialThread(s.key,before).then(function(result){
-      if(epoch!==generation||version!==s.version)return;
+    var epoch=generation,current=()=>epoch===generation&&version===s.version;
+    return P.socialThread(s.key,before).then(async function(result){
+      if(!current())return;
       if(before&&s.thread){
         var ids=new Set(s.thread.comments.map(c=>c.id));
         result.comments=s.thread.comments.concat(result.comments.filter(c=>!ids.has(c.id)));
-      }
+        s.loadedOlder=true;
+      }else result=await refreshLoadedRange(s,result,floor,current);
+      if(!current()||!result)return;
       setViewer(result.viewer);s.thread=result;s.summary=result.summary;
-    }).catch(function(err){if(epoch===generation&&version===s.version)s.error=err.message;}).finally(function(){s.loading=false;repaint(s,true);});
+    }).catch(function(err){if(current())s.error=err.message;}).finally(function(){s.loading=false;repaint(s,true);});
   }
   function renderPanel(card,s){
     var inner=card.querySelector('.social-inner'), active=document.activeElement;
@@ -535,7 +575,7 @@
   }
   function resetViewer(){
     generation++;viewer=null;pending.clear();
-    states.forEach(function(s){s.version++;s.summary=null;s.thread=null;s.draft='';s.editDraft='';s.editId=null;s.confirmId=null;s.nonce=null;s.emojiDraft='';s.showReactors=false;s.commentStates.forEach(c=>{setEmojiOpen(c,false,false);setReactorsOpen(c,false,false);});s.commentStates.clear();setEmojiOpen(s,false,false);repaint(s,true);});
+    states.forEach(function(s){s.version++;s.summary=null;s.thread=null;s.loadedOlder=false;s.draft='';s.editDraft='';s.editId=null;s.confirmId=null;s.nonce=null;s.emojiDraft='';s.showReactors=false;s.commentStates.forEach(c=>{setEmojiOpen(c,false,false);setReactorsOpen(c,false,false);});s.commentStates.clear();setEmojiOpen(s,false,false);repaint(s,true);});
     refreshVisible();
   }
   window.PB.social={wrap:wrap,resetViewer:resetViewer};

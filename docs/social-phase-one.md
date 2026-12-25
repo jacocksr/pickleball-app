@@ -40,7 +40,8 @@ ranking changes are included in this phase.
 - The Feed displays winning and losing teams in compact score rows. Match
   actions are behind an inline three-dot button visible only to authorized
   editors; score, switch winner, deletion confirmation, and Elo controls
-  remain available. Comment edit/delete or moderator removal also live inside
+  remain available. While a score saves, conflicting match actions are disabled.
+  Comment edit/delete or moderator removal also live inside
   a small actions disclosure.
 - Players can edit/delete their own comments. Both password administrators and
   currently delegated account administrators may remove inappropriate comments
@@ -48,7 +49,10 @@ ranking changes are included in this phase.
 - Comments are plain text (1–500 characters, up to 20 new comments per account
   per hour). A client-generated ID makes retries safe. Recent comments load in
   pages of 30; older comments can be loaded explicitly and reacted to without
-  losing the loaded page. Comment counts are exact; up to 50 recent reactors
+  losing the loaded page. Match reactions, reactor-list refreshes, reopening and
+  periodic refreshes also retain the loaded range. The client re-reads older
+  pages so edits and removals are reflected without reviving stale comments.
+  Comment counts are exact; up to 50 recent reactors
   per comment appear in the names list. Deleted comments cannot be reacted to.
 - Author identity is bound to the account's roster link, not merely a display
   name. After a link is removed the old content is labeled Former player, and

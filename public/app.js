@@ -441,7 +441,7 @@
     box.setAttribute('aria-label', 'Final score');
     var loser = g.winner === 'a' ? 'b' : 'a';
     var cur = g['score_' + loser], scored = cur != null && g['score_' + g.winner] != null;
-    var closing = false, saving = false, restoreFocus = false;
+    var closing = false, saving = false, restoreFocus = false, adjacentControls = new Map();
     var top = h('div', 'sctop');
     var title = h('b', null, 'Final score');
     var preview = h('span', 'scpreview', scored ? g['score_' + g.winner] + '–' + cur : '');
@@ -494,10 +494,20 @@
       saving=value;
       box.setAttribute('aria-busy',String(value));
       box.querySelectorAll('button').forEach(b=>b.disabled=value);
+      // Feed score entry shares a card with winner, removal and Elo actions.
+      // Keep those mutations from racing the score request.
+      if(value&&scope==='feed'){
+        var actions=box.closest('.history-actions');
+        if(actions)actions.querySelectorAll('button').forEach(function(b){
+          if(!box.contains(b)){adjacentControls.set(b,b.disabled);b.disabled=true;}
+        });
+      }else if(!value){
+        adjacentControls.forEach((disabled,b)=>{b.disabled=disabled;});adjacentControls.clear();
+      }
       showStep();
     }
     function choose(low) {
-      if (scoreBusy || closing) return;
+      if (busy || scoreBusy || closing) return;
       restoreFocus=box.contains(document.activeElement);scoreBusy = true;setSaving(true);
       P.setScore(g.id, low).then(function (res) {
         scoreBusy = false;setSaving(false);
@@ -1439,7 +1449,7 @@
       close(true);
     });
     confirm.addEventListener('click', function () {
-      if (busy || !P.isAdmin() || closeHistoryElo !== close) return;
+      if (busy || scoreBusy || !P.isAdmin() || closeHistoryElo !== close) return;
       var restoreFocus = document.activeElement === confirm;
       pending = busy = true;
       confirm.textContent = 'Saving…';
@@ -1498,6 +1508,7 @@
     trigger.classList.toggle('active',opened);
     if(opened)closeHistoryActions=close;
     trigger.addEventListener('click',function(){
+      if(scoreBusy)return;
       if(opened){close(true);return;}
       if(closeHistoryActions)closeHistoryActions(false);
       historyActionGame=g.id;closeHistoryActions=close;setOpen(true,true);
@@ -1509,10 +1520,10 @@
       var controls=h('div','history-action-row');
       var score=h('button','scbtn',scored?'Edit score':'Add score');
       score.type='button';score.setAttribute('aria-expanded',String(histScore===g.id));score.setAttribute('aria-label',(scored?'Change':'Add')+' the score for this game');
-      score.addEventListener('click',function(){histScore=histScore===g.id?null:g.id;histIn=histScore===g.id;historyActionGame=g.id;renderHistory();var next=$('histList').querySelector('#'+CSS.escape(panel.id)+' .scbtn');if(next)next.focus({preventScroll:true});});
+      score.addEventListener('click',function(){if(busy||scoreBusy)return;histScore=histScore===g.id?null:g.id;histIn=histScore===g.id;historyActionGame=g.id;renderHistory();var next=$('histList').querySelector('#'+CSS.escape(panel.id)+' .scbtn');if(next)next.focus({preventScroll:true});});
       var flip=h('button','history-action','Switch winner');flip.type='button';flip.setAttribute('aria-label','Switch the winner of this game');
       flip.addEventListener('click',function(){
-        if(busy||!P.canEdit(g.id))return;
+        if(busy||scoreBusy||!P.canEdit(g.id))return;
         busy=true;flip.disabled=true;
         P.flipGame(g.id).then(function(res){
           busy=false;flip.disabled=false;
@@ -1529,10 +1540,10 @@
         confirmation.hidden=!value;confirmation.inert=!value;del.setAttribute('aria-expanded',String(value));
         if(value&&!calm.matches&&confirmation.animate)confirmation.animate([{opacity:0,transform:'translateY(-5px)'},{opacity:1,transform:'none'}],{duration:200,easing:'ease-out'});
       }
-      del.addEventListener('click',function(){if(!busy&&P.canEdit(g.id)){showDelete(confirmation.hidden);if(!confirmation.hidden)no.focus({preventScroll:true});}});
+      del.addEventListener('click',function(){if(!busy&&!scoreBusy&&P.canEdit(g.id)){showDelete(confirmation.hidden);if(!confirmation.hidden)no.focus({preventScroll:true});}});
       no.addEventListener('click',function(){showDelete(false);del.focus({preventScroll:true});});
       yes.addEventListener('click',function(){
-        if(busy||!P.canEdit(g.id))return;
+        if(busy||scoreBusy||!P.canEdit(g.id))return;
         busy=true;yes.disabled=no.disabled=del.disabled=true;
         P.deleteGame(g.id).then(function(res){
           busy=false;yes.disabled=no.disabled=del.disabled=false;
