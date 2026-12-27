@@ -485,6 +485,64 @@ async function compactScoreFlow(){
    console.log('PASS automatic pickup score, skip/undo, 10+, and one-line Unpair',width,theme);
  }
 }
+async function pickupRotation(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[1280,'light',false]]){
+   const v=await context(width,theme,null,reduce),p=v.page;
+   await p.goto(origin+'/#play');
+   await p.waitForFunction(()=>document.querySelectorAll('#regulars>.reg').length>=8);
+   const leagueRequests=()=>v.requests.filter(x=>new URL(x).pathname==='/api/league').length;
+   const state=()=>p.evaluate(()=>window.PB.store.state());
+   const leagueBefore=leagueRequests();
+   assert.equal(await p.locator('#rankedCb').isChecked(),false);
+   await checkOverflow(p,'ranked toggle '+width);
+   if(reduce)assert.equal(await p.locator('#rankedShuffle .slider').evaluate(el=>getComputedStyle(el).transitionDuration),'0s');
+   for(let id=1;id<=8;id++)await click(p,'#regulars button:has([data-identity-player="'+id+'"])');
+   await click(p,'#shuffle');await visible(p,'#results .match');
+   assert.equal(leagueRequests(),leagueBefore,'variety mode needs no ranking request');
+   let r=(await state()).round;
+   const firstId=r.id;
+   await click(p,'#editTeams');
+   const first=r.matches[0].a[0].id,second=r.matches[1].b[0].id;
+   await click(p,'#results .side button:has([data-identity-player="'+first+'"])');
+   await click(p,'#results .side button:has([data-identity-player="'+second+'"])');
+   await click(p,'#editTeams');
+   r=(await state()).round;
+   assert.equal(r.matches[0].a[0].id,second);
+   assert.equal(r.matches[1].b[0].id,first);
+   await p.locator('#rankedCb').check();
+   await textHas(p,'#rankedStatus','Applies to the next shuffle');
+   v.failed.push('/api/league');
+   await click(p,'#skipRound');
+   await textHas(p,'#rankedStatus','Could not load rankings');
+   assert.equal((await state()).round.id,firstId,'failed ranking fetch must not consume the round');
+   assert.equal(Object.keys((await state()).rotation.partners).length,0);
+   v.failed.splice(v.failed.indexOf('/api/league'),1);
+   await click(p,'#skipRound');
+   await p.waitForFunction(id=>window.PB.store.state().round?.id!==id,firstId);
+   await visible(p,'#results .match');
+   const after=await state();
+   assert.equal(after.round.ranked,true);
+   assert.equal(leagueRequests(),leagueBefore+2);
+   const key=(a,b)=>JSON.stringify([String(a),String(b)].sort());
+   assert.equal(Object.keys(after.rotation.partners).length,4);
+   assert.equal(Object.keys(after.rotation.opponents).length,8);
+   for(const m of r.matches){
+     for(const side of [m.a,m.b])assert.equal(after.rotation.partners[key(side[0].id,side[1].id)],1);
+     for(const a of m.a)for(const b of m.b)assert.equal(after.rotation.opponents[key(a.id,b.id)],1);
+   }
+   const rotation=JSON.stringify(after.rotation);
+   await click(p,'#shuffle');
+   await p.waitForFunction(id=>window.PB.store.state().round?.id!==id,after.round.id);
+   assert.equal(JSON.stringify((await state()).rotation),rotation,'ranked re-deals do not consume pairings');
+   await p.reload();await visible(p,'#rankedShuffle');assert.equal(await p.locator('#rankedCb').isChecked(),true);
+   await p.locator('#rankedCb').uncheck();
+   await click(p,'#shuffle');assert.equal((await state()).round.ranked,false);
+   await checkOverflow(p,'ranked toggle '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('#rankedShuffle').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'ranked-'+width+'.png')});
+   await v.c.close();
+   console.log('PASS Play rotation, hand-swaps, ranked switch, retry, re-deal and reload',width,theme);
+ }
+}
 async function playerPickerGrid(){
  // Long names (including a long unbroken surname), styled animated
  // avatar, and a realistically sized roster. All fixtures are synthetic.
@@ -727,6 +785,7 @@ async function aboutGuide(){
  if(process.argv.includes('--quiet-only')){await quietMatchActions();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--paging-only')){await longSocialThreads();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--social-only')){await socialPhaseOne();await longSocialThreads();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--rotation-only')){await pickupRotation();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
  assert.equal((await guest.page.locator('#profile-welcome').evaluate(el=>getComputedStyle(el).animationDuration)),'0s');
@@ -971,6 +1030,7 @@ async function aboutGuide(){
  await u.c.close();console.log('PASS revoke admin, password exit, no remaining administrator access');
  await statsCardScrolling();
  await playerPickerGrid();
+ await pickupRotation();
  assert.deepEqual(errors,[]);
  console.log('ALL end-to-end browser scenarios passed (actual Worker + SQLite; mock WorkOS identity).');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();sqlite.close();global.fetch=origFetch});

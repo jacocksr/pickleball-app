@@ -40,10 +40,11 @@ With 3, 7, 11... players (any count that leaves 3 over after the doubles matches
 - The **Courts available** stepper is No limit, or 1 to 12. A shuffle makes at most one match per court. Everyone else goes on a waiting list in queue order, and match cards show court numbers.
 - Who plays first: the longest wait in a row, then the most waits today, then place in line, then luck.
 - Before a result is logged, the main button is **Re-deal teams**, which plans the round again from the counts before it. After a result is logged it becomes **Next round**. Use the small **Next round** button if you played without logging scores.
-- Singles turns go to players who have played the fewest singles games in today's lineup. Doubles pairs don't repeat from the previous round when another partner is available. Re-dealing doesn't use up anyone's singles turn.
+- Singles turns go to players who have played the fewest singles games in today's lineup. The shuffle remembers actual partners and opponents for the entire local play session, including manual swaps, singles and 2 vs 1. It favors new pairings, then the least-used pairings and avoids recent repeats where possible. Some repeats are unavoidable with small groups or court limits. Re-dealing an unplayed lineup does not consume turns or pairings; choose **Next round** after playing without scores (even if attendance changes).
+- **Elo-balanced shuffle** is optional and off by default. It uses fresh League doubles Elo (ranking) to minimize differences between team averages while still encouraging varied opponents and partners; players without eligible games start at 1,000. Singles and waiting priorities still apply. Rankings are not changed and games are not automatically rated. If live rankings cannot be loaded, retry or switch back to variety-first shuffle.
 - **Log a result**: tap the winning team. The losing-score picker opens underneath the existing matchup, with no repeated team cards. Pick 0–9 for an 11-point win or **10+** for a win-by-two finish. Saving folds the picker back to the final score; **Skip** keeps the win unscored. Use **Edit score** or **Add score** to revisit it, or tap the winning team again to undo the result.
 - **Edit teams**: tap one player, then another, to swap them. A waiting player can swap onto a court. Swaps are blocked once that match has a result.
-- **Clear today** empties today's lineup, the rotation and waiting counts, and the shuffle on screen. **Reset today's lineup** (Menu → More) does the same on this device.
+- **Clear today** empties today's lineup, the partner/opponent rotation and waiting counts, and the shuffle on screen. **Reset today's lineup** (Menu → More) does the same on this device.
 
 ## League standings
 
@@ -100,7 +101,7 @@ Anyone can send a bug report, idea or other note from Menu → More. The adminis
 ## What is shared and what stays on your device
 
 - Shared: players, logged games, stats and feedback reports.
-- On your device only: who is here today, the current shuffle, waiting counts, the court count, the 2 vs 1 setting, the theme and your edit token.
+- On your device only: who is here today, the current shuffle, waiting counts, the court count, the 2 vs 1 and Elo-balanced shuffle settings, the theme and your edit token.
 - If the server cannot be reached, the app shows the last copy it saved and tells you when saving is not possible.
 
 ## Project layout

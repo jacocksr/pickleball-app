@@ -142,3 +142,123 @@ test('three players: the previous waiter plays, and the 2 vs 1 pair can change',
   assert.equal(next.matches[0].type, 'twoone');
   noPairRepeats(round, next);
 });
+
+function opponents(round) {
+  return Array.from(round.matches).flatMap(m =>
+    Array.from(m.a).flatMap(a => Array.from(m.b).map(b => [a.id,b.id].sort((a,b)=>a-b).join(':'))));
+}
+function key(a,b) { return JSON.stringify([String(a),String(b)].sort()); }
+function accumulate(map, links) {
+  links.forEach(pair => { const k=key(...pair.split(':')); map[k]=(map[k]||0)+1; });
+}
+
+test('four and eight players cover all partners and opponents across a complete rotation', () => {
+  for (const n of [4,8]) for (let seed=1;seed<=12;seed++) {
+    const P=session(n,seed)(), withPlayers=new Set(), againstPlayers=new Set();
+    let prev;
+    for(let i=0;i<n-1;i++){
+      const round=P.nextRound();
+      for(const pair of pairs(round)) {
+        assert.ok(!withPlayers.has(pair),'partner repeated before full rotation');
+        withPlayers.add(pair);
+      }
+      for(const pair of opponents(round)) againstPlayers.add(pair);
+      if(prev)noPairRepeats(prev,round);
+      prev=round;
+    }
+    assert.equal(withPlayers.size,n*(n-1)/2);
+    assert.equal(againstPlayers.size,n*(n-1)/2);
+  }
+});
+
+test('12–20 players: high partner diversity and all opponents, no omitted players', () => {
+  for (const n of [12,16,20]) for (let seed=1;seed<=8;seed++) {
+    const P=session(n,seed)(), withPlayers=new Set(), againstPlayers=new Set();
+    let prev;
+    for(let i=0;i<n-1;i++){
+      const r=P.nextRound();
+      assert.equal(new Set(allIds(r)).size,n);
+      pairs(r).forEach(x=>withPlayers.add(x));
+      opponents(r).forEach(x=>againstPlayers.add(x));
+      if(prev)noPairRepeats(prev,r);
+      prev=r;
+    }
+    assert.ok(withPlayers.size>=n*(n-1)/2-2,'near complete partner coverage');
+    assert.equal(againstPlayers.size,n*(n-1)/2);
+  }
+});
+
+test('session history counts hand-edited opponents and partners exactly once after advance, not re-deal', () => {
+  const open=session(8,3);
+  let P=open(), first=P.nextRound();
+  const initial=JSON.stringify(P.state().rotation);
+  P.redeal(); P.redeal();
+  assert.equal(JSON.stringify(P.state().rotation),initial);
+  const r=P.state().round;
+  assert.ok(P.swap(r.matches[0].a[0].id,r.matches[1].b[0].id).ok);
+  assert.ok(P.swap(r.matches[0].a[1].id,r.matches[0].b[1].id).ok);
+  const partners={}, foes={};
+  accumulate(partners,pairs(r));accumulate(foes,opponents(r));
+  P=open();
+  P.nextRound();
+  assert.deepEqual({...P.state().rotation.partners},partners);
+  assert.deepEqual({...P.state().rotation.opponents},foes);
+  assert.ok(Object.keys(foes).every(k=>P.state().rotation.lastOpponents[k]));
+  const snapshot=JSON.stringify(P.state().rotation);
+  P.redeal();P=open();P.redeal();
+  assert.equal(JSON.stringify(P.state().rotation),snapshot);
+  // Explicit Next round with a changed attendance list records the finished
+  // round instead of discarding it; unplayed re-deals still do not count.
+  const finished=P.state().round;
+  accumulate(partners,pairs(finished));accumulate(foes,opponents(finished));
+  P.setHere(8,false);
+  assert.ok(P.stale());
+  P.nextRound();
+  assert.deepEqual({...P.state().rotation.partners},partners);
+  assert.deepEqual({...P.state().rotation.opponents},foes);
+  P.clearToday();
+  assert.deepEqual({...P.state().rotation.partners},{});
+  assert.deepEqual({...P.state().rotation.opponents},{});
+});
+
+test('ranked mode avoids stacked matches and remembers variety; no ratings required for new players', () => {
+  const open=session(4,2), ratings={1:1700,2:1600,3:1000,4:900};
+  let P=open();
+  assert.equal(P.ranked(),false);
+  P.setRanked(true);
+  const distinct=new Set();
+  for(let i=0;i<12;i++){
+    const round=P.nextRound(false,ratings), m=round.matches[0];
+    assert.equal(round.ranked,true);
+    const gap=Math.abs(m.a.reduce((s,p)=>s+ratings[p.id],0)-m.b.reduce((s,p)=>s+ratings[p.id],0))/2;
+    assert.ok(gap<=100,'two high-rated players must not be stacked against two low-rated players');
+    pairs(round).forEach(x=>distinct.add(x));
+  }
+  assert.ok(distinct.size>=4,'balanced mode still mixes partners');
+  P=open();
+  assert.equal(P.ranked(),true);
+  P.setRanked(false);
+  assert.equal(P.nextRound().ranked,false);
+  P.setRanked(true);
+  assert.equal(new Set(allIds(P.nextRound(false,{1:1200}))).size,4);
+});
+
+test('ranked mode balances courts significantly while retaining every player and fair waiting/singles', () => {
+  const n=18, ratings=Object.fromEntries(Array.from({length:n},(_,i)=>[i+1,800+i*45]));
+  function run(ranked){
+    const P=session(n,27)();P.setRanked(ranked);
+    let gap=0, courts=0;
+    for(let i=0;i<12;i++){
+      let r=P.nextRound(false,ratings);
+      assert.equal(new Set(allIds(r)).size,n);
+      for(const m of r.matches.filter(m=>m.type==='doubles')){
+        gap+=Math.abs(m.a.reduce((s,p)=>s+ratings[p.id],0)-m.b.reduce((s,p)=>s+ratings[p.id],0))/2;courts++;
+      }
+    }
+    const counts=Array.from({length:n},(_,i)=>P.state().rotation.singles[i+1]||0);
+    assert.ok(Math.max(...counts)-Math.min(...counts)<=1);
+    return gap/courts;
+  }
+  const normal=run(false), balanced=run(true);
+  assert.ok(balanced<normal*0.5,JSON.stringify({normal,balanced}));
+});

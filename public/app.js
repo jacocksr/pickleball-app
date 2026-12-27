@@ -10,6 +10,7 @@
   var current = 'play';
   var toastTimer;
   var busy = false;
+  var roundLoading = false;
   var lastSig = '';
   var editing = false;
   var errMode = false;
@@ -160,6 +161,7 @@
     $('count').textContent = count(n, 'player', 'players');
     renderCourts();
     renderTwoOne();
+    renderRanked();
 
     var list = $('chips');
     list.innerHTML = '';
@@ -202,7 +204,7 @@
     dl.innerHTML = '';
     away.forEach(function (p) { var o = document.createElement('option'); o.value = p.name; dl.appendChild(o); });
 
-    $('shuffle').disabled = n < P.MIN;
+    $('shuffle').disabled = n < P.MIN || roundLoading;
     if ($('staleHint')) updateShuffleUi();
     var pv = $('preview');
     if (n < P.MIN) {
@@ -278,6 +280,52 @@
     $('twoOneCb').checked = P.twoOne();
   }
 
+  function buildRanked() {
+    var card = h('label', 'ranked-shuffle');
+    card.id = 'rankedShuffle';
+    var content = h('span', 'ranked-copy');
+    var title = h('strong', 'ranked-title');
+    title.innerHTML = '<svg class="ico" aria-hidden="true"><use href="#i-trophy"/></svg>';
+    title.appendChild(document.createTextNode('Elo-balanced shuffle'));
+    var hint = h('span', 'muted ranked-hint');
+    hint.id = 'rankedHint';
+    content.append(title, hint);
+    var sw = h('span', 'switch'), cb = h('input');
+    cb.type = 'checkbox';
+    cb.id = 'rankedCb';
+    cb.setAttribute('aria-label', 'Elo-balanced shuffle');
+    cb.setAttribute('aria-describedby', 'rankedHint');
+    cb.addEventListener('change', function () {
+      P.setRanked(cb.checked);
+      renderRanked();
+      updateShuffleUi();
+    });
+    sw.append(cb, h('span', 'slider'));
+    card.append(content, sw);
+    var pv = $('preview');
+    pv.parentNode.insertBefore(card, pv);
+    var message = h('p', 'muted hint ranked-status');
+    message.id = 'rankedStatus';
+    message.setAttribute('role', 'status');
+    message.hidden = true;
+    pv.parentNode.insertBefore(message, pv.nextSibling);
+  }
+
+  function renderRanked() {
+    var on = P.ranked();
+    $('rankedCb').checked = on;
+    $('rankedCb').disabled = roundLoading;
+    $('rankedShuffle').classList.toggle('on', on);
+    $('rankedHint').textContent = on
+      ? 'Mix players and balance doubles by Elo (ranking). New players start at 1,000.'
+      : 'Variety first: rotate partners and opponents.';
+    var r = P.state().round;
+    if (!roundLoading) {
+      $('rankedStatus').hidden = !r || !!r.ranked === on;
+      $('rankedStatus').textContent = 'Applies to the next shuffle.';
+    }
+  }
+
   function buildSkip() {
     var b = h('button', 'btn small ghost', 'Next round');
     b.type = 'button';
@@ -313,7 +361,7 @@
       renderResults(false);
     });
     $('shuffle').parentNode.appendChild(x);
-    var s = h('p', 'muted hint', 'Lineup changed. Tap Re-deal teams to update.');
+    var s = h('p', 'muted hint', 'Lineup changed. Re-deal if unplayed, or choose Next round if you played.');
     s.id = 'staleHint';
     s.hidden = true;
     s.setAttribute('role', 'status');
@@ -325,8 +373,12 @@
     var can = !!r && !P.hasResults();
     var lbl = 'Shuffle teams';
     if (r) lbl = P.hasResults() ? 'Next round' : 'Re-deal teams';
-    $('shuffleLbl').textContent = lbl;
-    $('skipRound').style.display = can && !P.stale() ? '' : 'none';
+    $('shuffleLbl').textContent = roundLoading ? 'Checking rankings…' : lbl;
+    $('shuffle').disabled = P.here().length < P.MIN || roundLoading;
+    $('skipRound').style.display = can ? '' : 'none';
+    $('skipRound').disabled = roundLoading || P.here().length < P.MIN;
+    $('editTeams').disabled = roundLoading;
+    $('errBtn').disabled = roundLoading;
     var eb = $('editTeams');
     eb.style.display = can ? '' : 'none';
     eb.textContent = editing ? 'Done editing' : 'Edit teams';
@@ -339,19 +391,54 @@
   }
 
   function runRound(kind) {
+    if (busy || scoreBusy || roundLoading || P.here().length < P.MIN) return;
     var r = P.state().round;
     if (kind === 'redeal' && r && r.edited && !window.confirm('Re-deal will replace the changes you made by hand. Continue?')) return;
-    var round = kind === 'redeal' ? P.redeal() : P.nextRound();
-    if (!round) return;
-    editing = false;
-    errMode = false;
-    errPick = null;
-    picked = null;
-    scoreOpen = null;
-    launch($('shuffle'), 'pill');
-    renderResults(true);
-    var first = $('results').firstChild;
-    if (first && first.scrollIntoView) first.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    function apply(ratings) {
+      var round = kind === 'redeal' ? P.redeal(ratings) : P.nextRound(false, ratings);
+      if (!round) return;
+      editing = false;
+      errMode = false;
+      errPick = null;
+      picked = null;
+      scoreOpen = null;
+      renderRanked();
+      launch($('shuffle'), 'pill');
+      renderResults(true);
+      var first = $('results').firstChild;
+      if (first && first.scrollIntoView) first.scrollIntoView({ behavior: calm && calm.matches ? 'auto' : 'smooth', block: 'start' });
+    }
+    if (!P.ranked()) { apply(); return; }
+    // Get authoritative current doubles Elo before every ranked deal. Failed
+    // requests must not consume a round or masquerade as a balanced shuffle.
+    function lineupKey() {
+      return JSON.stringify([P.here().map(function (p) { return p.id; }), P.courts(), P.twoOne(), P.state().round]);
+    }
+    var expected = lineupKey();
+    roundLoading = true;
+    renderRanked();
+    updateShuffleUi();
+    $('rankedStatus').hidden = false;
+    $('rankedStatus').textContent = 'Getting the latest League Elo (ranking)…';
+    var timer;
+    Promise.race([P.league(), new Promise(function (_, reject) {
+      timer = setTimeout(function () { reject(new Error('Rankings timed out.')); }, 8000);
+    })]).then(function (data) {
+      if (!data || !Array.isArray(data.rows)) throw new Error('Rankings unavailable.');
+      if (expected !== lineupKey() || busy || scoreBusy) throw new Error('Lineup changed.');
+      var ratings = Object.create(null);
+      data.rows.forEach(function (p) { if (Number.isFinite(p.elo)) ratings[p.id] = p.elo; });
+      roundLoading = false;
+      apply(ratings);
+    }).catch(function (e) {
+      roundLoading = false;
+      renderRanked();
+      updateShuffleUi();
+      $('rankedStatus').hidden = false;
+      $('rankedStatus').textContent = e.message === 'Lineup changed.'
+        ? 'Lineup changed. Tap shuffle again.'
+        : 'Could not load rankings. Try again or turn off Elo balancing.';
+    }).finally(function () { clearTimeout(timer); });
   }
 
   function matchTitle(r, m, i, dn) {
@@ -733,7 +820,7 @@
         if (m.winner === side) b.appendChild(h('span', 'tag', '✓ Winner'));
         b.addEventListener('click', function (e) {
           var keyboard = e.detail === 0;
-          if (busy || scoreBusy) return;
+          if (busy || scoreBusy || roundLoading) return;
           busy = true;
           P.setWinner(m.id, side).then(function (res) {
             busy = false;
@@ -2025,6 +2112,7 @@
 
   buildCourts();
   buildTwoOne();
+  buildRanked();
   buildSkip();
   var pcard = h('div', 'scroll detail');
   pcard.id = 'pcard';
