@@ -1,3 +1,5 @@
+import { SOCIAL_SCHEMA } from './social-schema.js';
+import { social, tournamentSocialKey } from './social.js';
 import { leagueStandings } from './league.js';
 import { accounts } from './accounts.js';
 import { isAdmin, isPasswordAdmin, isPlayerAdmin, isGrantedPlayer, REGISTRATION_SCHEMA, ADMIN_ROLE_SCHEMA } from './admin-access.js';
@@ -13,6 +15,7 @@ const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-or
 const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'`;
 const HIDDEN = ['/src', '/wrangler', '/package', '/readme', '/.'];
 const SCHEMA = [
+  ...SOCIAL_SCHEMA,
   PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, REGISTRATION_SCHEMA, ADMIN_ROLE_SCHEMA,
   `CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, deleted_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER, score_a INTEGER, score_b INTEGER)`,
@@ -223,6 +226,7 @@ async function readTournamentGames(db) {
     ORDER BY json_extract(g.value, '$.ts') DESC, t.id, g.key DESC LIMIT 3000`).all()).results;
   return rows.map(function (row) {
     const g = applyTournamentCorrection(row);
+    g.socialKey = tournamentSocialKey(row.tournament_id,g);
     g.id = row.tournament_id + ':' + g.id;
     g.type = 'doubles';
     g.source = 'tournament';
@@ -669,6 +673,7 @@ async function api(request, env, url) {
   const adminAccounts = path === '/api/admin/player-accounts';
   const accountRoute = adminAccounts || path === '/api/account' || path.startsWith('/api/account/');
   if (request.method === 'GET') {
+    if (path === '/api/social' || path === '/api/social/summary') return social(request,env,url,null,need,json);
     if (accountRoute) return accounts(request, env, url, null, adminAccounts && await isAdmin(request, env), need, json, cleanName, MAX_PLAYERS);
     if (path === '/api/data') return json(await readData(db, request, env));
     if (path === '/api/player-avatar') {
@@ -707,6 +712,7 @@ async function api(request, env, url) {
   try { b = text ? JSON.parse(text) : {}; } catch (e) { throw new HttpError(400, 'Invalid JSON.'); }
   need(b && typeof b === 'object', 'Invalid request.');
 
+  if (path === '/api/social' || path === '/api/social/summary') return social(request,env,url,b,need,json);
   if (accountRoute) return accounts(request, env, url, b, adminAccounts && await isAdmin(request, env), need, json, cleanName, MAX_PLAYERS);
 
   if (path === '/api/admin/login') {

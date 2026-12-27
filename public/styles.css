@@ -1,6 +1,9 @@
 :root{--bg1:#f3f9f4;--bg2:#e4f3e8;--bg3:#e8f1f6;--glow1:transparent;--glow2:transparent;--page:#edf6ef;--card:#fff;--text:#12284a;--muted:#5b6b82;--line:#d9e6de;--brand:#14935a;--brand2:#4fae3a;--brand-soft:#dff4e8;--navy:#12284a;--danger:#b3261e;--ok:#17794a;--warn:#a85f00;--lime:#d7ee3c;--ta:#1d6fb8;--tb:#d9650a;--dock:rgba(255,255,255,.88);--shadow:0 6px 22px rgba(18,40,74,.09);--input:#fff;--head:#eef3f0;--ease:cubic-bezier(.4,.1,.2,1)}
 [data-theme=dark]{--bg1:#020403;--bg2:#14221a;--bg3:#050a07;--glow1:rgba(63,207,139,.17);--glow2:rgba(63,207,139,.09);--page:#0c130f;--card:#1d2b24;--text:#eef6f1;--muted:#a8bcb0;--line:#3a5143;--brand:#3fcf8b;--brand2:#7fd24a;--brand-soft:#1c3b2a;--navy:#eef6f1;--danger:#ff8a80;--ok:#6fdc9f;--warn:#ffc266;--ta:#2f82cf;--tb:#d9650a;--dock:rgba(22,33,27,.88);--shadow:0 8px 26px rgba(0,0,0,.6);--input:#101a15;--head:#121b16}
 *{box-sizing:border-box}
+/* Remove mobile double-tap zoom/delay while retaining pan and pinch-to-zoom.
+   Include interactive descendants inside independently scrolling panels. */
+html,body,button,a,input,select,textarea,label{touch-action:manipulation}
 html{--chrome-top:#f3f9f4;--safe-top:env(safe-area-inset-top,0px);--safe-left:env(safe-area-inset-left,0px);--safe-right:env(safe-area-inset-right,0px);-webkit-text-size-adjust:100%;background:var(--chrome-top);color-scheme:light}
 html[data-theme=dark]{--chrome-top:#102018;color-scheme:dark}
 /* Reserve the same space on long and short views when scrollbars take up layout space. */
@@ -22,7 +25,7 @@ h1,h2,h3{margin:0}p{margin:.4rem 0}
 .iconbtn .ico{transition:transform .4s var(--ease)}
 @media (hover:hover){.iconbtn:hover .ico{transform:rotate(25deg)}}
 .iconbtn[aria-expanded=true] .ico{transform:rotate(180deg)}
-.popover{position:absolute;right:max(16px,var(--safe-right));top:calc(76px + var(--safe-top));z-index:30;width:min(320px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
+.popover{position:absolute;right:max(16px,var(--safe-right),calc((100% - 760px) / 2 + 16px));top:calc(76px + var(--safe-top));z-index:30;width:min(320px,calc(100% - 32px));background:var(--card);border:1px solid var(--line);border-radius:18px;padding:16px;box-shadow:var(--shadow)}
 .popover:not([hidden]){animation:pop .22s var(--ease) both;transform-origin:top right}
 .popover h2{font-size:1.05rem}
 main{max-width:760px;margin:0 auto;padding:0 max(16px,var(--safe-right)) 150px max(16px,var(--safe-left))}
@@ -222,3 +225,92 @@ td.name{font-weight:700;max-width:30vw;overflow:hidden;text-overflow:ellipsis;wh
   .history-elo-cancel-label{display:none}
   .history-elo-cancel-icon{display:inline;font-size:1rem}
 }
+
+/* The Feed is a primary destination; infrequent utilities live behind Settings. */
+/* Keep the original rotating gear, but make the broader menu purpose explicit. */
+.iconbtn#gear{display:inline-flex;align-items:center;justify-content:center;flex:none;width:auto;min-width:82px;height:48px;gap:7px;padding:0 11px;font:inherit;font-size:.83rem;font-weight:750;white-space:nowrap;
+  transition:background .2s var(--ease),border-color .2s var(--ease),color .2s var(--ease)}
+.iconbtn#gear .ico{width:22px;height:22px}
+.top .brand-text{white-space:nowrap}
+@media(max-width:360px){
+  .top{gap:8px}
+  .top .brand{gap:6px}
+  .top .logo{width:32px;height:32px}
+  .top .brand-text{font-size:1.35rem;letter-spacing:.025em}
+  .iconbtn#gear{min-width:74px;padding:0 8px;gap:5px}
+  .iconbtn#gear .ico{width:20px;height:20px}
+}
+.iconbtn#gear.settings-active{background:var(--brand-soft);border-color:var(--brand);color:var(--ok)}
+.settings-more-link{display:flex;align-items:center;gap:10px;min-height:58px;margin-top:12px;padding:9px 10px;
+  border:1px solid var(--line);border-radius:16px;background:var(--input);color:var(--text);text-decoration:none;
+  transition:background .2s var(--ease),border-color .2s var(--ease),transform .16s var(--ease)}
+.settings-more-icon{width:34px;height:34px;flex:none;display:grid;place-items:center;border-radius:11px;background:var(--brand-soft);color:var(--ok)}
+.settings-more-icon .ico{width:22px;height:22px}
+.settings-more-copy{min-width:0;flex:1;display:grid;gap:2px}
+.settings-more-copy strong{font-size:.94rem;line-height:1.2}
+.settings-more-copy small{font-size:.77rem;color:var(--muted);line-height:1.3}
+.settings-more-chevron{font-size:1.4rem;line-height:1;color:var(--ok);transition:transform .2s var(--ease)}
+.settings-more-link[aria-current=page]{background:var(--brand-soft);border-color:var(--brand)}
+.settings-more-link:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.settings-more-link:active{transform:scale(.985)}
+@media(hover:hover){.settings-more-link:hover{border-color:var(--brand);background:var(--brand-soft)}.settings-more-link:hover .settings-more-chevron{transform:translateX(2px)}}
+.feed-games{margin-bottom:18px;min-width:0}
+.feed-games-head{gap:9px;margin:0 2px 10px}
+.feed-games-head .more-link-icon{width:34px;height:34px;border-radius:11px}
+.feed-games-head .ico{width:21px;height:21px}
+.feed-games-head h2{font-size:1.05rem}
+#view-feed .lede{margin-bottom:14px}
+@media(prefers-reduced-motion:reduce){.settings-more-link:active,.settings-more-link:hover .settings-more-chevron{transform:none}}
+
+/* Feed matches: two clearly labeled teams, generous avatars, compact scores.
+   Administrative controls are grouped in a single inline disclosure. */
+#histList{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;min-width:0}
+#histList>.day{margin:8px 3px -4px}
+#histList>.day:first-child{margin-top:0}
+#histList>.feed-match-card{min-width:0;background:var(--card);border:1px solid var(--line);border-radius:22px;padding:12px clamp(10px,3vw,16px);box-shadow:var(--shadow);transition:border-color .24s var(--ease)}
+#histList>.feed-match-card:has(.social-toggle[aria-expanded=true],.social-summary-pill[aria-expanded=true],.social-who[aria-expanded=true],.history-action-toggle[aria-expanded=true]){border-color:color-mix(in srgb,var(--brand) 52%,var(--line))}
+#histList>.feed-match-card>.social-game{border:0;min-width:0}
+#histList>.feed-match-card>.social-game>.social-card{padding:6px 0 0;border-top:1px solid var(--line)}
+#histList .feed-match{display:block;padding:0 0 6px;border:0;animation:none}
+#histList .feed-match-card .feed-team:not(.feed-team-winner){background:var(--head)}
+#histHint{margin:10px 3px 0}
+@media(prefers-reduced-motion:reduce){#histList>.feed-match-card{transition:none}}
+.feed-match-meta{display:flex;align-items:center;justify-content:space-between;gap:6px;margin:0 0 6px}
+.feed-match-meta small{font-size:.78rem;line-height:1.3;min-width:0}
+.game .history-action-toggle{width:auto;height:auto;min-width:37px;min-height:32px;padding:3px 10px;border-radius:999px;font-weight:800;font-size:1.12rem;line-height:1;color:var(--muted)}
+.game .history-action-toggle.active,.game .history-action-toggle:hover,.game .history-action-toggle:focus-visible{color:var(--ok);border-color:var(--brand);background:var(--brand-soft)}
+.feed-team{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding:6px 8px;border:1px solid var(--line);border-radius:13px;background:var(--card);margin:5px 0}
+.feed-team-winner{border-color:color-mix(in srgb,var(--brand) 37%,var(--line));background:color-mix(in srgb,var(--brand-soft) 50%,var(--card))}
+.feed-team-head{display:flex;align-items:center;justify-content:space-between;gap:8px;line-height:1}
+.feed-team-label{font-size:.68rem;font-weight:800;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.feed-team-winner .feed-team-label,.feed-team-winner .feed-team-score{color:var(--ok)}
+.feed-team-score{font-size:1.12rem;font-weight:850;color:var(--navy);font-variant-numeric:tabular-nums}
+.feed-team-players{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px;align-items:center}
+.feed-team-players.feed-singles{grid-template-columns:minmax(0,1fr)}
+#histList .feed-team-players .player-identity{display:flex;gap:5px;min-width:0;max-width:100%;font-size:.98rem;line-height:1.12}
+#histList .feed-team-players .profile-avatar{width:44px;height:44px;flex:none;font-size:.9rem}
+#histList .feed-team-players .profile-name{white-space:normal;line-height:1.16;overflow-wrap:anywhere}
+.history-actions[hidden],.history-delete-confirm[hidden]{display:none}
+.history-actions-inner{padding:8px;margin:7px 0 3px;border-radius:13px;border:1px solid var(--line);background:var(--head)}
+.history-action-row{display:flex;align-items:center;flex-wrap:wrap;gap:6px}
+.game .history-action,.game .history-action-row .scbtn{width:auto;height:auto;min-height:36px;padding:5px 10px;border-radius:999px;font:inherit;font-size:.79rem;font-weight:750;color:var(--ok);border:1px solid var(--line);background:var(--card)}
+.game .history-action:hover,.game .history-action-row .scbtn:hover{color:var(--ok);border-color:var(--ok);background:var(--brand-soft)}
+.game .history-action-danger{color:var(--danger);border-color:var(--danger);background:color-mix(in srgb,var(--danger) 7%,var(--card))}
+.game .history-action-danger:hover{color:var(--danger);border-color:var(--danger)}
+.history-delete-confirm{margin:8px 0 0;padding:7px 0 0;border-top:1px solid var(--line)}
+.history-delete-confirm p{font-size:.79rem;color:var(--danger);margin:0 0 6px}
+.history-delete-confirm button+button{margin-inline-start:6px}
+.history-actions .history-rating{display:flex;flex-wrap:wrap;gap:6px;margin:7px 0 0}
+.history-actions .history-elo-confirm{display:none}
+.history-actions .confirming .history-elo-confirm{display:flex;animation:viewIn .2s var(--ease) both}
+.game .history-actions .history-rating>.history-rate{max-width:100%;min-height:36px;white-space:normal;padding:5px 10px}
+@media(max-width:360px){
+  #histList .feed-team-players .profile-avatar{width:37px;height:37px;font-size:.78rem}
+  #histList .feed-team-players .player-identity{font-size:.83rem;gap:4px}
+  .feed-team{padding:5px 6px}
+  .feed-team-players{gap:5px}
+}
+@media(prefers-reduced-motion:reduce){.history-actions .confirming .history-elo-confirm{animation:none}}
+.game .history-actions .scchips button{width:100%;height:auto;min-height:44px;border-radius:12px;font-size:inherit}
+.game .history-actions .sctop .dpill{width:auto;height:auto;min-height:34px;border-radius:999px;padding:5px 10px;font-size:.79rem}
+.game .history-actions .scmore button{width:auto;height:auto;min-height:36px;border-radius:12px;padding:5px 9px}

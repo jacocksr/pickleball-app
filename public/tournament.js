@@ -122,10 +122,10 @@
     box.hidden = !count;
     var admin = P.isAdmin();
     var text = !state.shared ? (admin ? 'These scores are saved on this device only. Share them to include them in Stats.' :
-      'Scores are saved on this device. An administrator can sign in under More to share them.') :
+      'Scores are saved on this device. An administrator can sign in under Menu → More to share them.') :
       sharing ? 'Sharing scores…' : needsShare() ?
         (admin ? shareError || 'Scores saved here, waiting to sync.' :
-          'Latest scores are saved on this device. Sign in as an administrator under More to finish sharing.') :
+          'Latest scores are saved on this device. Sign in as an administrator under Menu → More to finish sharing.') :
         'Scores saved to shared Stats.';
     node.textContent = count ? text : '';
     btn.hidden = !admin || !count || Boolean(state.shared) && (sharing || !needsShare());
@@ -276,7 +276,7 @@
         li.dataset.entry = 'team-' + team.ids.slice().sort().join('-');
         var undo = button('Unpair', function () {
           update(function (next) { next.teams.splice(i, 1); }, 'Pair removed. Both players are available again.', 'tp-first');
-        }, 'small ghost');
+        }, 'small ghost tp-unpair');
         undo.setAttribute('aria-label', 'Unpair ' + teamName(i));
         li.appendChild(undo); teams.appendChild(li);
       });

@@ -116,7 +116,6 @@
     } else {
       paintSetupChoice(null, false);
     }
-    show('account-stats-link', player);
     $('account-description').textContent = !data ? 'Checking your player account…' : !enabled ?
       (data.unavailable ? 'Could not check your account. Try again.' : 'Player accounts are not enabled on this site yet.') :
       player ? 'Your stats and Elo (ranking) follow you across devices.' :
@@ -157,7 +156,10 @@
     return P.account().then(function (result) {
       if (request !== revision) return;
       if (!$('profile-retry').hidden) status('account-status', '');
+      var previousSocialIdentity = data && (data.signedIn ? (data.player ? String(data.player.id) + ":" + (data.email || "") : "unlinked:" + (data.email || "")) : "guest");
       data = result;
+      var nextSocialIdentity = data.signedIn ? (data.player ? String(data.player.id) + ":" + (data.email || "") : "unlinked:" + (data.email || "")) : "guest";
+      if (previousSocialIdentity && previousSocialIdentity !== nextSocialIdentity && window.PB.social) window.PB.social.resetViewer();
       render();
       if (!$('view-profile').hidden) readClaim();
     }).catch(function () {
@@ -195,7 +197,7 @@
         reasons[reason] + ' Try again, or share this reference with an administrator: ' + reason + '.' :
         'Sign-in didn’t finish. Try again.', true);
     }
-    if (location.hash === '#profile' || location.hash === '#account' || location.hash === '#my-stats' || location.hash === '#more' || location.hash === '#stats') {
+    if (location.hash === '#profile' || location.hash === '#account' || location.hash === '#my-stats' || location.hash === '#more' || location.hash === '#stats' || location.hash === '#feed' || location.hash === '#history') {
       render();
       refresh();
     }
@@ -232,6 +234,7 @@
     P.accountSignOut().then(function (r) {
       clearInvite();
       data = { enabled: true, signedIn: false };
+      if (window.PB.social) window.PB.social.resetViewer();
       render();
       try { sessionStorage.setItem('dink-return-profile', '1'); } catch (e) {}
       location.assign(r.next === '/#account' ? '/#profile' : r.next);
@@ -1250,7 +1253,7 @@
     if (location.hash === '#more') refreshAdmin(true);
   });
   setInterval(function () {
-    if (!document.hidden && !$('view-more').hidden && !$('more-home').hidden) refreshAdmin();
+    if (!document.hidden && !$('view-more').hidden) refreshAdmin();
   }, 30000);
   document.addEventListener('visibilitychange', function () { if (!document.hidden) refresh(); });
   readInvite();

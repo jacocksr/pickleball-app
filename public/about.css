@@ -1,0 +1,36 @@
+/* A compact, theme-aware guide with links to the actual app views. */
+.about-card{display:grid;gap:16px}
+.about-intro{
+  display:grid;grid-template-columns:auto minmax(0,1fr);align-items:center;gap:10px 12px;padding:16px 14px;
+  border:1px solid var(--line);border-radius:17px;
+  background:linear-gradient(145deg,var(--brand-soft),var(--card) 90%);
+}
+.about-mark{display:grid;place-items:center;flex:none;width:48px;height:48px;border:1px solid var(--brand);border-radius:16px;background:var(--card);color:var(--ok)}
+.about-mark .ico{width:34px;height:34px;stroke-width:1.7}
+.about-kicker{margin:0 0 5px;color:var(--ok);font-size:.72rem;font-weight:800;letter-spacing:.09em;text-transform:uppercase;line-height:1.3}
+.about-intro h2{font-size:clamp(1.25rem,4.7vw,1.65rem);font-weight:800;line-height:1.18;letter-spacing:-.025em}
+.about-intro>p{grid-column:1/-1;margin:0;color:var(--muted);font-size:.87rem;line-height:1.45}
+.about-section-title{font-size:.85rem;font-weight:750;margin:0 1px -7px}
+.about-features{display:grid;gap:8px}
+.about-feature{
+  display:grid;grid-template-columns:36px minmax(0,1fr) 13px;gap:10px;align-items:start;
+  padding:12px 11px;border:1px solid var(--line);border-radius:15px;background:var(--input);
+  color:var(--text);text-decoration:none;min-width:0;
+  transition:background .2s var(--ease),border-color .2s var(--ease),transform .16s var(--ease)
+}
+.about-icon{display:grid;place-items:center;width:36px;height:36px;border-radius:11px;background:var(--brand-soft);color:var(--ok)}
+.about-icon .ico{width:21px;height:21px}
+.about-copy{min-width:0;display:grid;gap:4px}
+.about-copy strong{font-size:.93rem;line-height:1.25;font-weight:750}
+.about-copy>span{font-size:.83rem;line-height:1.43;color:var(--muted);overflow-wrap:anywhere}
+.about-chevron{align-self:center;color:var(--ok);font-size:1.35rem;line-height:1;transition:transform .2s var(--ease);text-align:right}
+@media(hover:hover){.about-feature:hover{border-color:var(--brand);background:var(--brand-soft)}.about-feature:hover .about-chevron{transform:translateX(2px)}}
+.about-feature:active{transform:scale(.985);background:var(--brand-soft)}
+.about-feature:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.about-note{display:flex;gap:10px;align-items:flex-start;border-top:1px solid var(--line);padding:14px 2px 0;color:var(--muted)}
+.about-note>.ico{width:21px;height:21px;color:var(--ok);margin-top:1px}
+.about-note h3{font-size:.86rem;color:var(--text)}
+.about-note p{margin:4px 0 0;font-size:.8rem;line-height:1.45}
+@media(min-width:650px){.about-features{grid-template-columns:repeat(2,minmax(0,1fr))}.about-intro{align-items:center;column-gap:15px;padding:20px}.about-intro>p{grid-column:2}.about-intro h2 br{display:none}.about-mark{width:60px;height:60px}.about-mark .ico{width:42px;height:42px}}
+@media(max-width:360px){.about-card{padding:13px;gap:14px}.about-intro{padding:12px 10px;gap:9px}.about-mark{width:38px;height:38px;border-radius:12px}.about-mark .ico{width:27px;height:27px}.about-feature{grid-template-columns:32px minmax(0,1fr) 11px;gap:8px;padding:10px 9px}.about-icon{width:32px;height:32px}}
+@media(prefers-reduced-motion:reduce){.about-feature:active,.about-feature:hover .about-chevron{transform:none}}

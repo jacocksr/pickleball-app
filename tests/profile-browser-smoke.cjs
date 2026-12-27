@@ -28,10 +28,11 @@ async function context(width,theme,token,reduce=false){
  const c=await browser.newContext({viewport:{width,height:900},deviceScaleFactor:1,isMobile:width<500,hasTouch:width<500,reducedMotion:reduce?'reduce':'no-preference'});
  if(token)await c.addCookies([{name:'__Host-dink-player',value:token,url:origin+'/',httpOnly:true,secure:true,sameSite:'Lax'}]);
  await c.addInitScript(t=>localStorage.setItem('pickle-theme',t),theme);
- const requests=[],failed=[];
+ const requests=[],failed=[],holds=new Map();
  await c.route(origin+'/**',async route=>{
    const q=route.request(),p=new URL(q.url()).pathname;
    requests.push(q.url());
+   if(q.method()==='POST'&&holds.has(p))await holds.get(p);
    if(failed.includes(p))return route.fulfill({status:503,json:{error:'temporary offline'}});
    try{
      const headers=new Headers(await q.allHeaders());
@@ -46,16 +47,497 @@ async function context(width,theme,token,reduce=false){
  await c.route('https://api.workos.com/**',async r=>r.fulfill({status:303,headers:{location:origin+'/#profile'}}));
  const page=await c.newPage();page.on('pageerror',e=>errors.push(e.stack));
  page.setDefaultTimeout(7000);
- return {c,page,requests,failed};
+ return {c,page,requests,failed,holds};
 }
 async function visible(p,s){await p.locator(s).first().waitFor({state:'visible'})}
 async function click(p,s){await p.locator(s).first().click()}
 async function route(p,hash,s){await p.evaluate(hash=>location.hash=hash,hash);await visible(p,s);await delay(350)}
 async function textHas(p,s,value){await p.waitForFunction(({s,value})=>document.querySelector(s)?.textContent.includes(value),{s,value})}
 async function checkOverflow(p,tag){const d=await p.evaluate(()=>({vw:document.documentElement.clientWidth,scroll:document.documentElement.scrollWidth}));assert.ok(d.scroll<=d.vw+2,tag+': '+JSON.stringify(d))}
-async function adminLogin(p){await route(p,'more','#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
+async function adminLogin(p){await click(p,'#gear');await click(p,'#settings-more-link');await visible(p,'#adminPass');await p.locator('#adminPass').fill(env.ADMIN_PASSWORD);await click(p,'#adminForm button');await visible(p,'#admin-role-manager');await visible(p,'#registration-trusted')}
 async function selection(p,kind,value){await click(p,'label:has(input[name="profile-'+kind+'-choice"][value="'+value+'"])')}
 async function confirmAppearance(p,value){await p.waitForFunction(v=>document.querySelector('#profile-preview').dataset.color===v,value)}
+async function placeholderOpacity(input,value){
+ for(let i=0;i<30;i++){if(Number(await input.evaluate(e=>getComputedStyle(e,'::placeholder').opacity))===value)return;await delay(100);}
+ assert.equal(Number(await input.evaluate(e=>getComputedStyle(e,'::placeholder').opacity)),value);
+}
+async function verifyReactionBurst(p,card,emoji,label){
+ const layer=p.locator('.reaction-burst').last();
+ await layer.waitFor({state:'visible'});
+ const glyphs=layer.locator('.reaction-particle');
+ const styles=await glyphs.evaluateAll(nodes=>nodes.map(n=>({emoji:n.textContent,size:getComputedStyle(n).fontSize,trans:n.style.transform})));
+ assert.ok(styles.length>=5&&styles.length<=10,'5–10 particles per burst');
+ const size=await card.locator(':scope > .social-bar .social-summary-icons').evaluate(e=>getComputedStyle(e).fontSize);
+ assert.ok(styles.every(s=>s.emoji===emoji&&s.size===size),'emoji and size match the saved reaction');
+ assert.equal(await layer.evaluate(e=>getComputedStyle(e).pointerEvents),'none');
+ assert.equal(await layer.getAttribute('aria-hidden'),'true');
+ await p.waitForFunction(start=>{const g=document.querySelector('.reaction-burst:last-of-type .reaction-particle')||document.querySelector('.reaction-burst .reaction-particle');return g&&g.style.transform!==start;},styles[0].trans);
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,label+'.png')});
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:4000});
+}
+async function socialPhaseOne(){
+ const target='pickup:fixture-game-5', keySelector='.social-card[data-social-key="'+target+'"]', apiTarget='/api/social?key='+encodeURIComponent(target);
+ const first=await seedSession('social-first'),second=await seedSession('social-second');
+ await api('/api/account/profile',{action:'claim-roster',playerId:1,confirm:true},{cookie:first});
+ await api('/api/account/profile',{action:'update',name:'Richard Fixture',appearance:{avatar:'preset:gc-smash-animated',font:'classic',color:'garnet'}},{cookie:first});
+ await api('/api/account/profile',{action:'claim-roster',playerId:2,confirm:true},{cookie:second});
+ const a=await context(390,'dark',first),p=a.page;
+ await p.goto(origin+'/#play');await click(p,'.dock [data-tab=feed]');await visible(p,keySelector);
+ const card=p.locator('#histList '+keySelector);
+ const article=p.locator('#histList > article.feed-match-card').filter({has:p.locator(keySelector)});
+ const matches=p.locator('#histList > article.feed-match-card');
+ assert.equal(await matches.count(),(await api('/api/data')).games.length,'every match has its own card');
+ await delay(350);
+ const distinct=await matches.evaluateAll(cards=>cards.every((e,i)=>{
+   const r=e.getBoundingClientRect(),style=getComputedStyle(e);
+   return e.querySelectorAll('.feed-match').length===1&&e.querySelectorAll('.social-card').length===1&&
+     parseFloat(style.borderTopWidth)>0&&parseFloat(style.borderTopLeftRadius)>0&&
+     (i===0||r.top-cards[i-1].getBoundingClientRect().bottom>=10);
+ }));
+ assert.ok(distinct,'match cards have independent borders and breathing room');
+ const articleHeight=()=>article.evaluate(e=>e.getBoundingClientRect().height);
+ const neighbor=matches.filter({hasNot:p.locator(keySelector)}).first();
+ const neighborHeight=await neighbor.evaluate(e=>e.getBoundingClientRect().height);
+ const initialHeight=await articleHeight();
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-cards-390.png')});
+ const pill=c=>c.locator(':scope > .social-bar .social-summary-pill');
+ const picker=c=>c.locator(':scope > .social-emoji-picker');
+ const who=c=>c.locator(':scope > .social-bar .social-who');
+ const reactors=c=>c.locator(':scope > .social-picker-reactors');
+ const adjacent=async c=>assert.ok(await who(c).evaluate(b=>{const a=b.previousElementSibling,r=a.getBoundingClientRect(),w=b.getBoundingClientRect();return a.classList.contains('social-summary-pill')&&w.left>=r.right&&Math.abs(w.top-r.top)<2&&w.right<=b.parentElement.getBoundingClientRect().right+1;}),'Who reacted should be beside the summary');
+ const pick=async c=>{await pill(c).click();await picker(c).waitFor({state:'visible'});};
+ const collapsed=async c=>{await picker(c).waitFor({state:'hidden'});assert.equal(await pill(c).getAttribute('aria-expanded'),'false');};
+ const saved=async c=>{
+   for(let i=0;i<60&&!(await pill(c).isEnabled());i++)await delay(100);
+   assert.equal(await pill(c).isEnabled(),true,'reaction save has settled');
+   assert.equal(await pill(c).getAttribute('aria-expanded'),'true','picker stays open after saving');
+   assert.equal(await picker(c).isVisible(),true);
+ };
+ const hide=async c=>{await picker(c).getByRole('button',{name:'Collapse reaction picker'}).click();await collapsed(c);};
+ const finish=async c=>{await saved(c);await hide(c);};
+
+ assert.equal(await picker(card).locator('input').count(),0,'choices mount lazily');
+ assert.equal(await who(card).isVisible(),false,'zero reactions must not add clutter');
+ assert.equal(await card.locator(':scope > .social-bar .social-reaction').count(),0,'no clutter');
+ await pick(card);await delay(350);
+ const quick=picker(card).locator('.social-emoji-quick');
+ assert.equal(await quick.count(),12);const labels=await quick.evaluateAll(nodes=>nodes.map(n=>n.title));
+ assert.equal(new Set(labels).size,12);assert.ok(labels.every(Boolean),'every quick emoji has a distinct tagline');
+ assert.equal(await p.evaluate(()=>getComputedStyle(document.documentElement).touchAction),'manipulation');
+ assert.equal(await quick.first().evaluate(e=>getComputedStyle(e).touchAction),'manipulation');
+ assert.ok(!(await p.locator('meta[name=viewport]').getAttribute('content')).includes('user-scalable=no'),'pinch zoom remains allowed');
+ assert.ok(await articleHeight()>initialHeight+70,'picker expands the entire match card');
+ assert.ok(Math.abs(await neighbor.evaluate(e=>e.getBoundingClientRect().height)-neighborHeight)<2,'neighbor remains collapsed');
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await article.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-card-picker-390.png')});
+ const reaction=picker(card).locator('[data-reaction="fire"]');
+ const pauseSave=()=>{let release;const key='/api/social';a.holds.set(key,new Promise(resolve=>{release=resolve;}));return ()=>{a.holds.delete(key);release();};};
+ const startsBeforeSave=async(c,button)=>{
+   const resume=pauseSave();
+   try{
+     await button.click();await p.locator('.reaction-burst').waitFor({state:'visible',timeout:800});
+     assert.equal(await pill(c).getAttribute('aria-expanded'),'true','picker stays open while saving');
+     const initial=await p.locator('.reaction-particle').first().evaluate(e=>e.style.transform);
+     await delay(500);
+     assert.notEqual(await p.locator('.reaction-particle').first().evaluate(e=>e.style.transform),initial,'particles move during a deliberately delayed save');
+     assert.equal(await pill(c).getAttribute('aria-expanded'),'true');
+   }finally{resume();}
+ };
+ a.failed.push('/api/social');await startsBeforeSave(card,reaction);await card.locator(':scope > .social-inline-status').waitFor({state:'visible'});
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:500});
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,null,'failed save does not change the reaction');a.failed.pop();
+ await startsBeforeSave(card,reaction);await verifyReactionBurst(p,card,'🔥','burst-game-390');await saved(card);
+ assert.equal(await reaction.getAttribute('aria-pressed'),'true');
+ assert.equal(await picker(card).locator('.social-selected-reaction').textContent(),'Your reaction: 🔥 On fire');
+ await hide(card);assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'fire');
+ assert.equal(await pill(card).locator('.social-summary-icons').textContent(),'🔥');
+ await who(card).waitFor({state:'visible'});await adjacent(card);
+ await delay(300);const reactedHeight=await articleHeight();assert.ok(reactedHeight<initialHeight+55,'card retracts only after the user hides the picker');
+ await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).waitFor({state:'visible'});
+ assert.equal(await picker(card).isVisible(),false,'names open independently of the picker');
+ assert.equal(await card.locator(':scope > .social-panel').isVisible(),false,'names do not force comments open');
+ await pick(card);
+ assert.equal(await who(card).getAttribute('aria-expanded'),'true','opening picker retains reactor list');
+ assert.equal(await reactors(card).isVisible(),true);
+ assert.equal(await reaction.getAttribute('aria-pressed'),'true');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(350);await article.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'independent-game-390.png')});}
+ await who(card).click();await reactors(card).waitFor({state:'hidden'});
+ assert.equal(await picker(card).isVisible(),true,'hiding names does not close picker');
+ await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).waitFor({state:'visible'});
+ assert.equal(await picker(card).isVisible(),true,'opening names does not close picker');
+ const emoji=picker(card).getByRole('textbox',{name:'Your emoji'}),sendEmoji=picker(card).getByRole('button',{name:'React',exact:true});
+ assert.equal(await emoji.getAttribute('placeholder'),'Choose Your Own');
+ await emoji.focus();await placeholderOpacity(emoji,0);await emoji.blur();await placeholderOpacity(emoji,1);
+ await emoji.fill('not an emoji');assert.equal(await sendEmoji.isEnabled(),false);
+ await emoji.fill('🥳🥳');assert.equal(await sendEmoji.isEnabled(),false);
+ await emoji.fill('👨‍👩‍👧‍👦');await sendEmoji.click();await verifyReactionBurst(p,card,'👨‍👩‍👧‍👦','burst-custom-390');await saved(card);
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:👨‍👩‍👧‍👦');
+ assert.equal(await who(card).getAttribute('aria-expanded'),'true');
+ await reactors(card).locator('.social-reaction-title').filter({hasText:'👨‍👩‍👧‍👦'}).waitFor({state:'visible'});
+ assert.equal(await reactors(card).locator('.social-reaction-title').filter({hasText:'🔥'}).count(),0,'list reflects changed reaction');
+ assert.equal(await picker(card).locator('[data-reaction="emoji:👨‍👩‍👧‍👦"]').getAttribute('aria-pressed'),'true');
+ const party=picker(card).locator('[data-reaction="emoji:🥳"]');await party.click();await saved(card);
+ assert.equal(await party.getAttribute('aria-pressed'),'true');assert.equal(await party.count(),1,'quick pick has no duplicate tile');
+ await reactors(card).locator('.social-reaction-title').filter({hasText:'Party in the kitchen'}).waitFor({state:'visible'});
+ assert.equal(await picker(card).locator('.social-selected-reaction').textContent(),'Your reaction: 🥳 Party in the kitchen');
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:4000});
+ await party.click();await saved(card);assert.equal(await party.getAttribute('aria-pressed'),'false');await hide(card);
+ assert.equal(await p.locator('.reaction-burst').count(),0,'removing a reaction never celebrates');
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,null);
+ await who(card).waitFor({state:'hidden'});assert.equal(await reactors(card).isVisible(),false);
+ await pick(card);await emoji.fill('🏳️‍🌈');await sendEmoji.click();await finish(card);
+ await card.locator('.social-toggle').click();await card.locator('textarea[aria-label="Write a comment"]').waitFor({state:'visible'});
+ const message='<b>Nice rally!</b>';
+ await card.locator('.social-empty-prompt').waitFor({state:'visible'});
+ const invitation=await card.locator('.social-empty-prompt').textContent();
+ assert.ok(invitation.length>10);
+ await card.locator('.social-toggle').click();await card.locator(':scope > .social-panel').waitFor({state:'hidden'});
+ await card.locator('.social-toggle').click();await card.locator('.social-empty-prompt').waitFor({state:'visible'});
+ assert.equal(await card.locator('.social-empty-prompt').textContent(),invitation,'prompt is stable when reopening the same match');
+ await delay(350);assert.ok(await articleHeight()>reactedHeight+80,'comments expand the match card');
+ await card.locator('textarea[aria-label="Write a comment"]').fill(message);await card.getByRole('button',{name:'Post comment'}).click();
+ await card.locator('.social-comment-body').filter({hasText:message}).waitFor({state:'visible'});assert.equal(await card.locator('.social-comment-body b').count(),0);
+ assert.equal(await card.locator('.social-empty-prompt').count(),0,'prompt disappears as soon as the first comment is posted');
+ await who(card).click();await reactors(card).locator('.social-reaction-title').filter({hasText:'🏳️‍🌈'}).waitFor({state:'visible'});
+ assert.equal(await picker(card).isVisible(),false);
+ const comment=card.locator('.social-comment-card');assert.equal(await picker(comment).locator('input').count(),0);
+ assert.equal(await who(comment).isVisible(),false);
+ assert.equal(await card.locator('.social-comment-actions').isVisible(),false);
+ const draftBox=card.locator('textarea[aria-label="Write a comment"]');await draftBox.fill('A draft to preserve');
+ await pick(comment);await collapsed(card);await reactors(card).waitFor({state:'hidden'});
+ await p.locator('.reaction-burst').waitFor({state:'detached',timeout:4000});
+ await startsBeforeSave(comment,picker(comment).locator('[data-reaction="fire"]'));await verifyReactionBurst(p,comment,'🔥','burst-comment-390');await saved(comment);
+ assert.equal(await pill(comment).locator('.social-summary-icons').textContent(),'🔥');
+ assert.equal((await api(apiTarget,null,{cookie:first})).summary.mine,'emoji:🏳️‍🌈');
+ await checkOverflow(p,'comment picker 390');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await comment.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(350);await comment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-comment-picker-390.png')});}
+ const commentEmoji=picker(comment).getByRole('textbox',{name:'Your emoji'});
+ await commentEmoji.focus();await placeholderOpacity(commentEmoji,0);await commentEmoji.blur();await placeholderOpacity(commentEmoji,1);
+ await commentEmoji.fill('🥳');await picker(comment).getByRole('button',{name:'React',exact:true}).click();await finish(comment);
+ assert.equal(await draftBox.inputValue(),'A draft to preserve');await draftBox.fill('');
+ await who(comment).waitFor({state:'visible'});await adjacent(comment);
+ await who(comment).click();await reactors(comment).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
+ assert.equal(await picker(comment).isVisible(),false);
+ await pick(comment);assert.equal(await reactors(comment).isVisible(),true);
+ await picker(comment).locator('[data-reaction="emoji:😎"]').click();await saved(comment);
+ await reactors(comment).locator('.social-reaction-title').filter({hasText:'😎'}).waitFor({state:'visible'});
+ assert.equal(await who(comment).getAttribute('aria-expanded'),'true');
+ await picker(comment).locator('[data-reaction="emoji:🥳"]').click();await finish(comment);
+ await reactors(comment).locator('.social-reaction-title').filter({hasText:'🥳'}).waitFor({state:'visible'});
+ await who(comment).click();await reactors(comment).waitFor({state:'hidden'});
+ assert.equal(await card.locator('.social-comment-head > .player-identity').getAttribute('data-color'),'garnet');
+ await comment.getByRole('button',{name:'Comment actions'}).click();await card.getByRole('button',{name:'Edit',exact:true}).click();
+ await card.locator('textarea[aria-label="Edit comment"]').fill('Excellent rally!');await card.getByRole('button',{name:'Save',exact:true}).click();
+ await card.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ await checkOverflow(p,'compact history 390');
+ assert.ok(await articleHeight()>reactedHeight+150,'posted comments stay within the match card');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await card.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(350);await card.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-thread-390.png')});}
+ await card.locator('.social-toggle').click();await card.locator(':scope > .social-panel').waitFor({state:'hidden'});
+ assert.ok(await articleHeight()<reactedHeight+55,'closing comments retracts the card');
+ await route(p,'profile','#profile-linked');await click(p,'[data-section=recent] .profile-stat-toggle');
+ const recent=p.locator('#profile-stats-recent '+keySelector);await recent.waitFor({state:'visible'});
+ if(await recent.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await recent.locator('.social-toggle').click();
+ await recent.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ assert.ok((await pill(recent).textContent()).includes('🏳️‍🌈'));assert.ok((await pill(recent.locator('.social-comment-card')).textContent()).includes('🥳'));
+
+ const g=await context(320,'light',null,true),gp=g.page;await gp.goto(origin+'/#history');const gc=gp.locator('#histList '+keySelector);await gc.waitFor({state:'visible'});
+ await who(gc).waitFor({state:'visible'});await who(gc).click();await reactors(gc).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
+ assert.equal(await gc.locator(':scope > .social-panel').isVisible(),false);
+ await who(gc).click();await reactors(gc).waitFor({state:'hidden'});
+ await gc.locator('.social-toggle').click();await gc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ assert.equal(await gc.locator('textarea').count(),0);assert.equal(await gc.locator('.social-comment-menu').count(),0);
+ await pick(gc.locator('.social-comment-card'));await picker(gc.locator('.social-comment-card')).getByRole('link',{name:'Go to Profile'}).waitFor({state:'visible'});
+ assert.equal(await picker(gc.locator('.social-comment-card')).getByRole('textbox',{name:'Your emoji'}).isVisible(),false);
+ await who(gc.locator('.social-comment-card')).click();
+ await reactors(gc.locator('.social-comment-card')).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
+ assert.equal(await picker(gc.locator('.social-comment-card')).isVisible(),true,'guest picker and names coexist');
+ await picker(gc.locator('.social-comment-card')).getByRole('button',{name:'Collapse reaction picker'}).click();await collapsed(gc.locator('.social-comment-card'));
+ assert.equal(await reactors(gc.locator('.social-comment-card')).isVisible(),true);await adjacent(gc.locator('.social-comment-card'));
+ await checkOverflow(gp,'social guest320');
+ const b=await context(320,'light',second,true),bp=b.page;await bp.goto(origin+'/#feed');const bc=bp.locator('#histList '+keySelector);await bc.waitFor({state:'visible'});
+ await bc.locator('.social-toggle').click();await bc.locator('.social-comment-body').filter({hasText:'Excellent rally!'}).waitFor({state:'visible'});
+ await pick(bc);await picker(bc).getByRole('textbox',{name:'Your emoji'}).fill('🏳️‍🌈');await picker(bc).getByRole('button',{name:'React',exact:true}).click();await saved(bc);
+ assert.equal(await bp.locator('.reaction-burst').count(),0,'Reduced Motion disables emoji particles');
+ assert.equal(await pill(bc).locator('.social-summary-label').textContent(),'2');
+ await picker(bc).locator('[data-reaction="clap"]').click();await finish(bc);
+ await who(bc).waitFor({state:'visible'});await adjacent(bc);await who(bc).click();await reactors(bc).locator('.social-reaction-title').filter({hasText:'Well played'}).waitFor({state:'visible'});await checkOverflow(bp,'reactor list320');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await reactors(bc).evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await bc.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'who-game-320.png')});}
+ const bcComment=bc.locator('.social-comment-card');await pick(bcComment);await checkOverflow(bp,'compact comment picker');
+ const bcEmoji=picker(bcComment).getByRole('textbox',{name:'Your emoji'});
+ assert.equal(await bcEmoji.evaluate(e=>getComputedStyle(e,'::placeholder').transitionDuration),'0s');
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await bcComment.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await bcComment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-comment-picker-320.png')});}
+ await picker(bcComment).locator('[data-reaction="emoji:🥳"]').click();await saved(bcComment);
+ assert.equal(await pill(bcComment).locator('.social-summary-label').textContent(),'2');
+ await who(bcComment).click();await reactors(bcComment).locator('.social-reactor-list .profile-name').first().waitFor({state:'visible'});
+ assert.equal(await reactors(bcComment).isVisible(),true);
+ await picker(bcComment).locator('[data-reaction="emoji:🥳"]').click();await finish(bcComment);
+ assert.equal(await pill(bcComment).locator('.social-summary-label').textContent(),'1');
+ assert.equal(await who(bcComment).getAttribute('aria-expanded'),'true','names stay open when another reaction remains');
+ await adjacent(bcComment);await reactors(bcComment).locator('.social-reactor-list .profile-name').waitFor({state:'visible'});
+ if(process.env.DINK_SMOKE_SCREENSHOTS){await bcComment.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await bcComment.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'who-comment-320.png')});}
+ await checkOverflow(bp,'comment reaction light320');
+ await adminLogin(gp);await click(gp,'.dock [data-tab=feed]');await visible(gp,'#histList .social-card');
+ const mod=gp.locator('#histList '+keySelector);
+ if(await mod.locator('.social-toggle').getAttribute('aria-expanded')!=='true')await mod.locator('.social-toggle').click();
+ await mod.locator('.social-comment-menu').click();await mod.getByRole('button',{name:'Remove',exact:true}).click();await mod.getByRole('button',{name:'Confirm removal'}).click();
+ await mod.locator('.social-comment-body').waitFor({state:'detached'});
+ await mod.locator('.social-empty-prompt').waitFor({state:'visible'});
+ assert.equal((await api(apiTarget)).summary.comments,0);assert.equal((await api(apiTarget)).summary.counts['emoji:🏳️‍🌈'],1);
+ const desktop=await context(1280,'light',null,false),dp=desktop.page;
+ await dp.goto(origin+'/#feed');await visible(dp,'#histList > .feed-match-card');
+ await checkOverflow(dp,'standalone match cards desktop');
+ const dc=dp.locator('#histList > .feed-match-card').first();
+ await dc.locator('.social-toggle').click();await dc.locator('.social-inner').waitFor({state:'visible'});
+ await dp.waitForFunction(()=>{const e=document.querySelector('#histList > .feed-match-card'), panel=e?.querySelector('.social-panel'), inner=panel?.querySelector('.social-inner');return inner&&!panel.hidden&&!panel.motion&&e.getBoundingClientRect().bottom>=inner.getBoundingClientRect().bottom;});
+ if(process.env.DINK_SMOKE_SCREENSHOTS)await dp.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'match-cards-desktop.png')});
+ const prompts=new Set();
+ const desktopCards=dp.locator('#histList > .feed-match-card');
+ for(let i=0;i<Math.min(6,await desktopCards.count());i++){
+   const item=desktopCards.nth(i),toggle=item.locator('.social-toggle'),prompt=item.locator('.social-empty-prompt');
+   if(await toggle.getAttribute('aria-expanded')!=='true')await toggle.click();
+   await prompt.waitFor({state:'visible'});const copy=await prompt.textContent();
+   assert.ok(!prompts.has(copy),'different empty matches should draw different invitations');prompts.add(copy);
+   await toggle.click();await item.locator('.social-panel').waitFor({state:'hidden'});
+ }
+ assert.ok(prompts.size>=3);
+ // Shared physics extraction must also preserve the existing celebration.
+ await dp.evaluate(()=>window.DinkEaster.celebrateChampion());
+ await dp.locator('canvas[data-easter=trophies]').waitFor({state:'visible'});
+ await dp.evaluate(()=>window.DinkEaster.stopChampion());
+ await dp.locator('canvas[data-easter=trophies]').waitFor({state:'detached'});
+ await desktop.c.close();await a.c.close();await b.c.close();await g.c.close();
+ console.log('PASS compact game and comment reactions, independent counts, fade, guest list, moderation, and mobile layouts');
+}
+// A busy thread must not lose the reader's loaded pages or resurrect
+// comments edited/deleted by another player. Seed history directly only
+// to avoid artificially triggering the live 20-comments/hour cap.
+async function longSocialThreads(){
+ const target='pickup:fixture-game-0',keySelector='.social-card[data-social-key="'+target+'"]';
+ const first=await seedSession('paging-first'),second=await seedSession('paging-second');
+ await api('/api/account/profile',{action:'claim-roster',playerId:7,confirm:true},{cookie:first});
+ await api('/api/account/profile',{action:'claim-roster',playerId:8,confirm:true},{cookie:second});
+ const links=[7,8].map(id=>sqlite.prepare('SELECT * FROM player_account_links WHERE player_id=?').get(id));
+ const write=(body,cookie=first)=>api('/api/social',{key:target,...body},{cookie});
+ await write({action:'react',reaction:'fire'});
+ const post=sqlite.prepare('SELECT id FROM social_posts WHERE target_key=?').get(target).id;
+ const insert=sqlite.prepare('INSERT INTO social_comments(post_id,author_uid,player_id,linked_at,client_id,body,created_at) VALUES (?,?,?,?,?,?,?)');
+ const ids=[];
+ for(let n=0;n<65;n++){const l=links[n%2];ids.push(Number(insert.run(post,l.workos_user_id,l.player_id,l.linked_at,'long-thread-'+String(n).padStart(4,'0'),'Paging comment '+n,Date.now()-7200000+n).lastInsertRowid));}
+ const a=await context(390,'dark',first,true),p=a.page;
+ await p.goto(origin+'/#feed');await visible(p,keySelector);
+ const card=p.locator('#histList '+keySelector),toggle=card.locator('.social-toggle'),older=card.locator('.social-older');
+ const rows=card.locator('article.social-comment'),idList=()=>rows.evaluateAll(nodes=>nodes.map(e=>Number(e.dataset.commentId)));
+ const waitRows=async n=>p.waitForFunction(({keySelector,n})=>document.querySelector('#histList '+keySelector)?.querySelectorAll('article.social-comment').length===n,{keySelector,n});
+ const settled=async()=>{await p.waitForFunction(sel=>{const c=document.querySelector('#histList '+sel);return c&&!c.querySelector(':scope > .social-bar .social-summary-pill').disabled&&!c.querySelector('.social-inner').hasAttribute('aria-busy')&&(!c.querySelector('.social-older')||!c.querySelector('.social-older').disabled);},keySelector);};
+ const expectIds=async expected=>{await settled();await waitRows(expected.length);assert.deepEqual(await idList(),expected);};
+ const newest=ids.slice().reverse(),expected=newest.slice(0,60);
+ await toggle.click();await waitRows(30);await older.click();await expectIds(expected);
+ const who=card.locator(':scope > .social-bar .social-who'),reaction=card.locator(':scope > .social-bar .social-summary-pill'),picker=card.locator(':scope > .social-emoji-picker');
+ await who.click();await card.locator(':scope > .social-picker-reactors .social-reactor-list').waitFor({state:'visible'});
+ await expectIds(expected);assert.equal(await older.isVisible(),true);
+ // An older deletion and edit from a different account must be reflected
+ // by the fresh window when a match reaction is saved.
+ const removed=ids[9],edited=ids[11],mine=ids[10];
+ await write({action:'delete',id:removed},second);
+ await write({action:'edit',id:edited,body:'Edited by another player'},second);
+ await reaction.click();await picker.locator('[data-reaction="laugh"]').click();
+ await expectIds(expected.filter(id=>id!==removed));
+ assert.equal(await picker.locator('[data-reaction="laugh"]').getAttribute('aria-pressed'),'true');
+ assert.equal(await card.locator('article[data-comment-id="'+edited+'"] .social-comment-body').textContent(),'Edited by another player');
+ assert.equal(await card.locator('article[data-comment-id="'+removed+'"]').count(),0);
+ const own=card.locator('article[data-comment-id="'+mine+'"]');
+ await own.locator('.social-add-emoji').click();await own.locator('[data-reaction="clap"]').click();
+ await p.waitForFunction(id=>document.querySelector('article[data-comment-id="'+id+'"] [data-reaction="clap"]')?.getAttribute('aria-pressed')==='true',mine);
+ await expectIds(expected.filter(id=>id!==removed));
+ await own.getByRole('button',{name:'Comment actions'}).click();await own.getByRole('button',{name:'Edit',exact:true}).click();
+ await own.getByRole('textbox',{name:'Edit comment'}).fill('Edited from older page');await own.getByRole('button',{name:'Save',exact:true}).click();
+ await own.locator('.social-comment-body').filter({hasText:'Edited from older page'}).waitFor({state:'visible'});
+ await expectIds(expected.filter(id=>id!==removed));
+ await own.getByRole('button',{name:'Comment actions'}).click();await own.getByRole('button',{name:'Delete',exact:true}).click();await own.getByRole('button',{name:'Confirm removal'}).click();
+ const remaining=expected.filter(id=>id!==removed&&id!==mine);
+ await expectIds(remaining);
+ // Newer posts move page boundaries; the old lower boundary and cursor
+ // must still hold. Loading the last page must not duplicate anything.
+ await card.getByRole('textbox',{name:'Write a comment'}).fill('A brand-new comment');
+ await card.getByRole('button',{name:'Post comment'}).click();
+ await card.locator('.social-comment-body').filter({hasText:'A brand-new comment'}).waitFor({state:'visible'});
+ const latest=sqlite.prepare('SELECT MAX(id) id FROM social_comments WHERE post_id=?').get(post).id;
+ await expectIds([latest,...remaining]);await older.click();
+ const all=[latest,...newest.filter(id=>id!==removed&&id!==mine)];
+ await expectIds(all);assert.equal(await older.count(),0);
+ await toggle.click();await card.locator('.social-panel').waitFor({state:'hidden'});
+ await toggle.click();await expectIds(all);
+ // A periodic/visibility refresh also re-reads the extended window.
+ await write({action:'delete',id:ids[1]},second);
+ const updated=all.filter(id=>id!==ids[1]);
+ await p.evaluate(()=>{document.activeElement?.blur();const el=document.querySelector('#histList '+'.social-card[data-social-key="pickup:fixture-game-0"]');el.scrollIntoView({block:'start'});document.dispatchEvent(new Event('visibilitychange'));});
+ await expectIds(updated);await checkOverflow(p,'long comment thread');
+ // A saved reaction is still successful if a subsequent older-page read
+ // fails. Fall back to the authoritative first page, then allow recovery.
+ await a.c.route(url=>url.pathname==='/api/social'&&url.searchParams.has('before'),r=>r.fulfill({status:503,json:{error:'temporary paging failure'}}),{times:1});
+ if(await reaction.getAttribute('aria-expanded')!=='true')await reaction.click();
+ await picker.locator('[data-reaction="fire"]').click();
+ await card.locator('.social-inner > .social-status').filter({hasText:'Saved, but older comments could not refresh'}).waitFor({state:'visible'});
+ await expectIds(updated.slice(0,30));
+ assert.equal(await picker.locator('[data-reaction="fire"]').getAttribute('aria-pressed'),'true');
+ await older.click();await expectIds(updated.slice(0,60));await older.click();await expectIds(updated);
+ await a.c.close();console.log('PASS 65-comment thread, cursor, match/older comment reactions, remote edits/deletes, local edits/deletes, new comments, reopen, refresh and recovery');
+}
+async function quietMatchActions(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false]]){
+   const v=await context(width,theme,null,reduce),p=v.page;await p.goto(origin+'/#feed');await visible(p,'#histList .feed-match');
+   await adminLogin(p);await click(p,'.dock [data-tab=feed]');await visible(p,'#histList .history-action-toggle');
+   const match=p.locator('#histList .feed-match').first(),menu=match.getByRole('button',{name:'Match actions'}),panel=match.locator('.history-actions');
+   assert.equal(await panel.isVisible(),false);assert.equal(await match.locator('.feed-team-players .profile-avatar').count(),4);
+   assert.ok(await match.evaluate(e=>e.closest('article.feed-match-card')!==null));
+   await checkOverflow(p,'quiet match '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(350);await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'quiet-feed-'+width+'.png')});}
+   await menu.click();await panel.waitFor({state:'visible'});assert.equal(await menu.getAttribute('aria-expanded'),'true');
+   assert.equal(await panel.getByRole('button',{name:'Switch the winner of this game'}).isVisible(),true);
+   const before=await match.locator('.feed-team-winner .profile-name').allTextContents();
+   await panel.getByRole('button',{name:'Switch the winner of this game'}).click();
+   await p.waitForFunction(before=>JSON.stringify(Array.from(document.querySelector('#histList .feed-match').querySelectorAll('.feed-team-winner .profile-name'),e=>e.textContent))!==JSON.stringify(before),before);
+   // Restore the fixture before other tests; verify the real server changed the winner.
+   await panel.getByRole('button',{name:'Switch the winner of this game'}).click();
+   await p.waitForFunction(before=>JSON.stringify(Array.from(document.querySelector('#histList .feed-match').querySelectorAll('.feed-team-winner .profile-name'),e=>e.textContent))===JSON.stringify(before),before);
+   await panel.getByRole('button',{name:'Change the score for this game'}).click();await visible(p,'#histList .history-actions .score');
+   await checkOverflow(p,'quiet score '+width);
+   let release;v.holds.set('/api/games/update',new Promise(resolve=>{release=resolve;}));
+   await panel.locator('.scchips [data-low="4"]').click();
+   await panel.locator('.score[aria-busy="true"]').waitFor({state:'visible'});
+   assert.equal(await panel.getByRole('button',{name:'Switch the winner of this game'}).isDisabled(),true,'winner cannot change while score saves');
+   assert.equal(await panel.getByRole('button',{name:'Delete this game'}).isDisabled(),true,'game cannot be removed while score saves');
+   v.holds.delete('/api/games/update');release();
+   await p.waitForFunction(()=>document.querySelector('#histList .feed-match .feed-team:not(.feed-team-winner) .feed-team-score')?.textContent==='4');
+   await panel.locator('.score').waitFor({state:'detached'});
+   await panel.getByRole('button',{name:'Delete this game'}).click();await panel.getByRole('button',{name:'Confirm removal'}).waitFor({state:'visible'});
+   await panel.locator('.history-delete-confirm').getByRole('button',{name:'Cancel'}).click();
+   assert.equal(await panel.locator('.history-delete-confirm').isVisible(),false);
+   await menu.click();await panel.waitFor({state:'hidden'});
+   const id='fixture-quiet-remove-'+width;
+   await api('/api/games',{id,a:[1,2],b:[3,4],winner:'a',score_a:11,score_b:8});
+   await p.reload();await visible(p,'#histList .feed-match');
+   const extra=p.locator('.social-game').filter({has:p.locator('.social-card[data-social-key="pickup:'+id+'"]')});
+   await extra.getByRole('button',{name:'Match actions'}).click();
+   await extra.locator('.history-rating > .history-rate').click();
+   await extra.locator('.history-elo-apply').click();
+   await extra.locator('.history-rated').waitFor({state:'visible'});
+   await extra.locator('.history-rating > .history-rate').click();
+   await extra.locator('.history-elo-apply').click();
+   await extra.locator('.history-rated').waitFor({state:'detached'});
+   await extra.getByRole('button',{name:'Delete this game'}).click();
+   await extra.getByRole('button',{name:'Confirm removal'}).click();
+   await extra.waitFor({state:'detached'});
+   await v.c.close();
+   console.log('PASS quiet match, condensed actions, score, remove confirmation, mobile',width);
+ }
+}
+async function compactScoreFlow(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false]]){
+   const v=await context(width,theme,null,reduce),p=v.page;
+   await p.goto(origin+'/#play');await visible(p,'#regulars button');
+   for(const id of [1,2,3,4])await click(p,'#regulars button:has([data-identity-player="'+id+'"])');
+   await click(p,'#shuffle');await visible(p,'#play-match-0-a');
+   const match=p.locator('#results .match').first(),picker=match.locator('.score-compact');
+   await click(p,'#play-match-0-a');await picker.waitFor({state:'visible'});
+   const id=await picker.getAttribute('data-score-game');
+   assert.equal(await match.locator('.sides .profile-avatar').count(),4,'show identities only once');
+   assert.equal(await picker.locator('.profile-avatar,.sctile').count(),0);
+   assert.equal(await p.locator('#toast').evaluate(e=>e.classList.contains('show')),false,'winner acknowledgment must not obscure scoring');
+   assert.match(await picker.locator('.score-prompt').textContent(),/^What did .+ score\?$/);
+   await checkOverflow(p,'compact pickup score '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(400);await match.evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await match.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'compact-score-'+width+'.png')});}
+   await picker.locator('[data-low="7"]').click();await picker.waitFor({state:'detached'});
+   assert.match(await match.locator('.scfinal').textContent(),/11–7/);
+   let saved=(await api('/api/data')).games.find(g=>g.id===id);assert.equal(saved.score_a,11);assert.equal(saved.score_b,7);
+   await match.getByRole('button',{name:'Edit score'}).click();await picker.waitFor({state:'visible'});
+   await picker.locator('[data-low="10"]').click();await picker.locator('.scmore').waitFor({state:'visible'});
+   await picker.getByRole('button',{name:'One more'}).click();
+   assert.match(await picker.locator('.scmore .muted').textContent(),/13–11/);
+   await picker.getByRole('button',{name:'Save',exact:true}).click();await picker.waitFor({state:'detached'});
+   assert.match(await match.locator('.scfinal').textContent(),/13–11/);
+   saved=(await api('/api/data')).games.find(g=>g.id===id);assert.equal(saved.score_a,13);assert.equal(saved.score_b,11);
+   // Undo the original result; a different winner immediately gets a score picker.
+   await click(p,'#play-match-0-a');await p.waitForFunction(()=>document.querySelector('#play-match-0-a').getAttribute('aria-pressed')==='false');
+   await click(p,'#play-match-0-b');await picker.waitFor({state:'visible'});
+   await picker.getByRole('button',{name:'Skip score'}).click();await picker.waitFor({state:'detached'});
+   assert.match(await match.locator('.scline').textContent(),/No score/);
+   const afterSkip=(await api('/api/data')).games.find(g=>g.id===id);assert.equal(afterSkip.winner,'b');assert.equal(afterSkip.score_a,null);assert.equal(afterSkip.score_b,null);
+   await match.getByRole('button',{name:'Add score'}).click();await picker.waitFor({state:'visible'});
+   await picker.locator('[data-low="0"]').click();await picker.waitFor({state:'detached'});assert.match(await match.locator('.scfinal').textContent(),/11–0/);
+   // The tournament team's action must stay on one line even at 320px.
+   await route(p,'tournament','#tp-today');await click(p,'#tp-today');await click(p,'#tp-shuffle');
+   const unpairs=p.locator('[data-setup=teams] .tp-unpair');await unpairs.first().waitFor({state:'visible'});
+   assert.equal(await unpairs.count(),2);
+   const measurements=await unpairs.evaluateAll(buttons=>buttons.map(b=>{
+     const range=document.createRange();range.selectNodeContents(b);
+     const rect=b.getBoundingClientRect(),row=b.closest('.tp-line').getBoundingClientRect();
+     return {lines:range.getClientRects().length,inside:rect.right<=row.right+1,whiteSpace:getComputedStyle(b).whiteSpace};
+   }));
+   assert.ok(measurements.every(x=>x.lines===1&&x.inside&&x.whiteSpace==='nowrap'),JSON.stringify(measurements));
+   await checkOverflow(p,'tournament Unpair '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(300);await p.locator('[data-setup=teams]').evaluate(e=>e.scrollIntoView({block:'center'}));await delay(100);await p.locator('[data-setup=teams]').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'tournament-unpair-'+width+'.png')});}
+   await unpairs.first().click();assert.equal(await unpairs.count(),1);await click(p,'#tp-shuffle');assert.equal(await unpairs.count(),2);
+   await p.getByRole('button',{name:'Start tournament'}).click();await visible(p,'#tp-team-0-a');
+   await click(p,'#tp-team-0-a');await visible(p,'.tp-score-picker .scchips');
+   await p.locator('.tp-score-picker .scchips button').filter({hasText:/^7$/}).click();
+   await p.locator('.tp-final').filter({hasText:'11–7'}).waitFor({state:'visible'});
+   await v.c.close();
+   console.log('PASS automatic pickup score, skip/undo, 10+, and one-line Unpair',width,theme);
+ }
+}
+async function playerPickerGrid(){
+ // Long names (including a long unbroken surname), styled animated
+ // avatar, and a realistically sized roster. All fixtures are synthetic.
+ const picks=[];
+ for(const name of ['Alex Example','Blake VanEvergreen','Casey Longsurname','Dana Taylor','Ellis Avery','Finley Cole','Gray Diaz','Hayden Reed','Indigo Santos']){
+   picks.push((await api('/api/players',{name})).player);
+ }
+ const member=await seedSession('picker');
+ const featured=picks[0];
+ await api('/api/account/profile',{action:'claim-roster',playerId:featured.id,confirm:true},{cookie:member});
+ await api('/api/account/profile',{action:'update',name:featured.name,appearance:{avatar:'preset:gc-smash-animated',font:'classic',color:'garnet'}},{cookie:member});
+ async function geometry(p,selector){
+   return p.locator(selector).evaluate(el=>{
+     const cards=Array.from(el.children), rect=e=>e.getBoundingClientRect();
+     return {columns:getComputedStyle(el).gridTemplateColumns.split(' ').length,
+       cards:cards.map(c=>{const r=rect(c),n=c.querySelector('.profile-name'),a=c.querySelector('.profile-avatar'),nr=rect(n),ar=rect(a);
+         return {x:r.x,y:r.y,w:r.width,h:r.height,name:n.textContent,avatar:ar.width,avatarH:ar.height,
+           contains:nr.right<=r.right+1&&nr.left>=r.left-1&&nr.bottom<=r.bottom+1&&ar.right<=r.right+1&&ar.left>=r.left-1,
+           nameFits:n.scrollWidth<=n.clientWidth+1,
+           stacked:!n.querySelector('.profile-name-rest')||rect(n.querySelector('.profile-name-rest')).top>=rect(n.querySelector('.profile-name-first')).bottom-1}
+       })};
+   });
+ }
+ for(const [width,theme] of [[320,'light'],[390,'dark'],[430,'light'],[1280,'dark']]){
+   const v=await context(width,theme,null,width===320),p=v.page;
+   await p.goto(origin+'/#play');await p.waitForFunction(n=>document.querySelectorAll('#regulars>.reg').length>=n,picks.length);
+   await delay(350);
+   const away=await geometry(p,'#regulars');
+   assert.equal(away.columns,2);
+   for(let i=0;i<away.cards.length;i++){
+     const c=away.cards[i];assert.ok(c.contains&&c.nameFits,JSON.stringify({width,c}));assert.ok(c.avatar>=(width<=360?39:43)-1);assert.equal(c.avatar,c.avatarH);
+     if(i%2===1){assert.ok(Math.abs(c.y-away.cards[i-1].y)<1&&Math.abs(c.w-away.cards[i-1].w)<1&&c.x>away.cards[i-1].x,JSON.stringify(c));}
+     if(c.name.includes('\n'))assert.ok(c.stacked,JSON.stringify(c));
+   }
+   const featuredSelector='#regulars button:has([data-identity-player="'+featured.id+'"])';
+   await p.waitForFunction(s=>document.querySelector(s+' img')?.currentSrc.includes('gc-smash'),featuredSelector);
+   assert.equal(await p.locator(featuredSelector).getAttribute('data-color'),'garnet');
+   assert.equal(await p.locator(featuredSelector+' .player-identity').getAttribute('data-font'),'classic');
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('#regulars').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'picker-'+width+'.png')});
+   for(const player of picks.slice(0,4))await click(p,'#regulars button:has([data-identity-player="'+player.id+'"])');
+   await p.waitForFunction(()=>document.querySelectorAll('#chips>.chip').length===4);
+   await delay(350);
+   const here=await geometry(p,'#chips');assert.equal(here.columns,2);
+   for(const c of here.cards){assert.ok(c.contains&&c.nameFits,JSON.stringify({width,c}));assert.ok(c.avatar>=(width<=360?45:51)-1);}
+   assert.ok(Math.abs(here.cards[0].y-here.cards[1].y)<1);
+   await p.getByRole('button',{name:'Remove '+featured.name+' from today'}).click();
+   await p.waitForFunction(()=>document.querySelectorAll('#chips>.chip').length===3);
+   await visible(p,featuredSelector);
+   await click(p,'#clearToday');await p.waitForFunction(()=>document.querySelectorAll('#chips>.chip').length===0);
+   await checkOverflow(p,'picker '+width);
+   await v.c.close();console.log('PASS two-column player picker',width,theme,away.cards.length+' players');
+ }
+}
 async function statsCardScrolling(){
  // Add enough players with singles results to exceed the former 65vh cap.
  // The smaller Doubles filter then proves the card shrinks dynamically.
@@ -90,10 +572,135 @@ async function statsCardScrolling(){
    await p.waitForFunction(count=>document.querySelectorAll('#board tbody tr').length===count,full.rows);
    await p.locator('#sortBy').selectOption('pct');
    await click(p,'#board .plink');await visible(p,'#playerTitle');
-   await p.getByRole('button',{name:'‹ All players'}).click();
+   await p.getByRole('button',{name:'All players',exact:true}).click();
    await p.waitForFunction(count=>document.querySelectorAll('#board tbody tr').length===count,full.rows);
    const returned=await measurement();assert.equal(returned.overflowY,'visible');assert.equal(returned.maxHeight,'none');assert.ok(returned.height>=returned.contentHeight-1&&returned.scrollTop===0);
    await v.c.close();console.log('PASS page-scroll leaderboard',width,full.rows+' rows',full.height+'px -> '+small.height+'px');
+ }
+}
+
+async function dockRootNavigation(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[1280,'light',true]]){
+   const {c,page:p}=await context(width,theme,null,reduce);
+   await p.goto(origin+'/#stats');await visible(p,'#board table');
+   assert.equal(await p.locator('#account-stats-link').count(),0);
+   const back=p.getByRole('button',{name:'All players',exact:true});
+   assert.equal(await back.isVisible(),false);
+   await click(p,'#statSeg [data-f="doubles"]');
+   await p.locator('#sortBy').selectOption('pct');
+   await click(p,'#board .plink');await visible(p,'#playerTitle');await back.waitFor({state:'visible'});
+   assert.equal(await p.locator('#board button').filter({hasText:'All players'}).count(),0);
+   assert.equal(await back.evaluate(e=>e.parentElement.id),'view-stats');
+   await checkOverflow(p,'stats detail '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS){await delay(350);await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats-detail-'+width+'.png')});}
+   await back.click();await visible(p,'#board table');assert.equal(await back.isVisible(),false);
+   assert.equal(await p.locator('#statSeg [data-f="doubles"]').getAttribute('aria-pressed'),'true');
+   assert.equal(await p.locator('#sortBy').inputValue(),'pct');
+   await click(p,'#board .plink');await visible(p,'#playerTitle');
+   await click(p,'.dock [data-tab=stats]');await visible(p,'#board table');assert.equal(await back.isVisible(),false);
+   assert.equal(await p.locator('#sortBy').inputValue(),'pct');
+   await p.waitForFunction(()=>window.scrollY<2);
+   await click(p,'.dock [data-tab=league]');await visible(p,'#league-standings');
+   await click(p,'#league-tournament-link');await visible(p,'#view-tournament');
+   await click(p,'.dock [data-tab=league]');await visible(p,'#league-standings');
+   assert.equal(await p.locator('#view-tournament').isVisible(),false);
+   for(const [tab,view] of [['profile','#view-profile'],['play','#view-play'],['feed','#view-feed'],['league','#league-standings'],['stats','#view-stats']]){
+     await click(p,'.dock [data-tab='+tab+']');await visible(p,view);
+     await p.evaluate(()=>window.scrollTo(0,document.documentElement.scrollHeight));
+     await click(p,'.dock [data-tab='+tab+']');
+     await p.waitForFunction(()=>window.scrollY<2);
+     assert.equal(await p.locator('.dock [aria-current=page]').getAttribute('data-tab'),tab);
+     assert.equal(await p.locator(view).isVisible(),true);
+   }
+   await c.close();console.log('PASS external All players back, preserved filters, dock root navigation',width,theme);
+ }
+}
+async function feedNavigation(){
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false],[1280,'dark',true]]){
+   const {c,page:p}=await context(width,theme,null,reduce);
+   await p.goto(origin+'/#play');await visible(p,'#view-play');
+   const gear=p.getByRole('button',{name:'Menu',exact:true});
+   const header=await p.locator('.top').evaluate(el=>{
+     const brand=el.querySelector('.brand').getBoundingClientRect(), button=el.querySelector('#gear').getBoundingClientRect(), header=el.getBoundingClientRect();
+     const icon=el.querySelector('#gear .ico').getBoundingClientRect(), text=el.querySelector('#gear span').getBoundingClientRect();
+     return {inside:brand.left>=header.left&&button.right<=header.right&&brand.right<=button.left,beside:icon.right<=text.left&&Math.abs((icon.top+icon.bottom)-(text.top+text.bottom))<2,tap:button.height>=44};
+   });
+   assert.ok(header.inside&&header.beside&&header.tap,JSON.stringify({width,header}));
+   await checkOverflow(p,'menu header '+width);
+      const tabs=p.locator('.dock a');
+   assert.deepEqual(await tabs.evaluateAll(els=>els.map(a=>a.textContent.trim())),['Profile','Stats','Play','League','Feed']);
+   await click(p,'.dock [data-tab=feed]');await visible(p,'#view-feed #histList .social-card');
+   assert.equal(await p.locator('.dock [aria-current=page]').getAttribute('data-tab'),'feed');
+   assert.equal(await p.locator('#view-more').isVisible(),false);
+   await visible(p,'#errEmpty'); // the error panel is still part of Feed
+   await checkOverflow(p,'feed '+width);
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'feed-'+width+'.png')});
+   await click(p,'#gear');await visible(p,'#settings-more-link');
+   assert.equal(await p.locator('#gear').getAttribute('aria-expanded'),'true');
+   await p.waitForFunction(()=>{const t=getComputedStyle(document.querySelector('#gear .ico')).transform;return t!=='none'&&Math.abs(new DOMMatrix(t).a+1)<.02});
+   assert.equal(await gear.locator('span').textContent(),'Menu');
+   assert.equal(await gear.locator('span').evaluate(el=>getComputedStyle(el).transform),'none');
+
+   assert.equal(await p.locator('#settings').evaluate(el=>el.inert),false);
+   await delay(250);const pop=await p.locator('#settings').boundingBox(),gearBox=await p.locator('#gear').boundingBox();
+   assert.ok(Math.abs(pop.x+pop.width-gearBox.x-gearBox.width)<3,'Settings aligns to gear');
+   await click(p,'#settings [data-theme-choice="'+(theme==='dark'?'light':'dark')+'"]');
+   await p.waitForFunction(t=>document.documentElement.dataset.theme===t,theme==='dark'?'light':'dark');
+   await click(p,'#settings [data-theme-choice="'+theme+'"]');
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'settings-'+width+'.png')});
+   await click(p,'#settings-more-link');await visible(p,'#view-more');
+   await p.locator('#settings').waitFor({state:'hidden'});
+   assert.equal(await p.locator('#settings').evaluate(el=>el.inert),true);
+   assert.equal(await p.locator('#gear').getAttribute('aria-expanded'),'false');
+   assert.equal(await p.locator('.dock [aria-current=page]').count(),0);
+   assert.equal(await p.locator('#dockInd.on').count(),0);
+   assert.equal(await p.locator('#gear.settings-active').count(),1);
+   for(const selector of ['#adminPass','#more-players-link','#exportBtn','#resetLocal','#about-card'])await visible(p,selector);
+   await p.getByRole('heading',{name:'Report a problem or idea'}).waitFor({state:'visible'});
+   await checkOverflow(p,'more '+width);
+   await click(p,'#more-players-link');await visible(p,'#view-players');
+   await click(p,'#view-players .more-back');await visible(p,'#view-more');
+   assert.equal(await p.locator('#more-players-link').evaluate(el=>document.activeElement===el),true);
+   await click(p,'#gear');await visible(p,'#settings-more-link');await p.keyboard.press('Escape');
+   await p.locator('#settings').waitFor({state:'hidden'});
+   await click(p,'.dock [data-tab=feed]');await visible(p,'#view-feed #histList .social-card');
+   await route(p,'history','#view-feed #histList .social-card');
+   assert.equal(await p.locator('.dock [aria-current=page]').getAttribute('data-tab'),'feed');
+   await p.reload();await visible(p,'#view-feed #histList .social-card');
+   await c.close();console.log('PASS Feed dock, Settings → More, roster back, legacy history, themes',width,theme);
+ }
+}
+
+async function aboutGuide(){
+ const destinations=[['#play','#view-play'],['#stats','#view-stats'],['#league','#league-standings'],['#tournament','#view-tournament'],['#profile','#view-profile'],['#feed','#view-feed']];
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[430,'light',false],[1280,'dark',true]]){
+   const {c,page:p}=await context(width,theme,null,reduce);
+   await p.goto(origin+'/#more');await visible(p,'#about-card');
+   const about=p.locator('#about-card');
+   assert.equal(await about.locator('.about-feature').count(),destinations.length);
+   assert.equal(await about.evaluate(el=>el.previousElementSibling.id),'more-players-link');
+   assert.equal(await about.evaluate(el=>el.nextElementSibling.id),'shared-stats-card');
+   await p.waitForFunction(()=>document.querySelector('#shared-stats-card')?.nextElementSibling?.textContent.includes('Report a problem or idea'));
+
+   await textHas(p,'#about-card','About DINK Teams');
+   await textHas(p,'#about-card','Elo (ranking)');
+   await textHas(p,'#about-card','Linked players can react and comment');
+   const metrics=await about.evaluate(el=>{
+     const links=[...el.querySelectorAll('.about-feature')],r=el.getBoundingClientRect();
+     return {count:new Set(links.map(a=>Math.round(a.getBoundingClientRect().left))).size,
+       inside:links.every(a=>{const b=a.getBoundingClientRect();return b.left>=r.left&&b.right<=r.right&&a.scrollWidth<=a.clientWidth+1}),
+       motion:getComputedStyle(links[0]).transitionDuration};
+   });
+   assert.equal(metrics.count,width>=650?2:1);assert.ok(metrics.inside,JSON.stringify(metrics));
+   if(reduce)assert.equal(metrics.motion,'0s');
+   await checkOverflow(p,'about '+width+' '+theme);
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await about.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'about-'+width+'.png')});
+   for(const [href,target] of destinations){
+     await about.locator('a[href="'+href+'"]').click();
+     await p.waitForFunction(h=>location.hash===h,href);await visible(p,target);
+     await route(p,'more','#about-card');
+   }
+   await c.close();console.log('PASS About guide links, layout, and motion',width,theme);
  }
 }
 
@@ -113,6 +720,14 @@ async function statsCardScrolling(){
    const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
    browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
  } else browser=await chromium.launch({headless:true});
+ if(process.argv.includes('--dock-only')){await dockRootNavigation();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--feed-only')){await feedNavigation();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--score-only')){await compactScoreFlow();await quietMatchActions();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--quiet-only')){await quietMatchActions();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--paging-only')){await longSocialThreads();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--social-only')){await socialPhaseOne();await longSocialThreads();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
  assert.equal((await guest.page.locator('#profile-welcome').evaluate(el=>getComputedStyle(el).animationDuration)),'0s');
  await route(guest.page,'stats','#board table');await checkOverflow(guest.page,'guest stats');
@@ -130,8 +745,8 @@ async function statsCardScrolling(){
  await p.locator('#profile-player').selectOption('1');
  await click(p,'#profile-request-submit');await visible(p,'#profile-linked');await textHas(p,'#profile-linked-name','Richard Fixture');await visible(p,'#account-stats-detail');
  assert.equal(await p.locator('[data-section=errors] button').getAttribute('aria-expanded'),'false');
- assert.equal(await p.locator('[data-section=recent] button').getAttribute('aria-expanded'),'false');
- await click(p,'[data-section=recent] button');assert.equal(await p.locator('[data-section=recent] button').getAttribute('aria-expanded'),'true');await visible(p,'#profile-stats-recent .game');
+ assert.equal(await p.locator('[data-section=recent] .profile-stat-toggle').getAttribute('aria-expanded'),'false');
+ await click(p,'[data-section=recent] .profile-stat-toggle');assert.equal(await p.locator('[data-section=recent] .profile-stat-toggle').getAttribute('aria-expanded'),'true');await visible(p,'#profile-stats-recent .game');
  assert.ok((await p.locator('#profile-stats-recent').evaluate(el=>getComputedStyle(el).transitionDuration)).includes('0.27s'));
  u.failed.push('/images/avatars/catalog.json');
  await click(p,'#profile-edit-toggle');await visible(p,'#profile-preset-retry');
@@ -226,7 +841,8 @@ async function statsCardScrolling(){
 
  await route(p,'stats','#board .stats-identity');await p.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"]')?.dataset.color==='garnet');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats.png')});
- assert.equal(await p.locator('#account-stats-link svg use').getAttribute('href'),'#i-chart');
+ assert.equal(await p.locator('#account-stats-link').count(),0);
+ assert.equal(await p.locator('#stats-all-players').isVisible(),false);
  assert.equal(await p.locator('#statReportOpen svg use').count(),0);
  await visible(p,'#statReportOpen svg path');
  await click(p,'#statReportOpen');await visible(p,'.stat-report-entry .profile-avatar');await p.keyboard.press('Escape');
@@ -240,7 +856,9 @@ async function statsCardScrolling(){
  await click(p,'#editTeams');await visible(p,'#results .side .btn .profile-avatar');
  await click(p,'#editTeams');await visible(p,'#play-match-0-a');
  await click(p,'#play-match-0-a');await visible(p,'#results .scchips button');
+ assert.equal(await p.locator('#results .score .profile-avatar').count(),0);
  await p.locator('#results .scchips button').filter({hasText:/^7$/}).click();
+ await p.locator('#results .score').waitFor({state:'detached'});await visible(p,'#results .scfinal');
  await p.waitForFunction(()=>document.querySelector('#results .side.win'));
  assert.ok((await api('/api/data')).games.length===7);
  await checkOverflow(p,'play lineup and score');
@@ -302,8 +920,8 @@ async function statsCardScrolling(){
  await click(p,'#adminLogout');await p.locator('#admin-role-manager').waitFor({state:'hidden'});await visible(p,'#registration-trusted');await click(p,'#registration-approval');await textHas(p,'#registration-status','Private-code approval');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin.png')});
  await click(p,'#registration-history summary');await visible(p,'#registration-history-list .registration-history-row');await delay(270);await click(p,'#registration-history summary');await p.waitForFunction(()=>!document.querySelector('#registration-history').open);
- await route(p,'history','#histList .history-rate');
- await click(p,'#histList .history-rate');await visible(p,'.history-elo-apply');await click(p,'.history-elo-apply');
+ await click(p,'.dock [data-tab=feed]');const rateMatch=p.locator('#histList .feed-match:has(.history-rate)').first();await rateMatch.locator('.history-action-toggle').click();
+ await rateMatch.locator('.history-rating > .history-rate').click();await rateMatch.locator('.history-elo-apply').waitFor({state:'visible'});await rateMatch.locator('.history-elo-apply').click();
  await p.waitForFunction(()=>document.querySelector('#histList .history-rated'));
  await route(p,'tournament','#tp-today');await click(p,'#tp-today');await click(p,'#tp-shuffle');
  await p.locator('#tp-format').selectOption('knockout');await p.getByRole('button',{name:'Start tournament'}).click();
@@ -352,6 +970,7 @@ async function statsCardScrolling(){
  await click(p,'#admin-role-action');await click(p,'#admin-role-confirm');await textHas(p,'#admin-role-status','Administrator access removed');await delay(400);await click(p,'#adminLogout');await p.locator('#adminOut').waitFor({state:'hidden'});await route(p,'profile','#profile-linked');assert.equal(await p.locator('#profile-admin-badge').isVisible(),false);
  await u.c.close();console.log('PASS revoke admin, password exit, no remaining administrator access');
  await statsCardScrolling();
+ await playerPickerGrid();
  assert.deepEqual(errors,[]);
  console.log('ALL end-to-end browser scenarios passed (actual Worker + SQLite; mock WorkOS identity).');
 })().catch(e=>{console.error(e);process.exitCode=1}).finally(async()=>{if(browser)await browser.close();sqlite.close();global.fetch=origFetch});

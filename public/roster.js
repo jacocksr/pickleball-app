@@ -114,7 +114,7 @@
 
   function act(front, p, btn) {
     if (P.isAdmin()) {
-      if (!window.confirm('Delete ' + p.name + ' from the shared list? Their past games stay in History.')) { setOpen(front, false); return; }
+      if (!window.confirm('Delete ' + p.name + ' from the shared list? Their past games stay in Feed.')) { setOpen(front, false); return; }
       P.removePlayer(p.id).then(function (res) {
         if (!res.ok) { toast(res.msg, true); return; }
         toast(p.name + ' deleted');
