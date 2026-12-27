@@ -19,10 +19,10 @@
     return Array.prototype.map.call(a, function (b) { return ('0' + b.toString(16)).slice(-2); }).join('');
   }
 
-  function blankRotation() { return { singles: {}, lastSingles: [], lastPartners: {} }; }
+  function blankRotation() { return { singles: {}, lastSingles: [], lastPartners: {}, partners: {}, opponents: {}, lastOpponents: {} }; }
 
   function blank() {
-    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, rotation: blankRotation(), courts: 0, twoOne: false, round: null, players: [], games: [], tournamentGames: [], tournamentAvailable: false, errors: [], errorsOpen: true, admin: null, adminOn: false, passwordAdmin: false, playerAdmin: false, editId: null, windowMin: 120 };
+    return { token: rid(24), here: {}, sits: {}, streak: {}, rank: {}, snap: null, rotation: blankRotation(), courts: 0, twoOne: false, ranked: false, round: null, players: [], games: [], tournamentGames: [], tournamentAvailable: false, errors: [], errorsOpen: true, admin: null, adminOn: false, passwordAdmin: false, playerAdmin: false, editId: null, windowMin: 120 };
   }
 
   function load() {
@@ -40,9 +40,17 @@
           s.rotation.singles = d.rotation.singles || {};
           s.rotation.lastSingles = Array.isArray(d.rotation.lastSingles) ? d.rotation.lastSingles : [];
           s.rotation.lastPartners = d.rotation.lastPartners || {};
+          s.rotation.partners = d.rotation.partners || {};
+          s.rotation.opponents = d.rotation.opponents || {};
+          s.rotation.lastOpponents = d.rotation.lastOpponents || {};
+          // Upgrade a device from the old last-partner-only rotation.
+          if (!d.rotation.partners) Object.keys(s.rotation.lastPartners).forEach(function (id) {
+            s.rotation.partners[pairKey(id, s.rotation.lastPartners[id])] = 1;
+          });
         }
         s.courts = d.courts >= 0 && d.courts <= MAX_COURTS ? Math.floor(d.courts) : 0;
         s.twoOne = !!d.twoOne;
+        s.ranked = d.ranked === true;
         s.round = d.round || null;
         if (s.round && !s.round.waiting) s.round.waiting = s.round.sitting || [];
         if (s.round && !(s.round.courts >= 0)) s.round.courts = 0;
@@ -62,7 +70,7 @@
 
   function save() {
     try {
-      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, rotation: S.rotation, courts: S.courts, twoOne: S.twoOne, round: S.round, players: S.players, games: S.games, tournamentGames: S.tournamentGames, tournamentAvailable: S.tournamentAvailable, errors: S.errors, admin: S.admin }));
+      localStorage.setItem(KEY, JSON.stringify({ token: S.token, here: S.here, sits: S.sits, streak: S.streak, rank: S.rank, snap: S.snap, rotation: S.rotation, courts: S.courts, twoOne: S.twoOne, ranked: S.ranked, round: S.round, players: S.players, games: S.games, tournamentGames: S.tournamentGames, tournamentAvailable: S.tournamentAvailable, errors: S.errors, admin: S.admin }));
     } catch (e) {}
   }
 
@@ -212,6 +220,8 @@
      waiting. The option turns that singles match and the waiter into one 2 vs 1 match so everyone plays.
      It needs one more court than the doubles matches use, when courts are limited. */
   function canTwoOne(n, c) { return n % 4 === 3 && (!(c > 0) || c >= Math.floor(n / 4) + 1); }
+  function ranked() { return S.ranked; }
+  function setRanked(v) { S.ranked = !!v; save(); return S.ranked; }
   function twoOne() { return !!S.twoOne; }
   function setTwoOne(v) { S.twoOne = !!v; save(); return S.twoOne; }
 
@@ -240,12 +250,18 @@
     return keyed.map(function (k) { return k.p; });
   }
 
-  /* Count the final lineup only when the organizer advances, not when re-dealing an unplayed round. */
+  // Use stable roster IDs, never display names (a profile can be renamed).
+  function pairKey(a, b) { return JSON.stringify([String(a), String(b)].sort()); }
+  function addPair(map, key) { map[key] = (map[key] || 0) + 1; }
+
+  /* Count the actual final lineup when advancing, including manual swaps, singles
+     and unscored games. Re-dealing only previews a different assignment. */
   function recordRotation(round) {
+    if (!round) return;
     var rot = S.rotation;
     rot.lastSingles = [];
     rot.lastPartners = {};
-    if (!round) return;
+    rot.lastOpponents = {};
     round.matches.forEach(function (m) {
       if (m.type === 'singles') {
         m.a.concat(m.b).forEach(function (p) {
@@ -257,46 +273,151 @@
         if (side.length !== 2) return;
         rot.lastPartners[side[0].id] = side[1].id;
         rot.lastPartners[side[1].id] = side[0].id;
+        addPair(rot.partners, pairKey(side[0].id, side[1].id));
+      });
+      m.a.forEach(function (a) {
+        m.b.forEach(function (b) {
+          var key = pairKey(a.id, b.id);
+          addPair(rot.opponents, key);
+          rot.lastOpponents[key] = true;
+        });
       });
     });
   }
 
-  function pickSingles(all, required) {
-    var rot = S.rotation;
-    var pool = shuffle(all).filter(function (p) { return p !== required; });
-    pool.sort(function (a, b) {
-      return (rot.singles[a.id] || 0) - (rot.singles[b.id] || 0) ||
-        Number(rot.lastSingles.indexOf(a.id) !== -1) - Number(rot.lastSingles.indexOf(b.id) !== -1);
-    });
-    return required ? [required, pool[0]] : pool.slice(0, 2);
+  function opponentCost(a, b) {
+    var key = pairKey(a.id, b.id), rot = S.rotation, n = rot.opponents[key] || 0;
+    return n + (n ? 2 : 0) + (rot.lastOpponents[key] ? 2 : 0);
   }
 
-  function deal(playing, three, singles) {
+  function pickSingles(all, required) {
+    var rot = S.rotation;
+    // Preserve fair singles turns even if a more novel opponent is available.
+    function priority(p) {
+      return 2 * (rot.singles[p.id] || 0) + Number(rot.lastSingles.indexOf(p.id) !== -1);
+    }
+    var pool = shuffle(all).filter(function (p) { return p !== required; });
+    pool.sort(function (a, b) { return priority(a) - priority(b); });
+    var first = required || pool[0], second = null, best = Infinity;
+    var cutoff = priority(pool[required ? 0 : 1]);
+    // Among equally deserving singles players, favor the least familiar opponent.
+    var firsts = required ? [required] : pool.filter(function (p) { return priority(p) === priority(first); });
+    firsts.forEach(function (a) {
+      pool.forEach(function (b) {
+        if (a === b || priority(b) > cutoff) return;
+        var cost = opponentCost(a, b);
+        if (cost < best) { best = cost; first = a; second = b; }
+      });
+    });
+    return [first, second];
+  }
+
+  /* Search complete court assignments, not just partners. The two role-specific
+     histories reward new partners/opponents first, then the least-used pairings.
+     An opponent is counted twice as often as a partner in normal doubles, so
+     partner costs carry twice the base weight. Recent pairings cost extra.
+     Ranked mode adds a soft team-average Elo gap penalty (not a rating update).
+     Equal-cost choices remain random; exact search for small groups, bounded
+     multi-start local improvement for larger groups keeps phone taps responsive. */
+  function deal(playing, three, singles, ratings) {
     var pool = shuffle(playing.filter(function (p) { return singles.indexOf(p) === -1; }));
-    var paired = pool.length - (three ? 1 : 0), last = S.rotation.lastPartners;
-    for (var i = 0; i < paired; i += 2) {
-      if (last[pool[i].id] !== pool[i + 1].id) continue;
-      // Previous pairs are disjoint. Swapping an endpoint of a repeat with another pair
-      // (or the spare player in 2 vs 1) guarantees neither new pair repeats.
-      var j = paired > 2 ? (i + 2) % paired : (three ? 2 : -1);
-      if (j !== -1) {
-        var t = pool[i + 1]; pool[i + 1] = pool[j]; pool[j] = t;
+    var n = pool.length, rot = S.rotation, ranked = S.ranked;
+    var partner = [], opponent = [], elo = [];
+    pool.forEach(function (a) {
+      elo.push(ratings && Number.isFinite(ratings[a.id]) ? ratings[a.id] : 1000);
+      var pc = [], oc = [];
+      pool.forEach(function (b) {
+        var count = rot.partners[pairKey(a.id, b.id)] || 0;
+        pc.push(2 * count + (count ? 4 : 0) + (String(rot.lastPartners[a.id]) === String(b.id) ? (ranked ? 10 : 10000) : 0));
+        oc.push(opponentCost(a, b));
+      });
+      partner.push(pc); opponent.push(oc);
+    });
+    var doubles = Math.floor(n / 4), ends = doubles * 4;
+    function courtCost(p, offset) {
+      var a = p[offset], b = p[offset+1], c = p[offset+2];
+      var value = partner[a][b] + opponent[a][c] + opponent[b][c];
+      if (offset === ends) return value; // 2 vs 1: no comparable doubles Elo.
+      var d = p[offset+3];
+      value += partner[c][d] + opponent[a][d] + opponent[b][d];
+      if (ranked) {
+        var gap = Math.abs(elo[a]+elo[b]-elo[c]-elo[d])/2;
+        value += gap/12 + Math.pow(gap/65, 2);
+      }
+      return value;
+    }
+    function cost(p) {
+      var total = 0;
+      for (var i = 0; i < p.length; i += 4) total += courtCost(p, i);
+      return total;
+    }
+    var best = null, bestCost = Infinity;
+    function consider(p, v) {
+      if (v < bestCost - 1e-9) { bestCost = v; best = p.slice(); }
+    }
+    var indices = pool.map(function (_, i) { return i; });
+    if (n <= 8) {
+      // Anchor one participant per doubles court; enumerate the three team
+      // partitions and every remaining court grouping without permutations
+      // of identical court/side order. The shuffled input breaks ties.
+      function exact(left, prefix, tail) {
+        if (!left.length) { var p = prefix.concat(tail); consider(p, cost(p)); return; }
+        var a = left[0];
+        for (var i=1;i<left.length;i++) for (var j=i+1;j<left.length;j++) for (var k=j+1;k<left.length;k++) {
+          var b=left[i], c=left[j], d=left[k], rest=left.filter(function (_, ix) { return ix!==0&&ix!==i&&ix!==j&&ix!==k; });
+          exact(rest,prefix.concat([a,b,c,d]),tail);
+          exact(rest,prefix.concat([a,c,b,d]),tail);
+          exact(rest,prefix.concat([a,d,b,c]),tail);
+        }
+      }
+      if (three) {
+        for (var i=0;i<n;i++) for (var j=i+1;j<n;j++) for (var k=j+1;k<n;k++) {
+          var a=indices[i], b=indices[j], c=indices[k], rest=indices.filter(function (_, ix) { return ix!==i&&ix!==j&&ix!==k; });
+          exact(rest,[],[a,b,c]); exact(rest,[],[a,c,b]); exact(rest,[],[b,c,a]);
+        }
+      } else exact(indices,[],[]);
+    } else {
+      // Best-improvement swaps cover both teammate changes and opponent/court
+      // changes. Evaluate only affected courts, with bounded randomized restarts.
+      var starts = n <= 24 ? 16 : 8;
+      for (var start=0;start<starts;start++) {
+        var p=shuffle(indices);
+        for (var pass=0;pass<12;pass++) {
+          var gain=0, x=-1, y=-1;
+          for (var i=0;i<n-1;i++) for (var j=i+1;j<n;j++) {
+            var ci=i-i%4, cj=j-j%4;
+            if (ci===cj && (i%4<2)===(j%4<2)) continue;
+            var before=courtCost(p,ci)+(ci===cj?0:courtCost(p,cj));
+            var t=p[i]; p[i]=p[j]; p[j]=t;
+            var delta=before-courtCost(p,ci)-(ci===cj?0:courtCost(p,cj));
+            t=p[i]; p[i]=p[j]; p[j]=t;
+            if (delta>gain+1e-9) { gain=delta; x=i; y=j; }
+          }
+          if (x<0) break;
+          var t=p[x]; p[x]=p[y]; p[y]=t;
+        }
+        consider(p,cost(p));
       }
     }
+    var ordered = (best || indices).map(function (i) { return pool[i]; });
+    // Randomize court order and left/right orientation across equally good
+    // assignments, without changing any partner or opponent relationships.
     var matches = [], f;
-    while (pool.length >= 4) {
-      f = pool.splice(0, 4);
-      matches.push({ id: rid(12), type: 'doubles', a: [f[0], f[1]], b: [f[2], f[3]], winner: null });
+    while (ordered.length >= 4) {
+      f = ordered.splice(0, 4);
+      var sides = shuffle([shuffle(f.slice(0,2)),shuffle(f.slice(2))]);
+      matches.push({ id: rid(12), type: 'doubles', a: sides[0], b: sides[1], winner: null });
     }
-    if (three) matches.push({ id: rid(12), type: 'twoone', a: [pool[0], pool[1]], b: [pool[2]], winner: null });
+    matches = shuffle(matches);
+    if (three) matches.push({ id: rid(12), type: 'twoone', a: ordered.slice(0,2), b: ordered.slice(2), winner: null });
     if (singles.length) matches.push({ id: rid(12), type: 'singles', a: [singles[0]], b: [singles[1]], winner: null });
     return matches;
   }
 
-  function nextRound(redo) {
+  function nextRound(redo, ratings) {
     var all = here().map(function (p) { return { id: p.id, name: p.name }; });
     if (all.length < MIN) return null;
-    if (redo !== true && !(S.round && stale())) recordRotation(S.round);
+    if (redo !== true) recordRotation(S.round);
     S.snap = { sits: copy(S.sits), streak: copy(S.streak), rank: copy(S.rank) };
     var pl = plan(all.length, S.courts);
     var sorted = order(all);
@@ -314,7 +435,7 @@
     });
     waiting = order(waiting);
     waiting.forEach(function (p, i) { S.rank[p.id] = i; });
-    S.round = { id: rid(12), courts: S.courts, matches: deal(playing, pl.twoOne > 0, singles), waiting: waiting };
+    S.round = { id: rid(12), courts: S.courts, ranked: S.ranked, matches: deal(playing, pl.twoOne > 0, singles, ratings), waiting: waiting };
     save();
     return S.round;
   }
@@ -336,19 +457,20 @@
 
   /* Plan this round again from the counts as they stood before it. Anyone who has to play still plays,
      and the rest of the waiting spots are drawn fresh, so nobody is passed over unfairly. */
-  function redeal() {
+  function redeal(ratings) {
     var r = S.round;
-    if (!r || hasResults()) return nextRound();
+    if (!r || hasResults()) return nextRound(false, ratings);
     if (S.snap) {
       S.sits = copy(S.snap.sits); S.streak = copy(S.snap.streak); S.rank = copy(S.snap.rank);
-      return nextRound(true);
+      return nextRound(true, ratings);
     }
     /* No saved counts and the lineup has changed: the old round is stale, so start from who is here now. */
-    if (!sameLineup(r)) return nextRound(true);
+    if (!sameLineup(r)) return nextRound(true, ratings);
     var playing = [], had = r.matches.some(function (m) { return m.type === 'twoone'; });
     r.matches.forEach(function (m) { m.a.concat(m.b).forEach(function (p) { playing.push(p); }); });
     var singles = !had && playing.length % 4 === 2 ? pickSingles(playing, null) : [];
-    r.matches = deal(playing, had, singles);
+    r.matches = deal(playing, had, singles, ratings);
+    r.ranked = S.ranked;
     r.edited = false;
     save();
     return r;
@@ -632,6 +754,7 @@
     MIN: MIN, MAX_COURTS: MAX_COURTS, state: function () { return S; }, sig: sig, refresh: refresh,
     here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, renamePlayer: renamePlayer, resetLocal: resetLocal,
     courts: courts, setCourts: setCourts, twoOne: twoOne, setTwoOne: setTwoOne, canTwoOne: canTwoOne,
+    ranked: ranked, setRanked: setRanked,
     plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
