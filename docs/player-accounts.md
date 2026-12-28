@@ -132,6 +132,17 @@ with no existing record can create a unique public name (1–20 characters).
 Test creation and approval with separate staging accounts. Check that
 a duplicate name cannot inherit stats and that a wrong or previously canceled claim code cannot approve.
 
+A verified linked player sees an administrator welcome when their account has an
+unacknowledged grant. Active sessions check during normal data refreshes and on a
+lightweight 30-second poll; password-only sessions do not receive the welcome.
+The same illustrated permissions guide is permanently available from Menu → More
+→ Administrator. Closing the dialog or opening the tools acknowledges that exact
+grant across devices via an idempotent audit receipt (no additional migration).
+A later revoke/regrant is a new grant, and a dismissal never acknowledges a
+replacement role or another account. If the acknowledgement request fails, a local
+receipt prevents a repeat on that device and retries when connectivity returns.
+
+
 ## Preview setup for the owner
 
 1. Open the [WorkOS dashboard](https://dashboard.workos.com/), select **Staging**,

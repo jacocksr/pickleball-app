@@ -764,6 +764,7 @@
     socialThread: function (key,before) { return api('/api/social?key=' + encodeURIComponent(key) + (before ? '&before=' + before : '')); },
     socialWrite: function (body) { return api('/api/social', body); },
     account: function () { return api('/api/account'); },
+    adminWelcome: function (grant) { return api('/api/account/admin-welcome', grant === undefined ? undefined : { grant: grant }); },
     accountProfile: function (payload) { return api('/api/account/profile', payload); },
     accountClaim: function (token, confirm) { return api('/api/account/claim', { token: token, confirm: confirm }); },
     accountSignOut: function () { return api('/api/account/sign-out', {}); },
