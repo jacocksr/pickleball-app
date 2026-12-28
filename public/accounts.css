@@ -252,8 +252,11 @@
 /* Garnet is deliberately deeper and less orange than Coral. */
 :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#f6ece8;--profile-ink:#73000a;--profile-edge:#73000a;--profile-dot:#73000a}
 /* True Gamecock garnet stays on the avatar and swatch; shaded garnet surrounds it. */
-[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#3c0005;--profile-ink:#f2a0ad;--profile-edge:#922b35}
-[data-theme=dark] .profile-identity[data-color=garnet] .profile-avatar{background:#73000a}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#3c0005;--profile-ink:#f46d63;--profile-edge:#922b35}
+/* A slightly brighter saturated red on the garnet avatar itself and the
+   green winner surface maintains 4.5:1 without lightening ordinary names. */
+[data-theme=dark] .profile-identity[data-color=garnet] .profile-avatar{background:#73000a;color:#ff7568}
+[data-theme=dark] .side.win .profile-identity[data-color=garnet]{--profile-ink:#ff7568}
 /* Extra hues have contrast-safe ink on both neutral cards and their own tinted surface. */
 :is(.profile-identity,.profile-color-option)[data-color=teal]{--profile-tint:#def4ef;--profile-ink:#08655f;--profile-edge:#168b81;--profile-dot:#119b91}
 [data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=teal]{--profile-tint:#173a37;--profile-ink:#76ddd4;--profile-edge:#43bab0}

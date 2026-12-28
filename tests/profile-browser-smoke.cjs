@@ -969,12 +969,23 @@ async function profilePaletteFlow(token){
        };
        const cs=getComputedStyle(name),ink=cs.color,root=getComputedStyle(preview),a=getComputedStyle(avatar),o=getComputedStyle(picked);
        const card=getComputedStyle(document.querySelector('#account-card')).backgroundColor;
-       return {ink,preview:contrast(ink,root.backgroundColor),avatar:contrast(a.color,a.backgroundColor),option:contrast(o.color,o.backgroundColor),card:contrast(ink,card),fits:picked.scrollWidth<=picked.clientWidth+1};
+       const surfaceChecks=[];
+       if(preview.dataset.color==='garnet'){
+         for(const cls of ['side a','side b','side win']){
+           const surface=document.createElement('div');surface.className=cls;
+           const identity=document.createElement('span');identity.className='profile-identity';identity.dataset.color='garnet';
+           const text=document.createElement('span');text.className='profile-name';text.textContent='Garnet player';
+           identity.append(text);surface.append(identity);document.body.append(surface);
+           surfaceChecks.push(contrast(getComputedStyle(text).color,getComputedStyle(surface).backgroundColor));
+           surface.remove();
+         }
+       }
+       return {ink,preview:contrast(ink,root.backgroundColor),avatar:contrast(a.color,a.backgroundColor),option:contrast(o.color,o.backgroundColor),card:contrast(ink,card),fits:picked.scrollWidth<=picked.clientWidth+1,surfaceChecks};
      });
      // All twelve names use distinct, readable ink in both themes.
-     assert.ok(palette.preview>=4.5&&palette.avatar>=4.5&&palette.option>=4.5&&palette.card>=4.5&&palette.fits,JSON.stringify({width,theme,color,palette}));
+     assert.ok(palette.preview>=4.5&&palette.avatar>=4.5&&palette.option>=4.5&&palette.card>=4.5&&palette.fits&&palette.surfaceChecks.every(n=>n>=4.5),JSON.stringify({width,theme,color,palette}));
      inks.add(palette.ink);
-     if(color==='garnet')assert.equal(palette.ink,theme==='dark'?'rgb(242, 160, 173)':'rgb(115, 0, 10)');
+     if(color==='garnet')assert.equal(palette.ink,theme==='dark'?'rgb(244, 109, 99)':'rgb(115, 0, 10)');
    }
    assert.equal(inks.size,12);
    await selection(p,'color',chosen);await confirmAppearance(p,chosen);await delay(230);
