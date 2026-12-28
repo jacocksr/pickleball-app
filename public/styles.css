@@ -326,3 +326,10 @@ td.name{font-weight:700;max-width:30vw;overflow:hidden;text-overflow:ellipsis;wh
 .ranked-status[hidden]{display:none}
 .ranked-shuffle:has(input:disabled){cursor:wait;opacity:.8}
 @media(prefers-reduced-motion:reduce){.ranked-shuffle,.ranked-shuffle .slider,.ranked-shuffle .slider::after{transition:none!important}}
+
+/* Restart rotation is secondary to the usual shuffle/next-round controls. */
+.rotation-restart{margin:.45rem .18rem 0;border-radius:999px;min-height:44px}
+.rotation-confirm{text-align:left}
+.rotation-confirm .account-inline-panel{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:12px;margin-top:8px}
+.rotation-confirm .row{justify-content:flex-start}
+.rotation-confirm .btn{border-radius:999px;min-height:44px}

@@ -361,11 +361,47 @@
       renderResults(false);
     });
     $('shuffle').parentNode.appendChild(x);
+    var restart = h('button', 'btn small rotation-restart', '↻ Restart rotation');
+    restart.id = 'restartRotation';
+    restart.type = 'button';
+    restart.hidden = true;
+    restart.setAttribute('aria-controls', 'rotationConfirm');
+    restart.setAttribute('aria-expanded', 'false');
+    var wrap = h('div', 'account-inline rotation-confirm');
+    wrap.id = 'rotationConfirm';
+    wrap.inert = true;
+    wrap.setAttribute('aria-hidden', 'true');
+    var inner = h('div', 'account-inline-inner');
+    var panel = h('div', 'account-inline-panel');
+    panel.appendChild(h('p', 'muted hint', "Start a new pairing cycle? Current matchups will be replaced and any unlogged games will not be saved. Today's players, recorded results, scores and Elo (ranking) stay intact."));
+    var actions = h('div', 'row');
+    var yes = h('button', 'btn primary small', 'Start fresh');
+    yes.id = 'restartRotationYes';
+    yes.type = 'button';
+    var no = h('button', 'btn small', 'Cancel');
+    no.id = 'restartRotationNo';
+    no.type = 'button';
+    actions.append(yes, no);
+    panel.appendChild(actions);
+    inner.appendChild(panel);
+    wrap.appendChild(inner);
+    restart.addEventListener('click', function () { showRestart(!wrap.classList.contains('open')); });
+    no.addEventListener('click', function () { showRestart(false); restart.focus(); });
+    yes.addEventListener('click', function () { runRound('restart'); });
+    $('shuffle').parentNode.append(restart, wrap);
     var s = h('p', 'muted hint', 'Lineup changed. Re-deal if unplayed, or choose Next round if you played.');
     s.id = 'staleHint';
     s.hidden = true;
     s.setAttribute('role', 'status');
     $('results').parentNode.insertBefore(s, $('results'));
+  }
+
+  function showRestart(open) {
+    var panel = $('rotationConfirm');
+    panel.classList.toggle('open', open);
+    panel.inert = !open;
+    panel.setAttribute('aria-hidden', String(!open));
+    $('restartRotation').setAttribute('aria-expanded', String(open));
   }
 
   function updateShuffleUi() {
@@ -379,6 +415,12 @@
     $('skipRound').disabled = roundLoading || P.here().length < P.MIN;
     $('editTeams').disabled = roundLoading;
     $('errBtn').disabled = roundLoading;
+    var restart = $('restartRotation');
+    restart.hidden = !r;
+    restart.disabled = roundLoading || P.here().length < P.MIN;
+    $('restartRotationYes').disabled = restart.disabled;
+    $('restartRotationNo').disabled = roundLoading;
+    if (!r || P.here().length < P.MIN) showRestart(false);
     var eb = $('editTeams');
     eb.style.display = can ? '' : 'none';
     eb.textContent = editing ? 'Done editing' : 'Edit teams';
@@ -391,12 +433,19 @@
   }
 
   function runRound(kind) {
-    if (busy || scoreBusy || roundLoading || P.here().length < P.MIN) return;
+    if (busy || scoreBusy || errBusy || roundLoading || P.here().length < P.MIN) return;
     var r = P.state().round;
+    if (kind !== 'restart') showRestart(false);
     if (kind === 'redeal' && r && r.edited && !window.confirm('Re-deal will replace the changes you made by hand. Continue?')) return;
     function apply(ratings) {
-      var round = kind === 'redeal' ? P.redeal(ratings) : P.nextRound(false, ratings);
+      var round = kind === 'restart' ? P.restartRotation(ratings) : kind === 'redeal' ? P.redeal(ratings) : P.nextRound(false, ratings);
       if (!round) return;
+      var restoreRestartFocus = kind === 'restart' && $('rotationConfirm').contains(document.activeElement);
+      showRestart(false);
+      if (kind === 'restart') {
+        if (restoreRestartFocus) $('shuffle').focus({ preventScroll: true });
+        toast('Fresh rotation started.');
+      }
       editing = false;
       errMode = false;
       errPick = null;
@@ -425,7 +474,7 @@
       timer = setTimeout(function () { reject(new Error('Rankings timed out.')); }, 8000);
     })]).then(function (data) {
       if (!data || !Array.isArray(data.rows)) throw new Error('Rankings unavailable.');
-      if (expected !== lineupKey() || busy || scoreBusy) throw new Error('Lineup changed.');
+      if (expected !== lineupKey() || busy || scoreBusy || errBusy) throw new Error('Lineup changed.');
       var ratings = Object.create(null);
       data.rows.forEach(function (p) { if (Number.isFinite(p.elo)) ratings[p.id] = p.elo; });
       roundLoading = false;

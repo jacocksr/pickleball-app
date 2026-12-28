@@ -262,3 +262,51 @@ test('ranked mode balances courts significantly while retaining every player and
   const normal=run(false), balanced=run(true);
   assert.ok(balanced<normal*0.5,JSON.stringify({normal,balanced}));
 });
+
+test('restart begins a fresh six-player cycle, preserves preferences and logged data, and persists', () => {
+  const open = session(6, 17);
+  let P = open();
+  P.setRanked(true);
+  const ratings = {1:1700,2:1600,3:1100,4:1050,5:950,6:900};
+  for(let i=0;i<8;i++) P.nextRound(false, ratings);
+  assert.ok(Object.keys(P.state().rotation.partners).length > 0);
+  const old = P.state().round;
+  old.matches[0].winner = 'a';
+  const logged = {id: old.matches[0].id, winner:'a', score_a:11, score_b:7};
+  P.state().games.push(logged);
+  const lineup = JSON.stringify(P.state().here);
+  const next = P.restartRotation(ratings);
+  assert.notEqual(next.id,old.id);
+  assert.equal(next.ranked,true);
+  assert.equal(JSON.stringify(P.state().here),lineup);
+  assert.equal(new Set(allIds(next)).size,6);
+  assert.ok(Object.values(P.state().rotation).every(x=>Object.keys(x).length===0));
+  assert.equal(JSON.stringify(P.state().games),JSON.stringify([logged]));
+  P = open();
+  assert.equal(P.state().round.id,next.id);
+  assert.ok(Object.values(P.state().rotation).every(x=>Object.keys(x).length===0));
+  assert.equal(JSON.stringify(P.state().games),JSON.stringify([logged]));
+  P.nextRound(false, ratings);
+  const partners={}, foes={};
+  accumulate(partners,pairs(next)); accumulate(foes,opponents(next));
+  assert.deepEqual({...P.state().rotation.partners},partners);
+  assert.deepEqual({...P.state().rotation.opponents},foes);
+});
+
+test('restart of an unplayed limited-court round does not charge extra waits or drop roster', () => {
+  const P=session(7)();
+  P.setCourts(1);
+  P.nextRound();
+  P.nextRound();
+  const snapshot=P.state().snap;
+  P.restartRotation();
+  assert.equal(P.courts(),1);
+  assert.equal(JSON.stringify(P.state().snap),JSON.stringify(snapshot));
+  assert.equal(Object.values(P.state().sits).reduce((sum,n)=>sum+n,0),6);
+  assert.equal(P.here().length,7);
+  assert.ok(Object.values(P.state().rotation).every(x=>Object.keys(x).length===0));
+  for(let id=3;id<=7;id++)P.setHere(id,false);
+  const before=JSON.stringify(P.state());
+  assert.equal(P.restartRotation(),null);
+  assert.equal(JSON.stringify(P.state()),before);
+});

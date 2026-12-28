@@ -476,6 +476,19 @@
     return r;
   }
 
+  /* A fresh pairing cycle is independent of today's roster and logged games.
+     Undo only provisional waiting counts for an unplayed round, as Re-deal does.
+     Do not record the old matchups into the new cycle. */
+  function restartRotation(ratings) {
+    if (here().length < MIN) return null;
+    if (S.round && !hasResults() && S.snap) {
+      S.sits = copy(S.snap.sits); S.streak = copy(S.snap.streak); S.rank = copy(S.snap.rank);
+    }
+    S.rotation = blankRotation();
+    S.round = null;
+    return nextRound(true, ratings);
+  }
+
   /* ---------- Manual changes ---------- */
   function locate(id) {
     var r = S.round, i, j, s, k, sides = ['a', 'b'];
@@ -755,7 +768,7 @@
     here: here, away: away, addPlayer: addPlayer, setHere: setHere, clearToday: clearToday, removePlayer: removePlayer, renamePlayer: renamePlayer, resetLocal: resetLocal,
     courts: courts, setCourts: setCourts, twoOne: twoOne, setTwoOne: setTwoOne, canTwoOne: canTwoOne,
     ranked: ranked, setRanked: setRanked,
-    plan: plan, nextRound: nextRound, redeal: redeal, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
+    plan: plan, nextRound: nextRound, redeal: redeal, restartRotation: restartRotation, swap: swap, hasResults: hasResults, stale: stale, buildRound: nextRound,
     playerStats: playerStats, errorTypes: ERROR_TYPES, errorType: errorType, errors: function () { return S.errors; }, errorsOpen: function () { return S.errorsOpen; },
     addError: addError, setErrorType: setErrorType, deleteError: deleteError, errorsToday: errorsToday,
     setWinner: setWinner, deleteGame: deleteGame, flipGame: flipGame, canEdit: canEdit, stats: stats, statsGames: statsGames, statsRange: statsRange, statsErrors: statsErrors,
