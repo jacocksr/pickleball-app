@@ -16,6 +16,7 @@
   /* One welcome per server-verified grant. The acknowledgement lives in D1;
      a local receipt covers reloads during a temporary network failure. */
   var welcome = $('admin-welcome'), welcomeGrant = null, displayedGrant = null;
+  var pendingAdminPulse = null, pulseTimer = null;
   var welcomeRequest = null, welcomeRequestPlayer = null, welcomeSeen = new Set(), welcomeSaving = new Set();
   var welcomeTemplate = $('admin-permissions-template');
   $('admin-welcome-list').append(welcomeTemplate.content.cloneNode(true));
@@ -43,13 +44,35 @@
     displayedGrant = null;
     if (welcome.open) welcome.close();
   }
-  function dismissWelcome() {
+  // The grant pulse waits until the Profile badge is actually visible. It
+  // is armed by dismissing the verified welcome, never by a periodic refresh.
+  function playAdminPulse() {
+    var badge = $('profile-admin-badge');
+    if (!pendingAdminPulse || !data || !data.signedIn || !data.player ||
+      !data.administrator || data.player.id !== pendingAdminPulse.player) return;
+    if (badge.hidden || $('view-profile').hidden || document.hidden || document.querySelector('dialog[open]')) return;
+    pendingAdminPulse = null;
+    if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    clearTimeout(pulseTimer);
+    badge.classList.remove('admin-grant-pulse');
+    void badge.offsetWidth;
+    badge.classList.add('admin-grant-pulse');
+    pulseTimer = setTimeout(function () { badge.classList.remove('admin-grant-pulse'); }, 1400);
+  }
+  function clearAdminPulse() {
+    pendingAdminPulse = null;
+    clearTimeout(pulseTimer);
+    $('profile-admin-badge').classList.remove('admin-grant-pulse');
+  }
+  function dismissWelcome(deferPulse) {
     var grant = displayedGrant;
     if (!grant) return;
+    if (data && data.player && data.administrator) pendingAdminPulse = { grant: grant, player: data.player.id };
     welcomeSeen.add(grant);
     try { localStorage.setItem(receiptKey(grant), '1'); } catch (e) {}
     closeWelcome();
     saveWelcome(grant);
+    if (deferPulse !== true) requestAnimationFrame(playAdminPulse);
   }
   function maybeOpenWelcome() {
     if (!welcomeGrant || !data || !data.signedIn || !data.player || !data.administrator || welcome.open || document.hidden || accountBusy) return;
@@ -94,7 +117,7 @@
   $('admin-welcome-done').onclick = dismissWelcome;
   welcome.addEventListener('cancel', function (e) { e.preventDefault(); dismissWelcome(); });
   $('admin-welcome-tools').onclick = function () {
-    dismissWelcome();
+    dismissWelcome(true);
     var guide = $('admin-permissions-guide');
     guide.open = true;
     function reveal() {
@@ -113,7 +136,7 @@
   // show it once the interaction finishes. The regular light poll also
   // handles role grants/revocations while the user stays on the same tab.
   document.addEventListener('focusout', function () { setTimeout(maybeOpenWelcome, 0); });
-  document.addEventListener('close', function (event) { if (event.target !== welcome) setTimeout(maybeOpenWelcome, 0); }, true);
+  document.addEventListener('close', function (event) { if (event.target !== welcome) { setTimeout(maybeOpenWelcome, 0); requestAnimationFrame(playAdminPulse); } }, true);
   setInterval(checkWelcome, 30000);
 
   function readInvite() {
@@ -154,7 +177,10 @@
   var paintIdentity = window.PB.identity.paint;
   function renderIdentity(player) {
     show('profile-linked', player);
-    show('profile-admin-badge', !!(player && data && data.administrator));
+    var administrator = !!(player && data && data.administrator);
+    show('profile-admin-badge', administrator);
+    if (!administrator || (pendingAdminPulse && player.id !== pendingAdminPulse.player)) clearAdminPulse();
+    else if (pendingAdminPulse) requestAnimationFrame(playAdminPulse);
     show('profile-edit-toggle', player);
     show('account-header', !player);
     show('account-description', !player);
@@ -332,7 +358,7 @@
     }).catch(function (err) { status('account-status', err.message, true); }).finally(function () { setBusy(false); });
   });
   $('account-sign-out').addEventListener('click', function () {
-    welcomeGrant = null; closeWelcome();
+    welcomeGrant = null; closeWelcome(); clearAdminPulse();
     if (accountBusy) return;
     setBusy(true);
     ++revision;

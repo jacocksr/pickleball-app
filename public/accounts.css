@@ -547,8 +547,32 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 
 /* Registration and administrator roles share the simple account card styling. */
 /* Administrator status is independent of the player's chosen accent and Linked badge. */
-.profile-admin-badge{flex:none;font-size:.72rem;font-weight:750;padding:.22rem .5rem;border-radius:999px;border:1px solid #82a9d0;color:#245a8f;background:#edf5fd}
-[data-theme=dark] .profile-admin-badge{border-color:#568bbb;color:#a7d5ff;background:#203a50}
+.profile-admin-badge{position:relative;display:inline-flex;align-items:center;gap:.27rem;flex:none;font-size:.72rem;font-weight:750;line-height:1.35;padding:.22rem .5rem;border-radius:999px;border:1px solid #82a9d0;color:#245a8f;background:#edf5fd;--admin-halo:#318bd2;--admin-illume:#1768af}
+[data-theme=dark] .profile-admin-badge{border-color:#568bbb;color:#a7d5ff;background:#203a50;--admin-halo:#88d4ff;--admin-illume:#d5efff}
+.profile-admin-badge[hidden]{display:none!important}
+.admin-badge-shield.ico{width:14px;height:14px;stroke-width:2;animation:admin-shield-glow 5s ease-in-out infinite}
+.admin-badge-halo{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);overflow:visible;pointer-events:none}
+.admin-halo-trace{width:calc(100% - 1px);height:calc(100% - 1px);fill:none;stroke:var(--admin-halo);stroke-width:1.65;stroke-linecap:round;stroke-dasharray:11 89;stroke-dashoffset:0;opacity:0;filter:drop-shadow(0 0 2px var(--admin-halo));animation:admin-halo-trace 5s linear infinite}
+/* A short light traces the border, then rests for the rest of the cycle. */
+@keyframes admin-halo-trace{
+  0%{opacity:0;stroke-dashoffset:0}
+  5%{opacity:.82;stroke-dashoffset:-8}
+  29%{opacity:.82;stroke-dashoffset:-92}
+  34%,100%{opacity:0;stroke-dashoffset:-100}
+}
+@keyframes admin-shield-glow{
+  0%,19%,38%,100%{color:inherit;filter:none}
+  29%{color:var(--admin-illume);filter:drop-shadow(0 0 2px var(--admin-halo))}
+}
+@keyframes admin-grant-pulse{
+  0%,100%{box-shadow:0 0 0 0 transparent}
+  32%{box-shadow:0 0 0 2px color-mix(in srgb,var(--admin-halo) 40%,transparent),0 0 14px color-mix(in srgb,var(--admin-halo) 58%,transparent)}
+}
+.profile-admin-badge.admin-grant-pulse:not([hidden]){animation:admin-grant-pulse 1.3s ease-out both}
+@media(prefers-reduced-motion:reduce){
+  .admin-badge-halo{display:none}
+  .admin-badge-shield,.admin-halo-trace,.profile-admin-badge.admin-grant-pulse{animation:none!important}
+}
 .registration-admin-panel,.admin-role-manager{border:1px solid var(--line);border-radius:16px;background:var(--head);padding:.85rem;margin:0 0 .8rem}
 .registration-admin-panel h3,.admin-role-manager h3{font-size:1rem;margin:0 0 .35rem;color:var(--text)}
 .registration-admin-panel .hint,.admin-role-manager .hint{margin:.25rem 0 .65rem;line-height:1.4}
