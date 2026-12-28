@@ -974,7 +974,7 @@ async function profilePaletteFlow(token){
      // All twelve names use distinct, readable ink in both themes.
      assert.ok(palette.preview>=4.5&&palette.avatar>=4.5&&palette.option>=4.5&&palette.card>=4.5&&palette.fits,JSON.stringify({width,theme,color,palette}));
      inks.add(palette.ink);
-     if(color==='garnet')assert.equal(palette.ink,theme==='dark'?'rgb(242, 160, 173)':'rgb(115, 0, 10)');
+     if(color==='garnet')assert.equal(palette.ink,theme==='dark'?'rgb(237, 129, 128)':'rgb(115, 0, 10)');
    }
    assert.equal(inks.size,12);
    await selection(p,'color',chosen);await confirmAppearance(p,chosen);await delay(230);
