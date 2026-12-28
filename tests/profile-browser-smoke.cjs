@@ -966,7 +966,7 @@ async function aboutGuide(){
  const tileSelector='label:has(input[value="preset:gc-smash-animated"])';
  // Browsing the gallery shows one portrait per character and no animation requests.
  const groups=await p.locator(groupSelector).count();
- assert.ok(groups>=6);
+ assert.ok(groups>=9);
  assert.equal(await smashTrigger.count(),1);
  assert.equal(await p.locator('#profile-preset-variants').count(),0);
  assert.equal(await p.locator('#profile-preset-choices input[value="preset:gc-smash"]').count(),0);
@@ -976,7 +976,10 @@ async function aboutGuide(){
    ['Do You Even Dink?!','dyed','dyed-animated'],
    ['In a Pickle','in-a-pickle-animated-still','in-a-pickle-animated'],
    ['Smashquatch','smashsquatch-animated-still','smashsquatch-animated'],
-   ['Net Magnet','tiger-netmag-animated-still','tiger-netmag-animated']
+   ['Net Magnet','tiger-netmag-animated-still','tiger-netmag-animated'],
+   ['Brick Wall','brick-wall-animated-still','brick-wall-animated'],
+   ['Nasty Nelson','nasty-nelson-animated-still','nasty-nelson-animated'],
+   ['One More Game!','skeleton-animated-still','skeleton-animated']
  ]){
    const trigger=p.locator(groupSelector).filter({hasText:title});
    assert.equal(await trigger.count(),1);
@@ -987,6 +990,16 @@ async function aboutGuide(){
    await selection(p,'avatar','preset:'+still);
    await p.waitForFunction(id=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith(id+'.webp'),still);
    assert.equal(await trigger.locator('small').textContent(),'Still');
+   if(['Brick Wall','Nasty Nelson','One More Game!'].includes(title)){
+     await selection(p,'avatar','preset:'+motion);
+     await p.waitForFunction(id=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith(id+'.gif'),motion);
+     assert.equal(await trigger.locator('small').textContent(),'Animated');
+     // Real server allowlist and public projection accept both variants.
+     for(const id of [still,motion]){
+       await api('/api/account/profile',{action:'update',name:'Richard Fixture',appearance:{avatar:'preset:'+id,font:'dink',color:'mint'}},{cookie:token});
+       assert.equal((await api('/api/data')).players.find(player=>player.id===1).appearance.avatar,'preset:'+id);
+     }
+   }
    assert.equal(await p.locator('#profile-preset-variants .profile-preset-motion').count(),1);
    await checkOverflow(p,title);
    await click(p,'#profile-preset-variants .profile-preset-done');
@@ -1046,6 +1059,7 @@ async function aboutGuide(){
  assert.equal(motionOff.requests.filter(url=>url.endsWith('.gif')).length,0);
  await motionOff.c.close();
  console.log('PASS saved avatar on another browser with Reduce Motion uses the still poster');
+ if(process.argv.includes('--avatars-only')){await u.c.close();assert.deepEqual(errors,[]);return;}
 
  await route(p,'stats','#board .stats-identity');await p.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"]')?.dataset.color==='garnet');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats.png')});
