@@ -546,9 +546,12 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 @media(prefers-reduced-motion:reduce){.profile-onboard-choice,.profile-onboard-chevron{transition:none}}
 
 /* Registration and administrator roles share the simple account card styling. */
+/* Shared sapphire palette for role identity, access welcome and admin tools.
+   Keep neutral site surfaces and semantic red for destructive actions. */
+:root{--admin-blue-ink:#245a8f;--admin-blue-soft:#edf5fd;--admin-blue-edge:#82a9d0;--admin-blue-line:#c8daec;--admin-blue-panel:#f3f7fc;--admin-blue-solid:#245a8f;--admin-blue-solid2:#2d6fa6;--admin-blue-on-solid:#fff;--admin-blue-light:#318bd2;--admin-blue-illume:#1768af}
+[data-theme=dark]{--admin-blue-ink:#a7d5ff;--admin-blue-soft:#203a50;--admin-blue-edge:#568bbb;--admin-blue-line:#395b75;--admin-blue-panel:#1a303f;--admin-blue-solid:#7bbef0;--admin-blue-solid2:#65a9dd;--admin-blue-on-solid:#142c43;--admin-blue-light:#88d4ff;--admin-blue-illume:#d5efff}
 /* Administrator status is independent of the player's chosen accent and Linked badge. */
-.profile-admin-badge{position:relative;display:inline-flex;align-items:center;gap:.27rem;flex:none;font-size:.72rem;font-weight:750;line-height:1.35;padding:.22rem .5rem;border-radius:999px;border:1px solid #82a9d0;color:#245a8f;background:#edf5fd;--admin-halo:#318bd2;--admin-illume:#1768af}
-[data-theme=dark] .profile-admin-badge{border-color:#568bbb;color:#a7d5ff;background:#203a50;--admin-halo:#88d4ff;--admin-illume:#d5efff}
+.profile-admin-badge{position:relative;display:inline-flex;align-items:center;gap:.27rem;flex:none;font-size:.72rem;font-weight:750;line-height:1.35;padding:.22rem .5rem;border-radius:999px;border:1px solid var(--admin-blue-edge);color:var(--admin-blue-ink);background:var(--admin-blue-soft);--admin-halo:var(--admin-blue-light);--admin-illume:var(--admin-blue-illume)}
 .profile-admin-badge[hidden]{display:none!important}
 .admin-badge-shield.ico{width:14px;height:14px;stroke-width:2;animation:admin-shield-glow 5s ease-in-out infinite}
 .admin-badge-halo{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);overflow:visible;pointer-events:none;border-radius:999px;animation:admin-halo-breathe 5s ease-in-out infinite}
@@ -688,43 +691,75 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 }
 
 /* Grant welcome and permanent guide share the same compact visual vocabulary. */
-.admin-guide{margin:.8rem 0 1rem;border:1px solid var(--line);border-radius:17px;background:var(--head);overflow:visible}
+.admin-guide{margin:.8rem 0 1rem;border:1px solid var(--admin-blue-line);border-radius:17px;background:var(--admin-blue-panel);overflow:visible}
 .admin-guide>summary{display:flex;align-items:center;gap:.65rem;padding:.7rem .8rem;cursor:pointer;list-style:none;border-radius:17px;min-height:54px;color:var(--navy);transition:background .2s}
 .admin-guide>summary::-webkit-details-marker{display:none}
-.admin-guide>summary:hover{background:var(--brand-soft)}
-.admin-guide>summary:focus-visible{outline:3px solid var(--brand);outline-offset:2px}
+.admin-guide>summary:hover{background:var(--admin-blue-soft)}
+.admin-guide>summary:focus-visible{outline:3px solid var(--admin-blue-ink);outline-offset:2px}
 .admin-guide>summary>span:nth-child(2){flex:1;min-width:0;display:grid;gap:2px}
 .admin-guide>summary strong{font-size:.94rem;line-height:1.25}
 .admin-guide>summary small{color:var(--muted);font-size:.76rem;font-weight:500}
-.admin-guide-mark,.admin-capability-icon{display:grid;place-items:center;background:var(--brand-soft);color:var(--ok);border-radius:11px;width:36px;height:36px;flex:none}
+.admin-guide-mark,.admin-capability-icon{display:grid;place-items:center;background:var(--admin-blue-soft);color:var(--admin-blue-ink);border-radius:11px;width:36px;height:36px;flex:none}
 .admin-guide-mark .ico,.admin-capability-icon .ico{width:21px;height:21px}
-.admin-guide-chevron{font-size:1.4rem;font-weight:700;color:var(--ok);line-height:1;transition:transform .24s var(--ease)}
+.admin-guide-chevron{font-size:1.4rem;font-weight:700;color:var(--admin-blue-ink);line-height:1;transition:transform .24s var(--ease)}
 .admin-guide[open] .admin-guide-chevron{transform:rotate(180deg)}
 .admin-guide-content{padding:0 .8rem .8rem}
 .admin-guide[open] .admin-guide-content{animation:account-in .24s var(--ease) both}
 .admin-capabilities{display:grid;gap:.55rem;list-style:none;margin:0;padding:0}
-.admin-capabilities li{display:flex;align-items:flex-start;gap:.65rem;min-width:0;border:1px solid var(--line);border-radius:13px;padding:.65rem;background:var(--card)}
+.admin-capabilities li{display:flex;align-items:flex-start;gap:.65rem;min-width:0;border:1px solid var(--admin-blue-line);border-radius:13px;padding:.65rem;background:var(--card)}
 .admin-capabilities li>div{min-width:0;flex:1}
 .admin-capabilities strong{display:block;font-size:.94rem;color:var(--navy);line-height:1.25}
 .admin-capabilities p{margin:.17rem 0 .24rem;font-size:.83rem;line-height:1.38;color:var(--text)}
-.admin-capabilities small{display:block;font-size:.72rem;font-weight:650;line-height:1.3;color:var(--ok)}
-.admin-guide-note{display:flex;align-items:flex-start;gap:.5rem;padding:.65rem .75rem;margin:.7rem 0 0;border-radius:12px;background:var(--brand-soft);color:var(--ok)}
+.admin-capabilities small{display:block;font-size:.72rem;font-weight:650;line-height:1.3;color:var(--admin-blue-ink)}
+.admin-guide-note{display:flex;align-items:flex-start;gap:.5rem;padding:.65rem .75rem;margin:.7rem 0 0;border-radius:12px;background:var(--admin-blue-soft);color:var(--admin-blue-ink)}
 .admin-guide-note .ico{width:18px;height:18px;margin-top:2px}
 .admin-guide-note p{margin:0;font-size:.78rem;line-height:1.4;color:var(--text)}
-.admin-guide-note strong{color:var(--ok)}
+.admin-guide-note strong{color:var(--admin-blue-ink)}
 .admin-welcome.stat-report{width:min(38rem,calc(100% - 24px));max-height:min(48rem,calc(100% - 24px - var(--safe-top) - env(safe-area-inset-bottom,0px)));overflow:hidden}
 .admin-welcome-shell{display:flex;flex-direction:column;max-height:min(48rem,calc(100dvh - 28px - var(--safe-top) - env(safe-area-inset-bottom,0px)))}
-.admin-welcome-header{display:flex;align-items:center;gap:.65rem;padding:14px 16px;background:linear-gradient(135deg,var(--brand-soft),var(--card));border-bottom:1px solid var(--line);flex:none}
-.admin-welcome-emblem{display:grid;place-items:center;width:46px;height:46px;border:1px solid var(--brand);border-radius:16px;color:var(--ok);background:var(--brand-soft);flex:none}
+.admin-welcome-header{display:flex;align-items:center;gap:.65rem;padding:14px 16px;background:linear-gradient(135deg,var(--admin-blue-soft),var(--card));border-bottom:1px solid var(--admin-blue-line);flex:none}
+.admin-welcome-emblem{display:grid;place-items:center;width:46px;height:46px;border:1px solid var(--admin-blue-edge);border-radius:16px;color:var(--admin-blue-ink);background:var(--admin-blue-soft);flex:none}
 .admin-welcome-emblem .ico{width:30px;height:30px}
 .admin-welcome-header>div{min-width:0;flex:1}
 .admin-welcome-header h2{font-size:clamp(1.1rem,4.4vw,1.55rem);line-height:1.18;color:var(--navy)}
-.admin-welcome-header h2 span{color:var(--ok)}
+.admin-welcome-header h2 span{color:var(--admin-blue-ink)}
 .admin-welcome-close.btn{font-size:1.4rem;line-height:1;width:44px;height:44px;flex:none;border-radius:50%;padding:0}
 .admin-welcome-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:14px 16px}
 .admin-welcome-scroll>p{margin:0 0 .7rem;font-size:.9rem;line-height:1.45;color:var(--muted)}
-.admin-welcome-footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.55rem;padding:12px 16px 14px;border-top:1px solid var(--line);background:var(--card);flex:none}
+.admin-welcome-footer{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:.55rem;padding:12px 16px 14px;border-top:1px solid var(--admin-blue-line);background:var(--card);flex:none}
 .admin-welcome-footer .btn{border-radius:999px;min-height:44px;padding:.55rem .6rem;font-size:.88rem;white-space:normal}
 @media(min-width:600px){.admin-welcome .admin-capabilities{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:355px){.admin-welcome-header,.admin-welcome-scroll,.admin-welcome-footer{padding-inline:12px}.admin-welcome-emblem{width:38px;height:38px;border-radius:12px}.admin-welcome-emblem .ico{width:25px;height:25px}.admin-capabilities li{padding:.55rem}}
 @media(prefers-reduced-motion:reduce){.admin-guide-chevron,.admin-guide>summary{transition:none}.admin-guide[open] .admin-guide-content{animation:none}.admin-welcome[open]{animation:none}}
+
+/* Sapphire role areas, not a global theme override. */
+.account-administrator{border-color:var(--admin-blue-edge)}
+.account-administrator>.card-head h2{color:var(--admin-blue-ink)}
+.admin-area-mark{display:grid;place-items:center;width:38px;height:38px;flex:none;border-radius:13px;background:var(--admin-blue-soft);color:var(--admin-blue-ink);border:1px solid var(--admin-blue-line)}
+.admin-area-mark .ico{width:25px;height:25px}
+.account-administrator .registration-admin-panel,.account-administrator .admin-role-manager,.account-administrator .account-review-row{background:var(--admin-blue-panel);border-color:var(--admin-blue-line)}
+.account-administrator .account-admin,.account-administrator #registration-history,.account-administrator .registration-history-row,.account-administrator .account-inline-panel,.account-administrator .tickets,.account-administrator .ticket{border-color:var(--admin-blue-line)}
+.account-administrator .registration-admin-panel h3,.account-administrator .admin-role-manager h3,.account-administrator .account-review-head h3,.account-administrator .tickets .card-head h2{color:var(--admin-blue-ink)}
+.account-administrator #account-invites>summary,.account-administrator #registration-history>summary,.account-administrator .account-count{color:var(--admin-blue-ink)}
+.account-administrator #account-invites>summary,.account-administrator .account-count{background:var(--admin-blue-soft);border-color:var(--admin-blue-line)}
+.account-administrator input:not([type=file]),.account-administrator select{border-color:var(--admin-blue-line)}
+.account-administrator .btn:not(.primary):not(.danger),.admin-welcome .btn:not(.primary){background:var(--card);color:var(--admin-blue-ink);border-color:var(--admin-blue-line)}
+.account-administrator .btn:not(.primary):not(.danger):hover,.admin-welcome .btn:not(.primary):hover{background:var(--admin-blue-soft);border-color:var(--admin-blue-edge)}
+.account-administrator .registration-mode .btn[aria-pressed=true],.account-administrator .registration-mode .btn[aria-pressed=true]:hover{background:var(--admin-blue-soft);color:var(--admin-blue-ink);border-color:var(--admin-blue-edge);box-shadow:inset 0 0 0 1px var(--admin-blue-edge)}
+.account-administrator .btn.primary,.admin-welcome .btn.primary{background:linear-gradient(135deg,var(--admin-blue-solid),var(--admin-blue-solid2));color:var(--admin-blue-on-solid);border-color:transparent}
+.account-administrator .btn:focus-visible,.admin-welcome .btn:focus-visible,.account-administrator #account-invites>summary:focus-visible,.account-administrator #registration-history>summary:focus-visible{outline-color:var(--admin-blue-ink)}
+.admin-welcome.stat-report{border-color:var(--admin-blue-edge)}
+.admin-welcome .stat-report-kicker{color:var(--admin-blue-ink)}
+.admin-guide>summary strong{color:var(--admin-blue-ink)}
+
+/* Dark role surfaces use cool charcoal/slate instead of the surrounding
+   green-tinted cards. Scoped tokens preserve the rest of the app, including
+   the ordinary Profile, Feed and Play surfaces and semantic success/error ink. */
+[data-theme=dark] .account-administrator,[data-theme=dark] .admin-welcome{
+  --card:#1c2b37;--head:#14212a;--page:#172630;--input:#111e27;
+  --text:#eaf1f6;--navy:#eaf1f6;--muted:#aabac8;
+  --admin-blue-panel:#182630;
+  background:#18252f;
+}
+[data-theme=dark] .admin-welcome-header{background:linear-gradient(135deg,var(--admin-blue-soft),#18252f)}
+[data-theme=dark] .admin-welcome-footer{background:#18252f}
