@@ -3,7 +3,7 @@ import { social, tournamentSocialKey } from './social.js';
 import { leagueStandings } from './league.js';
 import { accounts } from './accounts.js';
 import { isAdmin, isPasswordAdmin, isPlayerAdmin, isGrantedPlayer, REGISTRATION_SCHEMA, ADMIN_ROLE_SCHEMA } from './admin-access.js';
-import { PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, publicAppearance, sharedPhotoBytes } from './profile-style.js';
+import { PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_ACCENT_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, publicAppearance, sharedPhotoBytes } from './profile-style.js';
 
 const VERSION = 'dink-1.0.0';
 const MAX_PLAYERS = 500;
@@ -16,7 +16,7 @@ const CSP = `default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inl
 const HIDDEN = ['/src', '/wrangler', '/package', '/readme', '/.'];
 const SCHEMA = [
   ...SOCIAL_SCHEMA,
-  PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, REGISTRATION_SCHEMA, ADMIN_ROLE_SCHEMA,
+  PROFILE_STYLE_SCHEMA, PROFILE_STYLE_V2_SCHEMA, PROFILE_ACCENT_SCHEMA, PROFILE_PHOTO_SHARING_SCHEMA, REGISTRATION_SCHEMA, ADMIN_ROLE_SCHEMA,
   `CREATE TABLE IF NOT EXISTS players(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, name_key TEXT NOT NULL UNIQUE, created_at INTEGER NOT NULL, deleted_at INTEGER)`,
   `CREATE TABLE IF NOT EXISTS games(id TEXT PRIMARY KEY, ts INTEGER NOT NULL, type TEXT NOT NULL CHECK(type IN ('doubles','singles')), winner TEXT NOT NULL CHECK(winner IN ('a','b')), creator_hash TEXT NOT NULL, created_at INTEGER NOT NULL, updated_at INTEGER, edited_by TEXT, deleted_at INTEGER, score_a INTEGER, score_b INTEGER)`,
   `CREATE TABLE IF NOT EXISTS game_players(game_id TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('a','b')), player_id INTEGER NOT NULL, name TEXT NOT NULL, PRIMARY KEY(game_id, side, player_id))`,
@@ -326,10 +326,11 @@ async function readData(db, req, env) {
   const hasLinks = !!await db.prepare("SELECT 1 AS present FROM sqlite_master WHERE type='table' AND name='player_account_links'").first();
   const roster = hasLinks
     ? `SELECT p.id,p.name,l.workos_user_id IS NOT NULL AS nameLocked,
-        COALESCE(v.avatar,o.avatar) AS avatar,COALESCE(v.font,o.font) AS font,COALESCE(v.color,o.color) AS color,
+        COALESCE(v.avatar,o.avatar) AS avatar,COALESCE(v.font,o.font) AS font,COALESCE(a.color,v.color,o.color) AS color,
         CASE WHEN v.avatar='photo' AND s.player_id IS NOT NULL THEN v.updated_at END AS photoRevision
         FROM players p LEFT JOIN player_account_links l ON l.player_id=p.id AND l.workos_user_id IS NOT NULL
         LEFT JOIN player_profile_styles_v2 v ON v.workos_user_id=l.workos_user_id AND v.player_id=p.id
+        LEFT JOIN player_profile_accent_colors a ON a.workos_user_id=v.workos_user_id AND a.player_id=v.player_id
         LEFT JOIN player_profile_styles o ON o.workos_user_id=l.workos_user_id AND o.player_id=p.id
         LEFT JOIN player_profile_photo_sharing s ON s.workos_user_id=l.workos_user_id AND s.player_id=p.id
         WHERE p.deleted_at IS NULL ORDER BY p.name COLLATE NOCASE`

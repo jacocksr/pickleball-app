@@ -2,7 +2,7 @@
   'use strict';
   var P = window.PB.store, catalog = null, request = null;
   var avatars = ['initials','ball','trophy','player','photo'];
-  var fonts = ['dink','sport','classic'], colors = ['mint','blue','gold','plum','coral','slate','garnet'];
+  var fonts = ['dink','sport','classic'], colors = ['mint','blue','gold','plum','coral','slate','garnet','teal','indigo','orange','lime','rose'];
   function isPreset(value) { return typeof value === 'string' && /^preset:[a-z0-9][a-z0-9-]{0,39}$/.test(value); }
   function appearanceOf(value, privatePhoto) {
     value = value || {};

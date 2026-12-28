@@ -23,6 +23,14 @@ export const PROFILE_STYLE_V2_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profil
   updated_at INTEGER NOT NULL,
   CHECK ((avatar='photo' AND photo IS NOT NULL AND length(photo)<=80000) OR (avatar<>'photo' AND photo IS NULL))
 )`;
+// Extra accents extend the existing appearance record without replacing its
+// constrained table or duplicating private photo data.
+export const PROFILE_ACCENT_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_accent_colors (
+  workos_user_id TEXT PRIMARY KEY,
+  player_id INTEGER NOT NULL,
+  color TEXT NOT NULL CHECK(color IN ('teal','indigo','orange','lime','rose'))
+)`;
+export const EXTENDED_ACCENTS = Object.freeze({teal:'mint',indigo:'plum',orange:'gold',lime:'mint',rose:'coral'});
 export const PROFILE_PHOTO_SHARING_SCHEMA = `CREATE TABLE IF NOT EXISTS player_profile_photo_sharing (
   workos_user_id TEXT PRIMARY KEY,
   player_id INTEGER NOT NULL
@@ -30,7 +38,7 @@ export const PROFILE_PHOTO_SHARING_SCHEMA = `CREATE TABLE IF NOT EXISTS player_p
 export const DEFAULT_APPEARANCE = Object.freeze({ avatar: 'initials', font: 'dink', color: 'mint', photo: null });
 const AVATARS = new Set(['initials','ball','trophy','player','photo']);
 const FONTS = new Set(['dink','sport','classic']);
-const COLORS = new Set(['mint','blue','gold','plum','coral','slate','garnet']);
+const COLORS = new Set(['mint','blue','gold','plum','coral','slate','garnet',...Object.keys(EXTENDED_ACCENTS)]);
 const SLUG = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const PRESETS = new Set((Array.isArray(avatarCatalog) ? avatarCatalog : []).filter(item => item && typeof item.id === 'string' && SLUG.test(item.id) &&
   typeof item.label === 'string' && item.label.trim().length > 0 && item.label.length <= 40).map(item => item.id));
@@ -82,7 +90,10 @@ export function validateAppearance(value, need, presets = PRESETS) {
 }
 
 export async function readAppearance(db, workosUserId, playerId) {
-  const current = await db.prepare('SELECT avatar,font,color,photo FROM player_profile_styles_v2 WHERE workos_user_id=? AND player_id=?')
+  const current = await db.prepare(`SELECT v.avatar,v.font,COALESCE(a.color,v.color) AS color,v.photo
+    FROM player_profile_styles_v2 v LEFT JOIN player_profile_accent_colors a
+      ON a.workos_user_id=v.workos_user_id AND a.player_id=v.player_id
+    WHERE v.workos_user_id=? AND v.player_id=?`)
     .bind(workosUserId, playerId).first();
   // Keep old profiles readable until each owner saves their appearance again.
   const row = current || await db.prepare('SELECT avatar,font,color,photo FROM player_profile_styles WHERE workos_user_id=? AND player_id=?')

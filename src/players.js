@@ -1,4 +1,5 @@
 import { isAdmin } from './admin-access.js';
+import { EXTENDED_ACCENTS } from './profile-style.js';
 const SEC = { 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'strict-origin-when-cross-origin', 'X-Frame-Options': 'DENY' };
 const RENAMES_PER_HOUR = 10;
 const SCHEMA = [
@@ -112,17 +113,25 @@ export async function renamePlayer(request, env, b, owner = null, appearance = n
       .bind(Date.now(), actor, 'rename-player', null, JSON.stringify({ id, from: row.name, to: name }), id, name, ...args)
   );
   const appearanceIndex = statements.length;
+  const extendedAccent = appearance && Object.hasOwn(EXTENDED_ACCENTS, appearance.color);
   if (appearance) statements.push(
     db.prepare(`INSERT INTO player_profile_styles_v2(workos_user_id,player_id,avatar,font,color,photo,updated_at)
       SELECT ?,?,?,?,?,?,? WHERE ${check}
       ON CONFLICT(workos_user_id) DO UPDATE SET player_id=excluded.player_id,avatar=excluded.avatar,font=excluded.font,
         color=excluded.color,photo=excluded.photo,updated_at=excluded.updated_at`)
-      .bind(owner.workosUserId, id, appearance.avatar, appearance.font, appearance.color, appearance.photo, Date.now(), id, name, ...args),
+      .bind(owner.workosUserId, id, appearance.avatar, appearance.font, extendedAccent ? EXTENDED_ACCENTS[appearance.color] : appearance.color, appearance.photo, Date.now(), id, name, ...args),
     // Once this account saves in the new table, its legacy row is redundant.
     // Retire it within the same transaction to avoid retaining another copy
     // of a photo the owner might have just removed.
     db.prepare('DELETE FROM player_profile_styles WHERE workos_user_id=? AND EXISTS (SELECT 1 FROM player_profile_styles_v2 v WHERE v.workos_user_id=? AND v.player_id=?) AND ' + check)
       .bind(owner.workosUserId, owner.workosUserId, id, id, name, ...args),
+    // Store only extended colors, keyed to the very same owner and player.
+    // Saving an original palette removes the override atomically.
+    extendedAccent
+      ? db.prepare(`INSERT INTO player_profile_accent_colors(workos_user_id,player_id,color) SELECT ?,?,? WHERE ${check}
+          ON CONFLICT(workos_user_id) DO UPDATE SET player_id=excluded.player_id,color=excluded.color`)
+          .bind(owner.workosUserId, id, appearance.color, id, name, ...args)
+      : db.prepare('DELETE FROM player_profile_accent_colors WHERE workos_user_id=? AND ' + check).bind(owner.workosUserId, id, name, ...args),
     appearance.sharePhoto
       ? db.prepare(`INSERT INTO player_profile_photo_sharing(workos_user_id,player_id) SELECT ?,? WHERE ${check}
           ON CONFLICT(workos_user_id) DO UPDATE SET player_id=excluded.player_id`).bind(owner.workosUserId, id, id, name, ...args)
