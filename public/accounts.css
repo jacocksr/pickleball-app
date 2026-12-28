@@ -551,18 +551,21 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 [data-theme=dark] .profile-admin-badge{border-color:#568bbb;color:#a7d5ff;background:#203a50;--admin-halo:#88d4ff;--admin-illume:#d5efff}
 .profile-admin-badge[hidden]{display:none!important}
 .admin-badge-shield.ico{width:14px;height:14px;stroke-width:2;animation:admin-shield-glow 5s ease-in-out infinite}
-.admin-badge-halo{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);overflow:visible;pointer-events:none}
-.admin-halo-trace{width:calc(100% - 1px);height:calc(100% - 1px);fill:none;stroke:var(--admin-halo);stroke-width:1.65;stroke-linecap:round;stroke-dasharray:11 89;stroke-dashoffset:0;opacity:0;filter:drop-shadow(0 0 2px var(--admin-halo));animation:admin-halo-trace 5s linear infinite}
-/* A short light traces the border, then rests for the rest of the cycle. */
+.admin-badge-halo{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);overflow:visible;pointer-events:none;border-radius:999px;animation:admin-halo-breathe 5s ease-in-out infinite}
+.admin-halo-trace{width:calc(100% - 1px);height:calc(100% - 1px);fill:none;stroke:var(--admin-halo);stroke-width:1.65;stroke-linecap:round;stroke-dasharray:11 89;stroke-dashoffset:0;opacity:.62;filter:drop-shadow(0 0 2px var(--admin-halo));animation:admin-halo-trace 5s linear infinite}
+/* Seamless sapphire orbit with a gentle, continuous breathing glow. */
 @keyframes admin-halo-trace{
-  0%{opacity:0;stroke-dashoffset:0}
-  5%{opacity:.82;stroke-dashoffset:-8}
-  29%{opacity:.82;stroke-dashoffset:-92}
-  34%,100%{opacity:0;stroke-dashoffset:-100}
+  0%{opacity:.62;stroke-dashoffset:0}
+  50%{opacity:.9;stroke-dashoffset:-50}
+  100%{opacity:.62;stroke-dashoffset:-100}
 }
 @keyframes admin-shield-glow{
-  0%,19%,38%,100%{color:inherit;filter:none}
-  29%{color:var(--admin-illume);filter:drop-shadow(0 0 2px var(--admin-halo))}
+  0%,100%{color:inherit;filter:drop-shadow(0 0 0 transparent)}
+  50%{color:var(--admin-illume);filter:drop-shadow(0 0 2px var(--admin-halo))}
+}
+@keyframes admin-halo-breathe{
+  0%,100%{box-shadow:0 0 3px color-mix(in srgb,var(--admin-halo) 16%,transparent)}
+  50%{box-shadow:0 0 8px color-mix(in srgb,var(--admin-halo) 36%,transparent)}
 }
 @keyframes admin-grant-pulse{
   0%,100%{box-shadow:0 0 0 0 transparent}
@@ -570,7 +573,7 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 }
 .profile-admin-badge.admin-grant-pulse:not([hidden]){animation:admin-grant-pulse 1.3s ease-out both}
 @media(prefers-reduced-motion:reduce){
-  .admin-badge-halo{display:none}
+  .admin-badge-halo{display:none;animation:none!important}
   .admin-badge-shield,.admin-halo-trace,.profile-admin-badge.admin-grant-pulse{animation:none!important}
 }
 .registration-admin-panel,.admin-role-manager{border:1px solid var(--line);border-radius:16px;background:var(--head);padding:.85rem;margin:0 0 .8rem}
