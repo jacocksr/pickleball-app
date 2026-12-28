@@ -392,6 +392,28 @@ test('WorkOS account pilot: opt-in, verified identity, one-use roster claims, an
   assert.ok(!JSON.stringify(sqlite.prepare('SELECT * FROM audit').all()).includes(image));
   const otherSession = await login('user_ava', 'AVA@example.net');
   assert.deepEqual((await gives(200, account, null, { cookie: otherSession })).appearance, style);
+  // New palette storage extends (rather than recreates) the v2 schema.
+  const accentMigration = readFileSync(join(__dirname, '../migrations/0012_profile_accent_colors.sql'), 'utf8');
+  sqlite.exec(accentMigration);sqlite.exec(accentMigration);
+  const accents = {teal:'mint',indigo:'plum',orange:'gold',lime:'mint',rose:'coral'};
+  await gives(400, profile, {...update,appearance:{...style,color:'unlisted'}},{cookie:ava});
+  await gives(403, profile, {...update,appearance:{...style,color:'rose'}},{cookie:wrong});
+  for(const [color,fallback] of Object.entries(accents)){
+    const appearance={...style,color,sharePhoto:true};
+    await gives(200,profile,{...update,appearance},{cookie:ava});
+    assert.deepEqual((await gives(200,account,null,{cookie:otherSession})).appearance,appearance);
+    const publicStyle=(await gives(200,'/api/data')).players.find(p=>p.id===1).appearance;
+    assert.equal(publicStyle.color,color);assert.equal(publicStyle.avatar,'photo');assert.equal(publicStyle.photo,undefined);
+    assert.equal(sqlite.prepare('SELECT color FROM player_profile_styles_v2 WHERE workos_user_id=?').get('user_ava').color,fallback);
+    assert.equal(sqlite.prepare('SELECT color FROM player_profile_accent_colors WHERE workos_user_id=?').get('user_ava').color,color);
+  }
+  const deletedWithAccent=await gives(200,profile,{action:'delete-photo'},{cookie:ava});
+  assert.equal(deletedWithAccent.appearance.color,'rose');
+  assert.equal(deletedWithAccent.appearance.photo,null);
+  assert.equal((await req('/api/player-avatar?player=1')).status,404);
+  await gives(200,profile,update,{cookie:ava});
+  assert.equal(sqlite.prepare('SELECT color FROM player_profile_accent_colors WHERE workos_user_id=?').get('user_ava'),undefined);
+  assert.deepEqual((await gives(200,account,null,{cookie:ava})).appearance,style);
   const withoutPhoto = { avatar: 'ball', font: 'sport', color: 'blue', photo: null };
   const combined = await gives(200, profile, { action: 'update', name: 'Ava Ace', appearance: withoutPhoto }, { cookie: ava });
   assert.equal(combined.player.name, 'Ava Ace');

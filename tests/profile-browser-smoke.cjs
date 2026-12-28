@@ -682,9 +682,41 @@ async function pickupRotation(){
    await click(p,'#shuffle');
    await p.waitForFunction(id=>window.PB.store.state().round?.id!==id,after.round.id);
    assert.equal(JSON.stringify((await state()).rotation),rotation,'ranked re-deals do not consume pairings');
+   const oldRound=(await state()).round.id;
+   await click(p,'#restartRotation');await visible(p,'#restartRotationYes');
+   await click(p,'#restartRotationNo');
+   assert.equal((await state()).round.id,oldRound);
+   assert.equal(JSON.stringify((await state()).rotation),rotation);
+   await click(p,'#restartRotation');
+   v.failed.push('/api/league');
+   await click(p,'#restartRotationYes');
+   await textHas(p,'#rankedStatus','Could not load rankings');
+   assert.equal((await state()).round.id,oldRound);
+   assert.equal(JSON.stringify((await state()).rotation),rotation);
+   v.failed.splice(v.failed.indexOf('/api/league'),1);
+   await click(p,'#restartRotationYes');
+   await p.waitForFunction(id=>window.PB.store.state().round?.id!==id,oldRound);
+   assert.ok(Object.values((await state()).rotation).every(x=>Object.keys(x).length===0));
+   assert.equal((await state()).round.ranked,true);
+   assert.equal(Object.keys((await state()).here).length,8);
    await p.reload();await visible(p,'#rankedShuffle');assert.equal(await p.locator('#rankedCb').isChecked(),true);
    await p.locator('#rankedCb').uncheck();
    await click(p,'#shuffle');assert.equal((await state()).round.ranked,false);
+   // A real fixture game survives a variety-first restart. No server write
+   // should be issued by the reset itself.
+   const match=(await state()).round.matches[0];
+   await click(p,'#play-match-0-a');
+   await p.waitForFunction(id=>window.PB.store.state().games.some(g=>g.id===id),match.id);
+   await p.waitForFunction(()=>document.querySelector('#play-match-0-a')?.getAttribute('aria-pressed')==='true');
+   const games=JSON.stringify((await state()).games);
+   const already=(await state()).round.id;
+   await click(p,'#restartRotation');await visible(p,'#restartRotationYes');
+   await checkOverflow(p,'restart confirmation '+width);
+   await click(p,'#restartRotationYes');
+   await p.waitForFunction(id=>window.PB.store.state().round?.id!==id,already);
+   assert.equal(JSON.stringify((await state()).games),games);
+   assert.equal((await state()).round.ranked,false);
+   assert.ok(Object.values((await state()).rotation).every(x=>Object.keys(x).length===0));
    await checkOverflow(p,'ranked toggle '+width);
    if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('#rankedShuffle').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'ranked-'+width+'.png')});
    await v.c.close();
@@ -910,6 +942,60 @@ async function aboutGuide(){
  }
 }
 
+async function profilePaletteFlow(token){
+ const colors=['mint','blue','gold','plum','coral','slate','garnet','teal','indigo','orange','lime','rose'];
+ await api('/api/account/profile',{action:'claim-roster',playerId:1,confirm:true},{cookie:token});
+ await api('/api/account/profile',{action:'update',name:'Richard Fixture',appearance:{avatar:'initials',font:'dink',color:'garnet'}},{cookie:token});
+ for(const [width,theme,chosen] of [[320,'light','teal'],[390,'dark','garnet'],[430,'light','orange'],[1280,'dark','rose']]){
+   const v=await context(width,theme,token),p=v.page;
+   await p.goto(origin+'/#profile');await visible(p,'#profile-linked');await click(p,'#profile-edit-toggle');
+   assert.equal(await p.locator('input[name="profile-color-choice"]').count(),12);
+   const inks=new Set();
+   for(const color of colors){
+     await selection(p,'color',color);await confirmAppearance(p,color);
+     await p.waitForFunction(()=>{
+       const el=document.querySelector('#profile-preview'),name=el.querySelector('.profile-name');
+       const ctx=document.createElement('canvas').getContext('2d');
+       ctx.fillStyle=getComputedStyle(el).getPropertyValue('--profile-ink').trim();const target=ctx.fillStyle;
+       ctx.fillStyle=getComputedStyle(name).color;return ctx.fillStyle===target;
+     });
+     await delay(100);
+     const palette=await p.evaluate(()=>{
+       const preview=document.querySelector('#profile-preview'),name=preview.querySelector('.profile-name'),avatar=preview.querySelector('.profile-avatar');
+       const picked=document.querySelector('input[name="profile-color-choice"]:checked').nextElementSibling;
+       const contrast=(a,b)=>{
+         const lum=s=>(s.match(/[\d.]+/g)||[]).slice(0,3).map(Number).map(x=>x/255).map(x=>x<=.04045?x/12.92:((x+.055)/1.055)**2.4).reduce((sum,x,i)=>sum+x*[.2126,.7152,.0722][i],0);
+         const x=lum(a),y=lum(b);return (Math.max(x,y)+.05)/(Math.min(x,y)+.05);
+       };
+       const cs=getComputedStyle(name),ink=cs.color,root=getComputedStyle(preview),a=getComputedStyle(avatar),o=getComputedStyle(picked);
+       const card=getComputedStyle(document.querySelector('#account-card')).backgroundColor;
+       return {ink,preview:contrast(ink,root.backgroundColor),avatar:contrast(a.color,a.backgroundColor),option:contrast(o.color,o.backgroundColor),card:contrast(ink,card),fits:picked.scrollWidth<=picked.clientWidth+1};
+     });
+     // All twelve names use distinct, readable ink in both themes.
+     assert.ok(palette.preview>=4.5&&palette.avatar>=4.5&&palette.option>=4.5&&palette.card>=4.5&&palette.fits,JSON.stringify({width,theme,color,palette}));
+     inks.add(palette.ink);
+     if(color==='garnet')assert.equal(palette.ink,theme==='dark'?'rgb(242, 160, 173)':'rgb(115, 0, 10)');
+   }
+   assert.equal(inks.size,12);
+   await selection(p,'color',chosen);await confirmAppearance(p,chosen);await delay(230);
+   const previewInk=await p.locator('#profile-preview .profile-name').evaluate(el=>getComputedStyle(el).color);
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('.profile-color-choices').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'palettes-'+width+'.png')});
+   await click(p,'#profile-edit-save');
+   await p.waitForFunction(c=>document.querySelector('#profile-linked').dataset.color===c&&document.querySelector('#profile-edit-toggle').getAttribute('aria-expanded')==='false',chosen);
+   assert.equal((await api('/api/data')).players.find(x=>x.id===1).appearance.color,chosen);
+   await delay(250);assert.equal(await p.locator('#profile-linked-name').evaluate(el=>getComputedStyle(el).color),previewInk);
+   await p.reload();await visible(p,'#profile-linked');await p.waitForFunction(c=>document.querySelector('#profile-linked').dataset.color===c,chosen);
+   await route(p,'stats','#board .stats-identity');const identity=p.locator('#board [data-identity-player="1"]');
+   await identity.waitFor({state:'visible'});assert.equal(await identity.getAttribute('data-color'),chosen);
+   assert.equal(await identity.locator('.profile-name').evaluate(el=>getComputedStyle(el).color),previewInk);
+   await route(p,'play','#regulars button');const player=p.locator('#regulars [data-identity-player="1"]');
+   assert.equal(await player.getAttribute('data-color'),chosen);
+   assert.equal(await player.locator('.profile-name').evaluate(el=>getComputedStyle(el).color),previewInk);
+   await checkOverflow(p,'profile palette '+width);await v.c.close();
+   console.log('PASS twelve profile accents, contrast, save, reload, Stats and Play',width,theme);
+ }
+}
+
 (async()=>{
  worker=(await import(pathToFileURL(path.join(root,'src/entry.js')).href)).default;
  // Initialize guest-only runtime, then explicitly apply all six account files twice.
@@ -926,6 +1012,7 @@ async function aboutGuide(){
    const sp=(await import(process.env.DINK_SERVERLESS_CHROMIUM_PATH || '@sparticuz/chromium')).default;
    browser=await chromium.launch({executablePath:await sp.executablePath(),args:sp.args,headless:true});
  } else browser=await chromium.launch({headless:true});
+ if(process.argv.includes('--palettes-only')){await profilePaletteFlow(token);assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--dock-only')){await dockRootNavigation();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--feed-only')){await feedNavigation();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--about-only')){await aboutGuide();assert.deepEqual(errors,[]);return;}
@@ -966,7 +1053,7 @@ async function aboutGuide(){
  const tileSelector='label:has(input[value="preset:gc-smash-animated"])';
  // Browsing the gallery shows one portrait per character and no animation requests.
  const groups=await p.locator(groupSelector).count();
- assert.ok(groups>=6);
+ assert.ok(groups>=9);
  assert.equal(await smashTrigger.count(),1);
  assert.equal(await p.locator('#profile-preset-variants').count(),0);
  assert.equal(await p.locator('#profile-preset-choices input[value="preset:gc-smash"]').count(),0);
@@ -976,7 +1063,10 @@ async function aboutGuide(){
    ['Do You Even Dink?!','dyed','dyed-animated'],
    ['In a Pickle','in-a-pickle-animated-still','in-a-pickle-animated'],
    ['Smashquatch','smashsquatch-animated-still','smashsquatch-animated'],
-   ['Net Magnet','tiger-netmag-animated-still','tiger-netmag-animated']
+   ['Net Magnet','tiger-netmag-animated-still','tiger-netmag-animated'],
+   ['Brick Wall','brick-wall-animated-still','brick-wall-animated'],
+   ['Nasty Nelson','nasty-nelson-animated-still','nasty-nelson-animated'],
+   ['One More Game!','skeleton-animated-still','skeleton-animated']
  ]){
    const trigger=p.locator(groupSelector).filter({hasText:title});
    assert.equal(await trigger.count(),1);
@@ -987,6 +1077,16 @@ async function aboutGuide(){
    await selection(p,'avatar','preset:'+still);
    await p.waitForFunction(id=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith(id+'.webp'),still);
    assert.equal(await trigger.locator('small').textContent(),'Still');
+   if(['Brick Wall','Nasty Nelson','One More Game!'].includes(title)){
+     await selection(p,'avatar','preset:'+motion);
+     await p.waitForFunction(id=>document.querySelector('#profile-preview-avatar img')?.currentSrc.endsWith(id+'.gif'),motion);
+     assert.equal(await trigger.locator('small').textContent(),'Animated');
+     // Real server allowlist and public projection accept both variants.
+     for(const id of [still,motion]){
+       await api('/api/account/profile',{action:'update',name:'Richard Fixture',appearance:{avatar:'preset:'+id,font:'dink',color:'mint'}},{cookie:token});
+       assert.equal((await api('/api/data')).players.find(player=>player.id===1).appearance.avatar,'preset:'+id);
+     }
+   }
    assert.equal(await p.locator('#profile-preset-variants .profile-preset-motion').count(),1);
    await checkOverflow(p,title);
    await click(p,'#profile-preset-variants .profile-preset-done');
@@ -1046,6 +1146,7 @@ async function aboutGuide(){
  assert.equal(motionOff.requests.filter(url=>url.endsWith('.gif')).length,0);
  await motionOff.c.close();
  console.log('PASS saved avatar on another browser with Reduce Motion uses the still poster');
+ if(process.argv.includes('--avatars-only')){await u.c.close();assert.deepEqual(errors,[]);return;}
 
  await route(p,'stats','#board .stats-identity');await p.waitForFunction(()=>document.querySelector('#board [data-identity-player="1"]')?.dataset.color==='garnet');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'stats.png')});

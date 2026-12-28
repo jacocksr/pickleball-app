@@ -218,7 +218,9 @@
 .profile-avatar-choices,.profile-font-choices,.profile-color-choices{display:grid;gap:.4rem}
 .profile-avatar-choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,4.6rem),1fr))}
 .profile-font-choices{grid-template-columns:repeat(3,minmax(0,1fr))}
-.profile-color-choices{grid-template-columns:repeat(auto-fit,minmax(min(100%,5.35rem),1fr))}
+.profile-color-choices{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media(max-width:400px){.profile-color-choices{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(min-width:700px){.profile-color-choices{grid-template-columns:repeat(6,minmax(0,1fr))}}
 .profile-choice{position:relative;min-width:0;cursor:pointer}
 .profile-choice input{
   position:absolute;width:1px;height:1px;padding:0;margin:0;opacity:0;clip-path:inset(50%);
@@ -234,7 +236,8 @@
 .profile-choice input:focus-visible+span,.profile-photo-tile:focus-visible>span{outline:2px solid var(--brand);outline-offset:2px}
 .profile-choice input:disabled+span{opacity:.5;cursor:not-allowed}
 .profile-choice:active>span{transform:scale(.98)}
-.profile-color-option>span{flex-direction:row;min-height:42px;gap:.4rem}
+.profile-color-option>span{flex-direction:row;min-height:44px;gap:.35rem;color:var(--profile-ink)}
+.profile-color-option input:checked+span{color:var(--profile-ink);background:var(--profile-tint);border-color:var(--profile-edge);box-shadow:inset 0 0 0 1px var(--profile-edge)}
 .profile-color-dot{width:18px;height:18px;border-radius:50%;background:var(--profile-dot);border:1px solid var(--profile-edge);flex:none}
 .profile-photo-actions{display:flex;align-items:center;flex-wrap:wrap;margin:.6rem 0}
 .profile-photo-actions .ico{width:17px;height:17px;vertical-align:middle;margin-right:.3rem}
@@ -249,8 +252,19 @@
 /* Garnet is deliberately deeper and less orange than Coral. */
 :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#f6ece8;--profile-ink:#73000a;--profile-edge:#73000a;--profile-dot:#73000a}
 /* True Gamecock garnet stays on the avatar and swatch; shaded garnet surrounds it. */
-[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#3c0005;--profile-ink:#fff2e3;--profile-edge:#922b35}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=garnet]{--profile-tint:#3c0005;--profile-ink:#f2a0ad;--profile-edge:#922b35}
 [data-theme=dark] .profile-identity[data-color=garnet] .profile-avatar{background:#73000a}
+/* Extra hues have contrast-safe ink on both neutral cards and their own tinted surface. */
+:is(.profile-identity,.profile-color-option)[data-color=teal]{--profile-tint:#def4ef;--profile-ink:#08655f;--profile-edge:#168b81;--profile-dot:#119b91}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=teal]{--profile-tint:#173a37;--profile-ink:#76ddd4;--profile-edge:#43bab0}
+:is(.profile-identity,.profile-color-option)[data-color=indigo]{--profile-tint:#eeedff;--profile-ink:#4338a0;--profile-edge:#6b65c9;--profile-dot:#6665cb}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=indigo]{--profile-tint:#272b4a;--profile-ink:#b0b9ff;--profile-edge:#858ceb}
+:is(.profile-identity,.profile-color-option)[data-color=orange]{--profile-tint:#fff0df;--profile-ink:#9a4710;--profile-edge:#c16b24;--profile-dot:#d76a22}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=orange]{--profile-tint:#3e2b1c;--profile-ink:#ffba75;--profile-edge:#ed963e}
+:is(.profile-identity,.profile-color-option)[data-color=lime]{--profile-tint:#eff5d9;--profile-ink:#53660c;--profile-edge:#788f1d;--profile-dot:#9bba34}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=lime]{--profile-tint:#2c3b18;--profile-ink:#c9e77b;--profile-edge:#a5c54d}
+:is(.profile-identity,.profile-color-option)[data-color=rose]{--profile-tint:#f9e5f1;--profile-ink:#a12e74;--profile-edge:#ba5191;--profile-dot:#cb5a9e}
+[data-theme=dark] :is(.profile-identity,.profile-color-option)[data-color=rose]{--profile-tint:#3f2538;--profile-ink:#f3a6df;--profile-edge:#da7bbf}
 .profile-preset-library{margin:.75rem 0}
 .profile-preset-heading{font-size:.8rem;font-weight:700;color:var(--muted);margin:0 0 .4rem}
 .profile-preset-choices{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,4.6rem),1fr));gap:.4rem}
@@ -310,6 +324,8 @@ td.name .plink .profile-name{white-space:normal;overflow:visible;text-overflow:c
 .stat-report-entry .player-identity .profile-avatar{color:var(--profile-ink);font-size:.78rem}
 .profile-preset-option picture{display:grid;place-items:center}
 .tp-champion-name .player-identity .profile-name{color:inherit}
+#view-tournament .tp-team.primary .player-identity .profile-name{color:#fff}
+#view-tournament .tp-team.primary .player-identity.identity-customized .profile-name{color:color-mix(in srgb,var(--profile-dot) 15%,white)}
 /* Keep the identity column legible even on very narrow phones. The
    responsive statistics table fits the available page width. */
 td.name{min-width:122px;white-space:normal}

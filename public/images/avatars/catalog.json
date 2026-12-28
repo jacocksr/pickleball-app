@@ -10,5 +10,11 @@
   {"id":"smashsquatch-animated-still","label":"Smashquatch"},
   {"id":"smashsquatch-animated","label":"Smashquatch","format":"gif","animated":true},
   {"id":"tiger-netmag-animated-still","label":"Net Magnet"},
-  {"id":"tiger-netmag-animated","label":"Net Magnet","format":"gif","animated":true}
+  {"id":"tiger-netmag-animated","label":"Net Magnet","format":"gif","animated":true},
+  {"id":"brick-wall-animated-still","label":"Brick Wall"},
+  {"id":"brick-wall-animated","label":"Brick Wall","format":"gif","animated":true},
+  {"id":"nasty-nelson-animated-still","label":"Nasty Nelson"},
+  {"id":"nasty-nelson-animated","label":"Nasty Nelson","format":"gif","animated":true},
+  {"id":"skeleton-animated-still","label":"One More Game!"},
+  {"id":"skeleton-animated","label":"One More Game!","format":"gif","animated":true}
 ]

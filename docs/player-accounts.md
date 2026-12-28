@@ -68,6 +68,16 @@ save writes the v2 preference and retires only the redundant v1 row in one
 transaction, with no roster or result changes.
 [0007_player_profile_photo_sharing.sql](../migrations/0007_player_profile_photo_sharing.sql)
 adds a separate opt-in consent table; existing uploads remain private.
+[0012_profile_accent_colors.sql](../migrations/0012_profile_accent_colors.sql)
+adds five additional accent choices (Teal, Indigo, Orange, Lime, and Rose)
+to the seven original choices. The Worker creates the one small additive table
+idempotently; it can also be applied explicitly before deploying. Extended
+accents are stored beside the existing v2 style in the same guarded update;
+v2 retains a compatible color for older builds. No existing style or photo rows
+are rewritten during migration. All twelve accents use theme-specific readable
+name colors; Garnet retains the Gamecock #73000A swatch and avatar background
+with lighter garnet-tinted text in dark mode.
+
 
 ### Animated photo codec maintenance
 
