@@ -546,7 +546,9 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 @media(prefers-reduced-motion:reduce){.profile-onboard-choice,.profile-onboard-chevron{transition:none}}
 
 /* Registration and administrator roles share the simple account card styling. */
-.profile-admin-badge{flex:none;font-size:.72rem;font-weight:750;padding:.22rem .5rem;border-radius:999px;border:1px solid var(--ok);color:var(--ok);background:var(--brand-soft)}
+/* Administrator status is independent of the player's chosen accent and Linked badge. */
+.profile-admin-badge{flex:none;font-size:.72rem;font-weight:750;padding:.22rem .5rem;border-radius:999px;border:1px solid #82a9d0;color:#245a8f;background:#edf5fd}
+[data-theme=dark] .profile-admin-badge{border-color:#568bbb;color:#a7d5ff;background:#203a50}
 .registration-admin-panel,.admin-role-manager{border:1px solid var(--line);border-radius:16px;background:var(--head);padding:.85rem;margin:0 0 .8rem}
 .registration-admin-panel h3,.admin-role-manager h3{font-size:1rem;margin:0 0 .35rem;color:var(--text)}
 .registration-admin-panel .hint,.admin-role-manager .hint{margin:.25rem 0 .65rem;line-height:1.4}
