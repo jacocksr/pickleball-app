@@ -564,6 +564,19 @@ async function adminWelcomeFlow(admin){
    await route(p,'profile','#profile-admin-badge');
    const badge=p.locator('#profile-admin-badge');
    assert.equal(await badge.innerText(),'Administrator');
+   // Profile identity has a dedicated left-aligned status row, not spaced-out badges.
+   const statusLayout=await badge.evaluate(el=>{
+     const row=el.parentElement, linked=row.querySelector('.profile-linked-badge'),
+       name=document.querySelector('#profile-linked-name'), a=linked.getBoundingClientRect(),
+       b=el.getBoundingClientRect(), r=row.getBoundingClientRect(), n=name.getBoundingClientRect();
+     // Layout offsets exclude the intentional entrance animation transform.
+     const sameRow=Math.abs(linked.offsetTop+linked.offsetHeight/2-el.offsetTop-el.offsetHeight/2)<2;
+     return {group:row.classList.contains('profile-status-badges'),start:Math.abs(a.left-r.left)<1&&Math.abs(r.left-n.left)<1,
+       below:a.top>=n.bottom,inside:b.right<=r.right+1,sameRow,
+       adjacent:sameRow?b.left-a.right>0&&b.left-a.right<=10:Math.abs(b.left-r.left)<1&&el.offsetTop>=linked.offsetTop+linked.offsetHeight};
+   });
+   assert.ok(statusLayout.group&&statusLayout.start&&statusLayout.below&&statusLayout.inside&&statusLayout.adjacent,JSON.stringify(statusLayout));
+   if(width>=390)assert.ok(statusLayout.sameRow,'badges share a compact row at standard phone and desktop widths');
    assert.equal(await badge.locator('.admin-badge-shield').getAttribute('aria-hidden'),'true');
    const colors=await badge.evaluate(el=>({color:getComputedStyle(el).color,background:getComputedStyle(el).backgroundColor,
      halo:getComputedStyle(el.querySelector('.admin-badge-halo')).animationDuration,
