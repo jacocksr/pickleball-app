@@ -510,10 +510,14 @@ async function adminWelcomeFlow(admin){
      const css=s=>getComputedStyle(el.querySelector(s));
      return {heading:css('h2 span').color,icon:css('.admin-welcome-emblem').color,
        surface:css('.admin-welcome-emblem').backgroundColor,guide:css('.admin-capability-icon').backgroundColor,
+       dialog:getComputedStyle(el).backgroundColor,card:css('.admin-capabilities li').backgroundColor,footer:css('.admin-welcome-footer').backgroundColor,
        paths:css('.admin-capabilities small').color,button:css('#admin-welcome-done').backgroundImage};
    });
    assert.equal(welcomeTheme.heading,sapphire);assert.equal(welcomeTheme.icon,sapphire);assert.equal(welcomeTheme.surface,sapphireSoft);
    assert.equal(welcomeTheme.guide,sapphireSoft);assert.equal(welcomeTheme.paths,sapphire);
+   assert.equal(welcomeTheme.dialog,theme==='dark'?'rgb(24, 37, 47)':'rgb(255, 255, 255)');
+   assert.equal(welcomeTheme.card,theme==='dark'?'rgb(28, 43, 55)':'rgb(255, 255, 255)');
+   assert.equal(welcomeTheme.footer,welcomeTheme.dialog);
    assert.ok(welcomeTheme.button.includes(theme==='dark'?'123, 190, 240':'36, 90, 143'),welcomeTheme.button);
 
    const geometry=await p.locator('#admin-welcome').evaluate(el=>{
@@ -543,10 +547,12 @@ async function adminWelcomeFlow(admin){
        const css=s=>getComputedStyle(el.querySelector(s));
        return {header:css(':scope > .card-head h2').color,mark:css('.admin-area-mark').backgroundColor,
          guide:css('.admin-guide-mark').backgroundColor,mode:css('.registration-mode .btn[aria-pressed=true]').color,
+         card:getComputedStyle(el).backgroundColor,guideSurface:css('.admin-guide').backgroundColor,capability:css('.admin-capabilities li').backgroundColor,root:getComputedStyle(document.documentElement).getPropertyValue('--card').trim(),
          danger:css('#account-admin-unlink').color};
      });
      assert.equal(toolsTheme.header,sapphire);assert.equal(toolsTheme.mark,sapphireSoft);assert.equal(toolsTheme.guide,sapphireSoft);assert.equal(toolsTheme.mode,sapphire);
      assert.equal(toolsTheme.danger,'rgb(255, 138, 128)');
+     assert.equal(toolsTheme.card,'rgb(24, 37, 47)');assert.equal(toolsTheme.guideSurface,'rgb(24, 38, 48)');assert.equal(toolsTheme.capability,'rgb(28, 43, 55)');assert.equal(toolsTheme.root,'#1d2b24','non-admin surfaces stay green');
 
      if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('#admin-permissions-guide').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin-guide-'+width+'.png')});
    }else{

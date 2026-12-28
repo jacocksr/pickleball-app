@@ -751,3 +751,15 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .admin-welcome.stat-report{border-color:var(--admin-blue-edge)}
 .admin-welcome .stat-report-kicker{color:var(--admin-blue-ink)}
 .admin-guide>summary strong{color:var(--admin-blue-ink)}
+
+/* Dark role surfaces use cool charcoal/slate instead of the surrounding
+   green-tinted cards. Scoped tokens preserve the rest of the app, including
+   the ordinary Profile, Feed and Play surfaces and semantic success/error ink. */
+[data-theme=dark] .account-administrator,[data-theme=dark] .admin-welcome{
+  --card:#1c2b37;--head:#14212a;--page:#172630;--input:#111e27;
+  --text:#eaf1f6;--navy:#eaf1f6;--muted:#aabac8;
+  --admin-blue-panel:#182630;
+  background:#18252f;
+}
+[data-theme=dark] .admin-welcome-header{background:linear-gradient(135deg,var(--admin-blue-soft),#18252f)}
+[data-theme=dark] .admin-welcome-footer{background:#18252f}
