@@ -552,22 +552,11 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .profile-admin-badge[hidden]{display:none!important}
 .admin-badge-shield.ico{width:14px;height:14px;stroke-width:2;animation:admin-shield-glow 5s ease-in-out infinite}
 .admin-badge-halo{position:absolute;inset:-1px;width:calc(100% + 2px);height:calc(100% + 2px);overflow:visible;pointer-events:none;border-radius:999px;animation:admin-halo-breathe 5s ease-in-out infinite}
-/* Layer a wider, faint bloom behind the feathered light core. Both dashes
-   follow the same perimeter with their midpoints aligned. */
-.admin-halo-trace,.admin-halo-bloom{width:calc(100% - 1px);height:calc(100% - 1px);fill:none;stroke:var(--admin-halo);stroke-linecap:round}
-.admin-halo-bloom{stroke-width:2.6;stroke-dasharray:19 81;stroke-dashoffset:4;opacity:.25;filter:blur(1.65px);animation:admin-halo-bloom 5s linear infinite}
-.admin-halo-trace{stroke-width:1.95;stroke-dasharray:11 89;stroke-dashoffset:0;opacity:.76;filter:blur(.85px);animation:admin-halo-trace 5s linear infinite}
-/* Seamless sapphire orbit with a gentle, continuous breathing glow. */
-@keyframes admin-halo-trace{
-  0%{opacity:.76;stroke-dashoffset:0}
-  50%{opacity:1;stroke-dashoffset:-50}
-  100%{opacity:.76;stroke-dashoffset:-100}
-}
-@keyframes admin-halo-bloom{
-  0%{opacity:.25;stroke-dashoffset:4}
-  50%{opacity:.40;stroke-dashoffset:-46}
-  100%{opacity:.25;stroke-dashoffset:-96}
-}
+/* One continuous radial light falls to zero at both edges. No dashes,
+   overlapping strokes, or hard endpoints. The gradient center travels
+   along the actual measured rounded rectangle in accounts.js. */
+.admin-halo-trace{width:calc(100% - 1px);height:calc(100% - 1px);fill:none;stroke-width:2.1;filter:blur(.35px)}
+#admin-halo-light stop{stop-color:var(--admin-halo)}
 @keyframes admin-shield-glow{
   0%,100%{color:inherit;filter:drop-shadow(0 0 0 transparent)}
   50%{color:var(--admin-illume);filter:drop-shadow(0 0 2px var(--admin-halo))}
@@ -583,7 +572,7 @@ td.name .plink .profile-name{overflow-wrap:break-word}
 .profile-admin-badge.admin-grant-pulse:not([hidden]){animation:admin-grant-pulse 1.3s ease-out both}
 @media(prefers-reduced-motion:reduce){
   .admin-badge-halo{display:none;animation:none!important}
-  .admin-badge-shield,.admin-halo-trace,.admin-halo-bloom,.profile-admin-badge.admin-grant-pulse{animation:none!important}
+  .admin-badge-shield,.admin-halo-trace,.profile-admin-badge.admin-grant-pulse{animation:none!important}
 }
 .registration-admin-panel,.admin-role-manager{border:1px solid var(--line);border-radius:16px;background:var(--head);padding:.85rem;margin:0 0 .8rem}
 .registration-admin-panel h3,.admin-role-manager h3{font-size:1rem;margin:0 0 .35rem;color:var(--text)}

@@ -44,6 +44,51 @@
     displayedGrant = null;
     if (welcome.open) welcome.close();
   }
+  // Rather than animate a dashed line, move one radial gradient around the
+  // measured pill perimeter. Its opacity falls smoothly to zero in both
+  // directions; no hard ends or separate faint leading/trailing segments.
+  var haloBadge = $('profile-admin-badge');
+  var haloPath = haloBadge.querySelector('.admin-halo-trace');
+  var haloLight = $('admin-halo-light');
+  var haloMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  var haloFrame = 0, haloLength = 0, haloInView = !window.IntersectionObserver;
+  function haloVisible() {
+    return haloInView && !haloMotion.matches && !document.hidden &&
+      !haloBadge.hidden && !$('view-profile').hidden;
+  }
+  function haloTick(now) {
+    haloFrame = 0;
+    if (!haloVisible()) return;
+    // A single geometry measurement per size, not a layout read per frame.
+    if (!haloLength) haloLength = haloPath.getTotalLength();
+    if (haloLength > 0) {
+      var point = haloPath.getPointAtLength((now % 5000) / 5000 * haloLength);
+      haloLight.setAttribute('cx', point.x.toFixed(2));
+      haloLight.setAttribute('cy', point.y.toFixed(2));
+    }
+    haloFrame = requestAnimationFrame(haloTick);
+  }
+  function syncAdminHalo() {
+    if (haloVisible()) {
+      if (!haloFrame) { haloLength = 0; haloFrame = requestAnimationFrame(haloTick); }
+    } else if (haloFrame) {
+      cancelAnimationFrame(haloFrame);
+      haloFrame = 0;
+    }
+  }
+  if (window.IntersectionObserver) new IntersectionObserver(function (entries) {
+    haloInView = entries[0].isIntersecting;
+    syncAdminHalo();
+  }).observe(haloBadge);
+  if (window.ResizeObserver) new ResizeObserver(function () {
+    haloLength = 0;
+    syncAdminHalo();
+  }).observe(haloBadge);
+  else window.addEventListener('resize', function () { haloLength = 0; syncAdminHalo(); });
+  if (haloMotion.addEventListener) haloMotion.addEventListener('change', syncAdminHalo);
+  else haloMotion.addListener(syncAdminHalo);
+  document.addEventListener('visibilitychange', syncAdminHalo);
+  window.addEventListener('hashchange', syncAdminHalo);
   // The grant pulse waits until the Profile badge is actually visible. It
   // is armed by dismissing the verified welcome, never by a periodic refresh.
   function playAdminPulse() {
@@ -179,6 +224,7 @@
     show('profile-linked', player);
     var administrator = !!(player && data && data.administrator);
     show('profile-admin-badge', administrator);
+    syncAdminHalo();
     if (!administrator || (pendingAdminPulse && player.id !== pendingAdminPulse.player)) clearAdminPulse();
     else if (pendingAdminPulse) requestAnimationFrame(playAdminPulse);
     show('profile-edit-toggle', player);

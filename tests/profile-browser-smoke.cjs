@@ -538,7 +538,7 @@ async function adminWelcomeFlow(admin){
    assert.equal(await badge.innerText(),'Administrator');
    assert.equal(await badge.locator('.admin-badge-shield').getAttribute('aria-hidden'),'true');
    const colors=await badge.evaluate(el=>({color:getComputedStyle(el).color,background:getComputedStyle(el).backgroundColor,
-     halo:getComputedStyle(el.querySelector('.admin-halo-trace')).animationDuration,
+     halo:getComputedStyle(el.querySelector('.admin-badge-halo')).animationDuration,
      icon:getComputedStyle(el.querySelector('.admin-badge-shield')).animationDuration}));
    assert.equal(colors.color,theme==='dark'?'rgb(167, 213, 255)':'rgb(36, 90, 143)');
    assert.equal(colors.background,theme==='dark'?'rgb(32, 58, 80)':'rgb(237, 245, 253)');
@@ -549,17 +549,28 @@ async function adminWelcomeFlow(admin){
    }else{
      assert.equal(colors.halo,'5s');assert.equal(colors.icon,'5s');
      assert.equal(await badge.evaluate(el=>el.classList.contains('admin-grant-pulse')),true,'new grant pulses on the first visible Profile visit');
-     // Observe real changing stroke positions while still within the same
-     // visible pass, independent of the randomized browser animation phase.
-     await p.waitForFunction(()=>{const el=document.querySelector('.admin-halo-trace');return Number(getComputedStyle(el).opacity)>.5;});
-     const offset=await badge.locator('.admin-halo-trace').evaluate(el=>getComputedStyle(el).strokeDashoffset);
-     await p.waitForFunction(before=>{const el=document.querySelector('.admin-halo-trace'),style=getComputedStyle(el);return Number(style.opacity)>.5&&style.strokeDashoffset!==before;},offset);
+     // A single moving radial gradient must actually change its position.
+     // The stop opacities taper monotonically to transparent, not two dashes.
+     const light=badge.locator('#admin-halo-light');
+     const stops=await light.evaluate(el=>Array.from(el.querySelectorAll('stop'),s=>({opacity:Number(s.getAttribute('stop-opacity')),color:getComputedStyle(s).stopColor})));
+     assert.ok(stops.length>=6&&stops.at(-1).opacity===0&&stops.every((s,i)=>i===0||s.opacity<=stops[i-1].opacity));
+     assert.equal(stops[0].color,theme==='dark'?'rgb(136, 212, 255)':'rgb(49, 139, 210)');
+     assert.equal(await badge.locator('.admin-halo-trace').evaluate(el=>getComputedStyle(el).strokeDasharray),'none');
+     const position=()=>light.evaluate(el=>[el.getAttribute('cx'),el.getAttribute('cy')].join(','));
+     const before=await position();
+     await p.waitForFunction(old=>{const el=document.querySelector('#admin-halo-light');return [el.getAttribute('cx'),el.getAttribute('cy')].join(',')!==old;},before);
      const bounds=await badge.evaluate(el=>{const box=el.getBoundingClientRect(),r=el.querySelector('.admin-halo-trace').getBBox(),svg=el.querySelector('.admin-badge-halo').getBoundingClientRect();return {box:{w:box.width,h:box.height},rect:{w:r.width,h:r.height},contained:svg.left>=box.left-2&&svg.right<=box.right+2};});
      assert.ok(bounds.contained&&Math.abs(bounds.rect.w-bounds.box.w)<4&&Math.abs(bounds.rect.h-bounds.box.h)<4,JSON.stringify(bounds));
-     if(process.env.DINK_SMOKE_SCREENSHOTS)await badge.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin-halo-'+width+'.png')});
      await p.waitForFunction(()=>!document.querySelector('#profile-admin-badge').classList.contains('admin-grant-pulse'));
-     await route(p,'play','#rankedShuffle');await route(p,'profile','#profile-admin-badge');
+     if(process.env.DINK_SMOKE_SCREENSHOTS){
+       await p.waitForFunction(()=>{const g=document.querySelector('#admin-halo-light'),b=document.querySelector('.admin-halo-trace').getBBox();return +g.getAttribute('cy')<2&&Math.abs(+g.getAttribute('cx')-b.width/2)<8;});
+       await badge.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin-halo-'+width+'.png')});
+     }
+     await route(p,'play','#rankedShuffle');const asleep=await position();await delay(200);assert.equal(await position(),asleep,'no animation on hidden Profile tab');
+     await route(p,'profile','#profile-admin-badge');
      assert.equal(await badge.evaluate(el=>el.classList.contains('admin-grant-pulse')),false,'ordinary navigation does not replay the grant pulse');
+     await p.emulateMedia({reducedMotion:'reduce'});await delay(100);const still=await position();await delay(200);assert.equal(await position(),still,'reduced motion stops gradient updates');
+     await p.emulateMedia({reducedMotion:'no-preference'});
    }
    await checkOverflow(p,'admin sapphire badge '+width);
    await p.reload();await visible(p,'#profile-admin-badge');
