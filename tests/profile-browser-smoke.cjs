@@ -485,6 +485,72 @@ async function compactScoreFlow(){
    console.log('PASS automatic pickup score, skip/undo, 10+, and one-line Unpair',width,theme);
  }
 }
+async function adminWelcomeFlow(admin){
+ const player=(await api('/api/players',{name:'Welcome Fixture'})).player;
+ const token=await seedSession('admin-welcome');
+ await api('/api/account/profile',{action:'claim-roster',playerId:player.id,confirm:true},{cookie:token});
+ const adminPath='/api/admin/player-accounts',welcomePath='/api/account/admin-welcome';
+ const linkedAt=sqlite.prepare('SELECT linked_at FROM player_account_links WHERE player_id=?').get(player.id).linked_at;
+ const grant={action:'grant-admin',playerId:player.id,linkedAt};
+ for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[1280,'light',false]]){
+   const v=await context(width,theme,token,reduce),p=v.page;
+   await p.goto(origin+'/#play');await visible(p,'#rankedShuffle');
+   await p.waitForFunction(()=>window.PB.store.state().players.length>0);
+   await p.waitForFunction(()=>window.PB.accounts);
+   await p.waitForFunction(()=>!document.querySelector('#admin-welcome').open);
+   await api(adminPath,grant,{admin});
+   // The regular data refresh path notices an in-session grant even without navigation.
+   await p.evaluate(()=>window.PB.refreshStats());
+   await p.waitForFunction(()=>document.querySelector('#admin-welcome').open,null,{timeout:35000});
+   assert.equal(await p.locator('#admin-welcome .admin-capabilities li').count(),6);
+   assert.equal(await p.locator('#admin-welcome-title').textContent(),'You’re an administrator!');
+   const geometry=await p.locator('#admin-welcome').evaluate(el=>{
+     const r=el.getBoundingClientRect(),footer=el.querySelector('footer').getBoundingClientRect(),close=el.querySelector('#admin-welcome-close').getBoundingClientRect();
+     return {inside:r.left>=0&&r.right<=innerWidth+1&&r.top>=0&&r.bottom<=innerHeight+1,footer:footer.bottom<=r.bottom+1,close:close.right<=r.right+1,duration:getComputedStyle(el).animationDuration};
+   });
+   assert.ok(geometry.inside&&geometry.footer&&geometry.close,JSON.stringify(geometry));
+   if(reduce)assert.equal(geometry.duration,'0s');
+   if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('#admin-welcome').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin-welcome-'+width+'.png')});
+   if(width===320){
+     // A failed dismissal is retained locally and retried on reload.
+     v.failed.push(welcomePath);
+     const before=v.requests.length;
+     await click(p,'#admin-welcome-close');
+     await p.waitForFunction(()=>!document.querySelector('#admin-welcome').open);
+     for(let i=0;i<20&&!v.requests.slice(before).some(x=>new URL(x).pathname===welcomePath);i++)await delay(100);
+     await delay(250);
+     v.failed.splice(v.failed.indexOf(welcomePath),1);
+     await p.reload();await visible(p,'#rankedShuffle');
+   }else if(width===390){
+     await click(p,'#admin-welcome-tools');
+     await visible(p,'#admin-permissions-guide[open] .admin-capabilities');
+     assert.equal(await p.locator('#admin-permissions-list .admin-capabilities li').count(),6);
+     assert.match(await p.locator('#admin-permissions-list').textContent(),/Only the original password administrator/);
+     if(process.env.DINK_SMOKE_SCREENSHOTS)await p.locator('#admin-permissions-guide').screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin-guide-'+width+'.png')});
+   }else{
+     await p.keyboard.press('Escape');
+   }
+   await p.waitForFunction(()=>!document.querySelector('#admin-welcome').open);
+   for(let i=0;i<30;i++){if(!(await api(welcomePath,null,{cookie:token})).grant)break;await delay(200);}
+   assert.deepEqual(await api(welcomePath,null,{cookie:token}),{administrator:true,grant:null});
+   await p.reload();await visible(p,locationSafeSelector(p));
+   await p.evaluate(()=>window.PB.refreshStats());
+   await delay(400);
+   assert.equal(await p.locator('#admin-welcome').isVisible(),false);
+   await api(adminPath,{...grant,action:'revoke-admin'},{admin});
+   await p.evaluate(()=>window.PB.refreshStats());
+   await p.waitForFunction(()=>!window.PB.store.isPlayerAdmin());
+   assert.equal(await p.locator('#admin-welcome').isVisible(),false);
+   await v.c.close();
+   console.log('PASS one welcome per admin grant, dismissal/retry, persistent guide, regrant',width,theme);
+ }
+ // Password-only admin has the same permanent guide, never a player welcome.
+ const guest=await context(390,'light',null);await guest.page.goto(origin+'/#play');await adminLogin(guest.page);
+ await click(guest.page,'#admin-permissions-guide summary');await visible(guest.page,'#admin-permissions-list .admin-capabilities');
+ assert.equal(await guest.page.locator('#admin-welcome').isVisible(),false);await guest.c.close();
+}
+function locationSafeSelector(p){return new URL(p.url()).hash==='#more'?'#more-title':'#rankedShuffle';}
+
 async function pickupRotation(){
  for(const [width,theme,reduce] of [[320,'light',true],[390,'dark',false],[1280,'light',false]]){
    const v=await context(width,theme,null,reduce),p=v.page;
@@ -785,6 +851,7 @@ async function aboutGuide(){
  if(process.argv.includes('--quiet-only')){await quietMatchActions();await socialPhaseOne();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--paging-only')){await longSocialThreads();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--social-only')){await socialPhaseOne();await longSocialThreads();assert.deepEqual(errors,[]);return;}
+ if(process.argv.includes('--admin-welcome-only')){await adminWelcomeFlow(admin);assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--rotation-only')){await pickupRotation();assert.deepEqual(errors,[]);return;}
  if(process.argv.includes('--picker-only')){await playerPickerGrid();assert.deepEqual(errors,[]);return;}
  const guest=await context(320,'light',null,true);await guest.page.goto(origin+'/#profile');await visible(guest.page,'#profile-welcome');await visible(guest.page,'#account-sign-in');await checkOverflow(guest.page,'guest320');
@@ -929,7 +996,7 @@ async function aboutGuide(){
  await p.locator('#profile-photo-manager').waitFor({state:'visible',timeout:20000}).catch(async e=>{console.log('Photo status:',await p.locator('#profile-photo-status').textContent(),'Page errors:',errors);throw e});await textHas(p,'#profile-photo-state','Not saved yet');assert.equal(await p.locator('#profile-share-photo').isChecked(),false);
  await click(p,'#profile-edit-save');await textHas(p,'#account-status','Profile updated');await delay(300);
  let publicStyle=(await api('/api/data')).players.find(p=>p.id===1).appearance;assert.equal(publicStyle.avatar,'initials');
- await click(p,'#profile-edit-toggle');await visible(p,'#profile-photo-manager');await p.locator('#profile-share-photo').check();await click(p,'#profile-edit-save');await textHas(p,'#account-status','Profile updated');await delay(300);
+ await click(p,'#profile-edit-toggle');await visible(p,'#profile-photo-manager');await p.locator('#profile-share-photo').check();await click(p,'#profile-edit-save');await p.waitForFunction(()=>document.querySelector('#profile-edit-toggle')?.getAttribute('aria-expanded')==='false');await textHas(p,'#account-status','Profile updated');await delay(300);
  assert.equal((await api('/api/data')).players.find(p=>p.id===1).appearance.avatar,'photo');
  await click(p,'#profile-edit-toggle');await click(p,'#profile-remove-photo');await visible(p,'#profile-delete-confirm');await click(p,'#profile-delete-cancel');assert.equal(sqlite.prepare('SELECT avatar FROM player_profile_styles_v2 WHERE player_id=1').get().avatar,'photo');
  await click(p,'#profile-remove-photo');await click(p,'#profile-delete-confirm');await textHas(p,'#profile-photo-status','Photo deleted');assert.equal(sqlite.prepare('SELECT photo FROM player_profile_styles_v2 WHERE player_id=1').get().photo,null);
@@ -976,6 +1043,8 @@ async function aboutGuide(){
  // Grant account admin through password, test toggling modes and stale confirmation.
  await adminLogin(p);await p.locator('#admin-role-player').selectOption('1');await click(p,'#admin-role-action');await visible(p,'#admin-role-confirm');await click(p,'#admin-role-confirm');
  await textHas(p,'#admin-role-status','can now administer');await p.waitForFunction(()=>document.querySelector('#adminLogout').textContent.includes('Exit password mode'));
+ await p.evaluate(()=>document.activeElement?.blur());
+ await p.waitForFunction(()=>document.querySelector('#admin-welcome').open,null,{timeout:35000});await click(p,'#admin-welcome-done');
  await click(p,'#adminLogout');await p.locator('#admin-role-manager').waitFor({state:'hidden'});await visible(p,'#registration-trusted');await click(p,'#registration-approval');await textHas(p,'#registration-status','Private-code approval');
  if(process.env.DINK_SMOKE_SCREENSHOTS)await p.screenshot({path:path.join(process.env.DINK_SMOKE_SCREENSHOTS,'admin.png')});
  await click(p,'#registration-history summary');await visible(p,'#registration-history-list .registration-history-row');await delay(270);await click(p,'#registration-history summary');await p.waitForFunction(()=>!document.querySelector('#registration-history').open);

@@ -81,6 +81,30 @@ function linkedPlayer(db, uid) {
   return db.prepare('SELECT p.id,p.name FROM player_account_links l JOIN players p ON p.id=l.player_id WHERE l.workos_user_id=? AND p.deleted_at IS NULL').bind(uid).first();
 }
 
+// A welcome belongs to a specific grant on a specific linked account, not
+// the public player name, browser, or WorkOS session. The audit receipt keeps
+// dismissal synchronized across devices without a new database migration.
+const WELCOME_ACTION = 'admin-welcome-dismissed';
+const GRANT_TIME = `MAX(?, COALESCE((SELECT MAX(ts)+1 FROM audit WHERE action='grant-admin'),0),
+  COALESCE((SELECT MAX(granted_at)+1 FROM player_account_admins),0))`;
+const WELCOME_GRANT = `FROM player_account_sessions s
+  JOIN player_account_links l ON l.workos_user_id=s.workos_user_id
+  JOIN player_account_admins a ON a.workos_user_id=l.workos_user_id
+    AND a.player_id=l.player_id AND a.linked_at=l.linked_at
+  JOIN players p ON p.id=l.player_id AND p.deleted_at IS NULL
+  WHERE s.token_hash=? AND s.workos_user_id=? AND s.expires_at>?`;
+async function welcomeGrant(db, session) {
+  if (!session) return null;
+  const row = await db.prepare('SELECT a.player_id,a.linked_at,a.granted_at ' + WELCOME_GRANT)
+    .bind(session.token_hash,session.workos_user_id,Date.now()).first();
+  if (!row) return null;
+  const grant = hex(await digest('dink-admin-welcome:v1:' + JSON.stringify([session.workos_user_id,row.player_id,row.linked_at,row.granted_at])));
+  return { ...row, grant, actor: 'admin-welcome:' + grant };
+}
+async function welcomeDismissed(db, grant) {
+  return !!await db.prepare('SELECT 1 FROM audit WHERE action=? AND actor=? LIMIT 1').bind(WELCOME_ACTION,grant.actor).first();
+}
+
 // linkedAt doubles as the confirmation version. Generate it inside the
 // serialized write so replacement links cannot reuse the same millisecond.
 // The matching audit row in this batch preserves the clock across unlinks.
@@ -118,6 +142,29 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
     return json({ enabled: true, signedIn: !!session, player, ...identity, ...(appearance ? { appearance } : {}), ...(player && await isPlayerAdmin(req, env) ? { administrator: true } : {}) });
   }
   need(enabled, 'Player sign-in has not been set up on this site.', 503, 'NO_PLAYER_AUTH');
+
+  if (path === '/api/account/admin-welcome') {
+    const session = await currentSession(req, env);
+    const grant = await welcomeGrant(db, session);
+    if (req.method === 'GET') {
+      return json({ administrator: !!grant, grant: grant && !await welcomeDismissed(db,grant) ? grant.grant : null });
+    }
+    if (req.method === 'POST') {
+      need(session, 'Sign in first.', 401);
+      need(grant, 'Your administrator access is no longer active.', 403, 'ADMIN_ONLY');
+      need(typeof body.grant === 'string' && body.grant === grant.grant, 'Your administrator access changed. Refresh and try again.', 409, 'GRANT_CHANGED');
+      const now = Date.now();
+      // A single guarded INSERT prevents duplicates and cannot acknowledge a
+      // replacement grant if access is revoked or the link changes mid-request.
+      await db.prepare(`INSERT INTO audit(ts,actor,action,detail)
+        SELECT ?,?,?,? WHERE EXISTS(SELECT 1 ${WELCOME_GRANT}
+          AND a.player_id=? AND a.linked_at=? AND a.granted_at=?)
+        AND NOT EXISTS(SELECT 1 FROM audit WHERE action=? AND actor=?)`)
+        .bind(now,grant.actor,WELCOME_ACTION,'{}',session.token_hash,session.workos_user_id,now,
+          grant.player_id,grant.linked_at,grant.granted_at,WELCOME_ACTION,grant.actor).run();
+      return json({ ok: true });
+    }
+  }
 
   if (path === '/api/account/sign-in' && req.method === 'GET') {
     const state = random(), verifier = random();
@@ -302,16 +349,20 @@ export async function accounts(req, env, url, body, admin, need, json, cleanName
         'Refresh administrator accounts and confirm the current linked account.', 409, 'LINK_CHANGED');
       const mutation = granting
         ? db.prepare(`INSERT INTO player_account_admins(player_id,workos_user_id,linked_at,granted_at)
-          SELECT p.id,l.workos_user_id,l.linked_at,? FROM players p JOIN player_account_links l ON l.player_id=p.id
+          SELECT p.id,l.workos_user_id,l.linked_at,${GRANT_TIME} FROM players p JOIN player_account_links l ON l.player_id=p.id
           WHERE p.id=? AND p.deleted_at IS NULL AND l.workos_user_id IS NOT NULL AND l.linked_at=?
           ON CONFLICT(player_id) DO NOTHING`).bind(now,id,body.linkedAt)
         : db.prepare(`DELETE FROM player_account_admins WHERE player_id=? AND linked_at=? AND EXISTS(
             SELECT 1 FROM player_account_links l WHERE l.player_id=player_account_admins.player_id
               AND l.workos_user_id=player_account_admins.workos_user_id AND l.linked_at=player_account_admins.linked_at)`).bind(id,body.linkedAt);
-      const [result] = await db.batch([mutation,
-        db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,'password-admin',?,NULL,? WHERE changes()=1")
-          .bind(now,body.action,JSON.stringify({ id }))
-      ]);
+      // Persist the exact monotonically increasing grant version in the audit
+      // row so even a revoke/regrant in the same millisecond is a fresh grant.
+      const audit = granting
+        ? db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) SELECT granted_at,'password-admin','grant-admin',NULL,? FROM player_account_admins WHERE player_id=? AND changes()=1")
+          .bind(JSON.stringify({ id }),id)
+        : db.prepare("INSERT INTO audit(ts,actor,action,game_id,detail) SELECT ?,'password-admin',?,NULL,? WHERE changes()=1")
+          .bind(now,body.action,JSON.stringify({ id }));
+      const [result] = await db.batch([mutation,audit]);
       need(result.meta.changes === 1, 'The link or administrator access changed. Refresh and confirm again.', 409, 'LINK_CHANGED');
       return json({ ok: true });
     }

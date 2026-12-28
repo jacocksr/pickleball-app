@@ -2096,7 +2096,7 @@
       renderResults(false);
       if (window.PB.tournament) window.PB.tournament.refreshRoster();
       window.PB.identity.refresh();
-      if (window.PB.accounts) window.PB.accounts.renderStats();
+      if (window.PB.accounts) { window.PB.accounts.renderStats(); window.PB.accounts.checkWelcome(); }
     }
   }
   function sync() { return P.refresh().then(afterRefresh); }

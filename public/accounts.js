@@ -13,6 +13,109 @@
     el.classList.toggle('error', !!error);
     el.hidden = !message;
   }
+  /* One welcome per server-verified grant. The acknowledgement lives in D1;
+     a local receipt covers reloads during a temporary network failure. */
+  var welcome = $('admin-welcome'), welcomeGrant = null, displayedGrant = null;
+  var welcomeRequest = null, welcomeRequestPlayer = null, welcomeSeen = new Set(), welcomeSaving = new Set();
+  var welcomeTemplate = $('admin-permissions-template');
+  $('admin-welcome-list').append(welcomeTemplate.content.cloneNode(true));
+  $('admin-permissions-list').append(welcomeTemplate.content.cloneNode(true));
+  function receiptKey(grant) { return 'dink-admin-welcome-dismissed:' + grant; }
+  function locallySeen(grant) {
+    if (welcomeSeen.has(grant)) return true;
+    try { return localStorage.getItem(receiptKey(grant)) === '1'; } catch (e) { return false; }
+  }
+  function saveWelcome(grant) {
+    if (!grant || welcomeSaving.has(grant)) return;
+    welcomeSaving.add(grant);
+    P.adminWelcome(grant).then(function () {
+      try { localStorage.removeItem(receiptKey(grant)); } catch (e) {}
+      if (welcomeGrant === grant) welcomeGrant = null;
+    }).catch(function (err) {
+      // Retry on the next status check if the network was interrupted. A
+      // stale or revoked grant cannot acknowledge any later grant.
+      if (err.status === 403 || err.status === 409) {
+        try { localStorage.removeItem(receiptKey(grant)); } catch (e) {}
+      }
+    }).finally(function () { welcomeSaving.delete(grant); });
+  }
+  function closeWelcome() {
+    displayedGrant = null;
+    if (welcome.open) welcome.close();
+  }
+  function dismissWelcome() {
+    var grant = displayedGrant;
+    if (!grant) return;
+    welcomeSeen.add(grant);
+    try { localStorage.setItem(receiptKey(grant), '1'); } catch (e) {}
+    closeWelcome();
+    saveWelcome(grant);
+  }
+  function maybeOpenWelcome() {
+    if (!welcomeGrant || !data || !data.signedIn || !data.player || !data.administrator || welcome.open || document.hidden || accountBusy) return;
+    if (locallySeen(welcomeGrant)) { saveWelcome(welcomeGrant); return; }
+    // Never stack modal dialogs or steal focus while the player is typing.
+    if (document.querySelector('dialog[open]') || document.activeElement.matches('input,textarea,select,[contenteditable=true]')) return;
+    displayedGrant = welcomeGrant;
+    welcome.querySelector('.admin-welcome-scroll').scrollTop = 0;
+    welcome.showModal();
+  }
+  function checkWelcome() {
+    var player = data && data.signedIn && data.player;
+    if (!player) { welcomeGrant = null; closeWelcome(); return; }
+    if (document.hidden || accountBusy) return;
+    if (welcomeRequest && welcomeRequestPlayer === player.id) return welcomeRequest;
+    var id = player.id, request = P.adminWelcome();
+    welcomeRequestPlayer = id;
+    welcomeRequest = request;
+    return request.then(function (result) {
+      if (welcomeRequest !== request || !data || !data.signedIn || !data.player || id !== data.player.id) return;
+      var administrator = result.administrator === true;
+      if (administrator !== !!data.administrator) {
+        data.administrator = administrator;
+        renderIdentity(data.player);
+      }
+      // The main app has its separate signed-in access state. Update it now
+      // rather than waiting for navigation or the ordinary data sync.
+      if (administrator !== P.isPlayerAdmin()) window.PB.refreshStats();
+      var grant = administrator && typeof result.grant === 'string' && /^[a-f0-9]{64}$/.test(result.grant) ? result.grant : null;
+      welcomeGrant = grant;
+      if (displayedGrant && displayedGrant !== grant) closeWelcome();
+      if (grant && locallySeen(grant)) { closeWelcome(); saveWelcome(grant); }
+      else maybeOpenWelcome();
+    }).catch(function () {
+      // Guest play and all existing permissions still work if the optional
+      // welcome endpoint is temporarily unavailable.
+    }).finally(function () {
+      if (welcomeRequest === request) { welcomeRequest = null; welcomeRequestPlayer = null; }
+    });
+  }
+  $('admin-welcome-close').onclick = dismissWelcome;
+  $('admin-welcome-done').onclick = dismissWelcome;
+  welcome.addEventListener('cancel', function (e) { e.preventDefault(); dismissWelcome(); });
+  $('admin-welcome-tools').onclick = function () {
+    dismissWelcome();
+    var guide = $('admin-permissions-guide');
+    guide.open = true;
+    function reveal() {
+      if (!$('adminOut').hidden) {
+        guide.querySelector('summary').focus({ preventScroll: true });
+        guide.scrollIntoView({ block: 'start', behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+      }
+    }
+    if (location.hash !== '#more') {
+      window.addEventListener('hashchange', function () { requestAnimationFrame(reveal); }, { once: true });
+      location.hash = '#more';
+    } else reveal();
+    if (!P.isAdmin()) window.PB.refreshStats().then(reveal);
+  };
+  // If a welcome arrived while entering text or viewing another dialog,
+  // show it once the interaction finishes. The regular light poll also
+  // handles role grants/revocations while the user stays on the same tab.
+  document.addEventListener('focusout', function () { setTimeout(maybeOpenWelcome, 0); });
+  document.addEventListener('close', function (event) { if (event.target !== welcome) setTimeout(maybeOpenWelcome, 0); }, true);
+  setInterval(checkWelcome, 30000);
+
   function readInvite() {
     var match = /^#claim=([a-f0-9]{64})$/.exec(location.hash);
     if (match) {
@@ -161,6 +264,7 @@
       var nextSocialIdentity = data.signedIn ? (data.player ? String(data.player.id) + ":" + (data.email || "") : "unlinked:" + (data.email || "")) : "guest";
       if (previousSocialIdentity && previousSocialIdentity !== nextSocialIdentity && window.PB.social) window.PB.social.resetViewer();
       render();
+      checkWelcome();
       if (!$('view-profile').hidden) readClaim();
     }).catch(function () {
       if (request !== revision) return;
@@ -228,6 +332,7 @@
     }).catch(function (err) { status('account-status', err.message, true); }).finally(function () { setBusy(false); });
   });
   $('account-sign-out').addEventListener('click', function () {
+    welcomeGrant = null; closeWelcome();
     if (accountBusy) return;
     setBusy(true);
     ++revision;
@@ -1246,7 +1351,7 @@
     }).catch(select);
   });
 
-  window.PB.accounts = { renderStats: renderStats, refreshAdmin: refreshAdmin };
+  window.PB.accounts = { renderStats: renderStats, refreshAdmin: refreshAdmin, checkWelcome: checkWelcome };
   window.addEventListener('hashchange', function () {
     closePresetVariants(false, true);
     route();
